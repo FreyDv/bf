@@ -8,6 +8,10 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { buildConnectionUrl, readDbConfig, type DbConfig, type Env } from '@bf/db-utils';
 
+// ADR-094 item 12: the tests log in as bf_migrator and every connection acts as bf from its first statement (the start
+// parameter `role`), the owner of the database and its objects; bf_migrator alone owns nothing and may create nothing.
+const TEST_ROLE = 'bf';
+
 const TEST_NAME = /(^|[^a-z0-9])test($|[^a-z0-9])/i;
 
 /** TST-3: throws unless the name has `test` as a word of its own (`bf_test`, `test`, `qa-test-2`). */
@@ -88,7 +92,7 @@ export async function openTestSchema(options: TestSchemaOptions): Promise<TestDa
 
   const { schema } = options;
   const pool = new pg.Pool({
-    connectionString: buildConnectionUrl({ ...config, schema }),
+    connectionString: buildConnectionUrl({ ...config, schema }, { role: TEST_ROLE }),
     max: 4,
   });
   try {
@@ -130,7 +134,10 @@ export async function openSharedTestDatabase(
   const config = readConfig(options.env ?? process.env);
   assertTestDatabase(config.name);
 
-  const pool = new pg.Pool({ connectionString: buildConnectionUrl(config), max: 4 });
+  const pool = new pg.Pool({
+    connectionString: buildConnectionUrl(config, { role: TEST_ROLE }),
+    max: 4,
+  });
   try {
     await assertConnectedToTestDatabase(pool);
   } catch (error) {

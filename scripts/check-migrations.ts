@@ -2,10 +2,11 @@
 // pull request to a clean Postgres, and fails on any error. It runs only when the pull request touches the
 // migrations directory, and it never needs a credential: the database is a throwaway container.
 //
-// The container is set up like DigitalOcean and the owner leave bfdb (ADR-053, ADR-078, ADR-079): doadmin, migrator and
-// app as the platform creates them, the database bf owned by doadmin, database/roles/01-as-doadmin.sql as doadmin and
-// 02-as-migrator.sql as migrator, and the migrations then run as migrator with the search_path app that file sets. A
-// migration that needs more than migrator has fails here, not on the cluster.
+// The container is set up like bfdb (ADR-091 item 5, ADR-094): doadmin and the roles migrator, app and monitor as the
+// platform creates them, the database bf owned by doadmin, then the bootstrap of database/bootstrap run as doadmin, the
+// same `apps/backend/scripts/db/bootstrap.ts` the Job runs. The migrations then run as bf_migrator acting as bf (SET ROLE
+// through the start parameter `role`, the search_path app as ADR-061 sets it): a migration that needs more than that
+// fails here, not on the cluster. Moving this check to the journal and the runner of ADR-092 is CDC-1 PR2.
 //
 //   node scripts/check-migrations.ts [--base <ref>] [--root <repo>]
 //
@@ -29,7 +30,7 @@ export const CONTRACT = {
     '-h',
     '127.0.0.1',
     '-U',
-    'migrator',
+    'bf_migrator',
     '-d',
     'bf',
     '-v',
@@ -46,6 +47,10 @@ export function applyCommand(name: string): string[] {
     ? CONTRACT.apply.filter((part) => part !== '--single-transaction')
     : CONTRACT.apply;
 }
+
+// The settings every session of the apply command starts with (libpq reads PGOPTIONS): bf_migrator acts as bf, the owner
+// of the objects, and unqualified names land in app (ADR-091 item 1, ADR-094 item 12).
+export const APPLY_OPTIONS = '-c role=bf -c search_path=app';
 
 export type Migrations = Map<string, string>;
 
@@ -134,12 +139,19 @@ function postgresImage(root: string): string {
 }
 
 const PASSWORD = 'check';
-// What DigitalOcean provides: doadmin is not a superuser (docs/runbooks/bfdb-postgres.md); the two roles come from
-// `doctl databases user create` with LOGIN and nothing else, so doadmin has no admin option on them.
+// What DigitalOcean provides before the bootstrap: doadmin is not a superuser (docs/runbooks/bfdb-postgres.md); the
+// three roles come from `doctl databases user create` with LOGIN and nothing else, and doadmin may act as each and
+// rename it (ADR-091 item 5, the same grants as deploy/local/postgres/init).
 const PLATFORM_SQL = `CREATE ROLE doadmin LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS PASSWORD '${PASSWORD}';
 CREATE ROLE migrator LOGIN PASSWORD '${PASSWORD}';
 CREATE ROLE app LOGIN PASSWORD '${PASSWORD}';
+CREATE ROLE monitor LOGIN PASSWORD '${PASSWORD}';
+GRANT migrator, app, monitor TO doadmin WITH ADMIN OPTION, INHERIT TRUE, SET TRUE;
 CREATE DATABASE bf OWNER doadmin;`;
+
+// The bootstrap of this checkout (not of the repository under test: its migrations are what is checked, the bootstrap is
+// what the Job runs). It needs the packages it imports built (`pnpm migrations:check` and `:test` build them first).
+const BOOTSTRAP = resolve(import.meta.dirname, '../apps/backend/scripts/db/bootstrap.ts');
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -177,30 +189,39 @@ function runAs(container: string, role: string, database: string, sql: string): 
   }
 }
 
-function setUpDigitalOceanModel(container: string, root: string): void {
-  runAs(container, 'postgres', 'postgres', PLATFORM_SQL);
-  runAs(
-    container,
-    'doadmin',
-    'bf',
-    readFileSync(`${root}/database/roles/01-as-doadmin.sql`, 'utf8'),
-  );
-  runAs(
-    container,
-    'migrator',
-    'bf',
-    readFileSync(`${root}/database/roles/02-as-migrator.sql`, 'utf8'),
-  );
+// The port the container publishes on the loopback: the bootstrap connects to it from the host, like the Job does.
+function publishedPort(container: string): number {
+  const published = docker(['port', container, '5432/tcp']).stdout.trim().split('\n')[0] ?? '';
+  const port = Number(published.slice(published.lastIndexOf(':') + 1));
+  if (!(port > 0)) throw new Error(`no published port for ${container}`);
+  return port;
 }
 
-async function withDatabase<T>(
-  image: string,
-  root: string,
-  use: (container: string) => Promise<T>,
-): Promise<T> {
+function setUpBfdbModel(container: string): void {
+  runAs(container, 'postgres', 'postgres', PLATFORM_SQL);
+  const run = spawnSync(process.execPath, [BOOTSTRAP], {
+    encoding: 'utf8',
+    env: {
+      DB_ADMIN_HOST: '127.0.0.1',
+      DB_ADMIN_PORT: String(publishedPort(container)),
+      DB_ADMIN_NAME: 'bf',
+      DB_ADMIN_SSL_MODE: 'disable',
+      DB_ADMIN_USER: 'doadmin',
+      DB_ADMIN_PASSWORD: PASSWORD,
+      DB_PASSWORD: PASSWORD,
+      BOOTSTRAP_PASSWORD_BF_BACKEND: PASSWORD,
+      BOOTSTRAP_PASSWORD_BF_DEBEZIUM: PASSWORD,
+    },
+  });
+  if (run.status !== 0) {
+    throw new Error(`the bootstrap failed\n${run.stdout}${run.stderr}`.trim());
+  }
+}
+
+async function withDatabase<T>(image: string, use: (container: string) => Promise<T>): Promise<T> {
   const container = `bf-migrations-${process.pid}`;
-  // No init scripts are mounted: the platform model is set up below by the same files the owner applies. Nothing is
-  // published to the host.
+  // No init scripts are mounted: the platform is set up below and the bootstrap does the rest. The port is published on
+  // the loopback only, for the bootstrap that runs on the host; wal_level is the one of bfdb.
   const started = docker([
     'run',
     '-d',
@@ -209,7 +230,11 @@ async function withDatabase<T>(
     container,
     '-e',
     `POSTGRES_PASSWORD=${PASSWORD}`,
+    '-p',
+    '127.0.0.1::5432',
     image,
+    '-c',
+    'wal_level=logical',
   ]);
   if (started.status !== 0) throw new Error(`cannot start ${image}\n${started.stderr}`);
   try {
@@ -220,7 +245,7 @@ async function withDatabase<T>(
       if (attempt >= 60) throw new Error(`${image} did not become ready in 60 s`);
       await sleep(1000);
     }
-    setUpDigitalOceanModel(container, root);
+    setUpBfdbModel(container);
     return await use(container);
   } finally {
     docker(['rm', '-f', container]);
@@ -229,7 +254,16 @@ async function withDatabase<T>(
 
 function apply(container: string, name: string, sql: string): string | undefined {
   const run = docker(
-    ['exec', '-i', '-e', `PGPASSWORD=${PASSWORD}`, container, ...applyCommand(name)],
+    [
+      'exec',
+      '-i',
+      '-e',
+      `PGPASSWORD=${PASSWORD}`,
+      '-e',
+      `PGOPTIONS=${APPLY_OPTIONS}`,
+      container,
+      ...applyCommand(name),
+    ],
     sql,
   );
   return run.status === 0
@@ -255,7 +289,7 @@ export async function check(root: string, baseRef: string): Promise<number> {
     );
     return 1;
   }
-  const failures = await withDatabase(postgresImage(root), root, async (container) => {
+  const failures = await withDatabase(postgresImage(root), async (container) => {
     const found: string[] = [];
     for (const [stage, names, source] of [
       ['base', result.applyFirst, base],
