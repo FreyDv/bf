@@ -55,4 +55,4 @@
 
 ## Related
 
-ADR-033, ADR-036, ADR-053 (п. 8), ADR-061, ADR-063, ADR-071 (п. 5), ADR-075, ADR-078; backlog LOCAL-3 (в архиве), SCHEMA-2, DEPLOY-2, CDC-3.
+ADR-094 (п. 2-4 заменены), ADR-033, ADR-036, ADR-053 (п. 8), ADR-061, ADR-063, ADR-071 (п. 5), ADR-075, ADR-078; backlog LOCAL-3 (в архиве), SCHEMA-2, DEPLOY-2, CDC-3.
