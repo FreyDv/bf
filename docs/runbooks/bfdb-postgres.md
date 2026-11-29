@@ -55,7 +55,7 @@ backups` (только чтение) и SELECT-запросы к `pg_catalog` ч
 | 2 | `synchronous_commit=off` | после сбоя узла последние подтверждённые транзакции (порядка сотен миллисекунд) могут пропасть: команда ответила «успех», а строки с outbox нет (ADR-025). Целостность агрегата и outbox сохраняется: они в одной транзакции | решено: ADR-044 (критичные команды включают `on` через `SET LOCAL`); на DO работает, раздел «Проверка `SET LOCAL synchronous_commit`» |
 | 3 | `max_slot_wal_keep_size=-1` при диске 60 ГБ | остановленный Debezium копит WAL без предела до заполнения диска (ADR-021) | CDC-3 |
 | 4 | Один узел, без реплики | сбой или обслуживание узла - простой; слот Debezium при пересоздании узла может потеряться (ADR-021: поведение при failover отложено) | ADR-021 |
-| 5 | `aiven_extras` установлено | это способ DO давать не-суперпользователю операции с публикациями и подписками; локально расширения нет, поэтому SQL, который его вызывает, локально не заработает | CDC-1 |
+| 5 | `aiven_extras` установлено | это способ DO давать не-суперпользователю операции с публикациями и подписками; локально расширения нет, поэтому SQL, который его вызывает, локально не заработает | CDC-1 PR2: публикация формы `FOR TABLE` (ADR-089 п. 2) расширения не требует; сможет ли `bf_migrator` с `SET ROLE bf` выполнить `CREATE PUBLICATION` на DO, не проверено, доказывает Job (DEPLOY-2) |
 | 6 | Ожидающее обслуживание (`pending=true`) | в окно субботы возможен рестарт узла | проверка владельца (RUNBOOK-2), «Не проверено» |
 | 7 | В кластере база `defaultdb`, локально `bf_dev` | имя базы в строке подключения расходится; на поведение не влияет | ADR-033; приложение будет в отдельной базе `bf`, `defaultdb` не используется (ADR-053) |
 | 8 | Приложение и миграции возможны только под `doadmin` (CREATEROLE, REPLICATION, BYPASSRLS) | утечка секрета приложения давала бы роли, репликацию и обход RLS | решено: ADR-053 (`migrator`, `app`, SSL `verify-full`); роли и база созданы 2026-11-17 (раздел «Роли и база `bf`»); подключение backend - DEPLOY-2 |
@@ -84,7 +84,7 @@ backups` (только чтение) и SELECT-запросы к `pg_catalog` ч
 | `doctl databases configuration get ... --engine pg`, параметры SSL | нет ни одного | DO не даёт менять версию TLS: ADR-053 п. 6, ветка «принятый риск» - клиент требует не ниже TLSv1.2 (минимум Node по умолчанию), сервер при настройке DO, доступ ограничен доверенными источниками |
 | `pg_stat_ssl` текущего подключения | `TLSv1.3`, `TLS_AES_256_GCM_SHA384` | |
 | ACL схемы `public` | владелец `pg_database_owner`, `{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}` | у PUBLIC только USAGE (умолчание PostgreSQL 15+) |
-| `has_schema_privilege('public', 'public', 'CREATE')` | `false` | `REVOKE CREATE ON SCHEMA public FROM PUBLIC` в `database/roles/01-as-doadmin.sql` ничего не меняет, но остаётся на случай другой базы |
+| `has_schema_privilege('public', 'public', 'CREATE')` | `false` | `REVOKE CREATE ON SCHEMA public FROM PUBLIC` (раньше `database/roles/01-as-doadmin.sql`, теперь `database/bootstrap/03-database-and-schemas.sql`) ничего не меняет, но остаётся на случай другой базы |
 | `pg_default_acl` | 0 строк | |
 | Роли (`pg_roles`, без `pg_*`) | `postgres`, `doadmin`, `doadmin_group`, `_doadmin_managed`, `_doadmin_auditing`, `_doadmin_monitor`, `_dodb`, `_dodb_repl`, `_dodb_rewind`; `migrator` и `app` нет | как в снимке выше |
 | Базы (`pg_database`) | `defaultdb` (владелец `doadmin`, ACL `{=Tc/doadmin,doadmin=CTc/doadmin,_doadmin_monitor=Tc/doadmin}`), `_dodb`, `template0`, `template1` | у PUBLIC `CONNECT` и `TEMP` - умолчание новой базы; для `bf` их снимает `01-as-doadmin.sql` |
@@ -93,7 +93,7 @@ backups` (только чтение) и SELECT-запросы к `pg_catalog` ч
 
 ## Роли и база `bf` (2026-11-17)
 
-Выполнил владелец скриптом с ноутбука (ADR-053 п. 4, ADR-078): `doctl databases db create <id> bf`, `doctl databases user create <id> migrator` и `... app` (пароль из ответа API сразу в файл, на экран не выводился), затем `psql` по публичному хосту с `sslmode=require`: `database/roles/01-as-doadmin.sql` под `doadmin`, `database/roles/02-as-migrator.sql` под `migrator`, оба с `ON_ERROR_STOP`.
+Состояние ниже создано файлами `database/roles/01-03`, которые заменил bootstrap (раздел «Bootstrap»; `ADR-091`, `ADR-094`); оно же - исходное состояние, которое bootstrap сводит к цели при первом запуске. Выполнил владелец скриптом с ноутбука (ADR-053 п. 4, ADR-078): `doctl databases db create <id> bf`, `doctl databases user create <id> migrator` и `... app` (пароль из ответа API сразу в файл, на экран не выводился), затем `psql` по публичному хосту с `sslmode=require`: `database/roles/01-as-doadmin.sql` под `doadmin`, `database/roles/02-as-migrator.sql` под `migrator`, оба с `ON_ERROR_STOP`.
 
 | Что | Результат |
 |---|---|
@@ -106,6 +106,28 @@ backups` (только чтение) и SELECT-запросы к `pg_catalog` ч
 | `doctl databases user list` | сразу после создания - только `app` и `doadmin`; через несколько минут - `app`, `doadmin`, `migrator` (все `normal`, кроме `doadmin`): API догоняет с задержкой |
 
 Пароли лежат только на ноутбуке владельца, в `apps/backend/.env.migrator.production` (`migrator`) и `apps/backend/.env.production` (`app`), права файла 600, оба файла в `.gitignore`; в каждом семь полей `DB_*` (ADR-061): приватный хост, порт 25060, `bf`, схема `app`, `verify-full`. Запечатываются в DEPLOY-2 вместе с CA и Job миграции: до этого backend выкатывается без базы. Если файл потерян - новый пароль `doctl databases user reset <id> <роль>`, файл пишется заново. `CONNECTION LIMIT` ролей не задан, решается в DEPLOY-2 (ADR-053 п. 9).
+
+## Bootstrap базы: роли, владелец, схемы, пароли (ADR-091, ADR-094)
+
+Состояние кластера этот раздел не меняет: bootstrap выполнит Job миграций при деплое (DEPLOY-2, после второго PR строки CDC-1), агент в `bfdb` не пишет (красный флаг 1). Таблицы выше описывают `bfdb` до первого запуска.
+
+| Что | Как |
+|---|---|
+| Запуск | `pnpm db:bootstrap`, код `apps/backend/scripts/db/bootstrap.ts`, SQL `database/bootstrap/NN-*.sql`; под `doadmin`, отдельное соединение, каждый файл в своей транзакции, при каждом запуске, повтор ничего не меняет; сбой останавливает миграции |
+| Вход | `DB_ADMIN_HOST`, `DB_ADMIN_PORT`, `DB_ADMIN_NAME`, `DB_ADMIN_SSL_MODE`, `DB_ADMIN_USER`, `DB_ADMIN_PASSWORD`, необязательный `DB_ADMIN_SSL_CA_FILE` (без схемы) |
+| Пароли ролей | `bf_migrator` - `DB_PASSWORD`, `bf_backend` - `BOOTSTRAP_PASSWORD_BF_BACKEND`, `bf_debezium` - `BOOTSTRAP_PASSWORD_BF_DEBEZIUM` (пуст: роль без пароля, войти нельзя, bootstrap пишет одну строку и идёт дальше); `bf_monitor` bootstrap не трогает, его пароль задаёт DO |
+| Файл 1 | отказывает с названием недостающего, если у входа нет CREATEROLE, REPLICATION или CREATEDB, или ADMIN OPTION на старой роли, которую надо переименовать |
+| Файл 2 | переименования `migrator` -> `bf_migrator`, `app` -> `bf_backend`, `monitor` -> `bf_monitor` (если старая есть, а новой нет); роли `bf` NOLOGIN, `bf_migrator` и `bf_debezium` с REPLICATION, `bf_backend`, `bf_monitor`; `bf_migrator` член `bf` с SET без INHERIT; `doadmin` член `bf` с SET без INHERIT |
+| Файл 3 | схема `app` и база переходят к `bf`; снимаются права по умолчанию `FOR ROLE bf_migrator`, CREATE на базе и `search_path` у `bf_migrator`; `REVOKE ALL ON DATABASE` у PUBLIC, CONNECT ролям модели и `doadmin`; схемы `app` (USAGE для `bf_backend` и `bf_debezium`, права по умолчанию `bf`) и `migrations` |
+| Файл 4 | `bf_monitor`: `pg_monitor`, а при отказе - его части по одной (как `database/roles/03`) |
+| Последний шаг | хеш SCRAM-SHA-256 считает Node, в базу идёт bind-параметром; одна транзакция на все роли |
+| Не делает | слот, публикацию, схему `debezium`, права на объекты CDC: миграции PR2 |
+
+Ротация пароля роли: перезапечатать секрет (`pnpm secrets:seal`, ADR-060) и выкатить; следующий запуск bootstrap ставит новый пароль. Пароль, сброшенный в панели DO, следующий деплой перезапишет.
+
+Проверка после первого запуска (только чтение, под `doadmin`): владелец базы `bf` - `bf`; `datacl` без PUBLIC; в `pg_roles` пять ролей модели с атрибутами ADR-091 п. 1; `pg_auth_members`: `bf_migrator` и `doadmin` в `bf` с SET и без INHERIT; `pg_default_acl` только `bf` в `app`; роль `bf_monitor` держит то, что DO разрешил выдать. Результат записать сюда.
+
+Не проверено на DO (доказывает Job в DEPLOY-2): `ALTER DATABASE ... OWNER TO bf` и `ALTER SCHEMA ... OWNER TO bf` под `doadmin`, `ALTER ROLE ... RENAME` ролей DO, итерации SCRAM (4096) в хеше, прямое соединение без пула для раннера. Если файл 1 или 3 откажет на `bfdb`, это условие «Revisit when» ADR-091 и ADR-094.
 
 ## Метрики: роль `monitor` и эндпоинт DO (ADR-086, 2026-11-18)
 
@@ -135,12 +157,12 @@ node scripts/seal-secret.ts --env $F --name bfdb-monitoring --namespace monitori
 
 CA: `curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/databases/<cluster>/ca | jq -r .ca.certificate | base64 -D` (macOS; `doctl databases get-ca` отдаёт другой формат), проверка - `openssl x509 -noout -subject -enddate`.
 
-Подключение `doadmin` для файлов `database/roles/` без ручного ввода пароля: `U=$(curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/databases/<cluster> | jq -r .database.connection.uri | sed 's#/defaultdb?#/bf?#'); psql "$U" -v ON_ERROR_STOP=1 -f <файл>` (публичный хост, адрес ноутбука должен быть доверенным источником).
+Подключение `doadmin` для ручных проверок (чтение) без ручного ввода пароля: `U=$(curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/databases/<cluster> | jq -r .database.connection.uri | sed 's#/defaultdb?#/bf?#'); psql "$U" -v ON_ERROR_STOP=1 -f <файл>` (публичный хост, адрес ноутбука должен быть доверенным источником).
 
 ## Паритет с локальной средой
 
 `compose.yaml` и `deploy/local/postgres/init/` повторяют: версию 18.6, UTF8 и `en_US.UTF-8`, `wal_level`, слоты, WAL, `synchronous_commit`, память, планировщик, таймауты и роль `doadmin` с её членством. Сверено запросами к `pg_settings` и `pg_roles` на чистом томе 2026-11-11.
-Роли `migrator` и `app` и схема `app` локально те же (ADR-079): init создаёт роли с одним LOGIN, как DO, и применяет к `bf_dev` и `bf_test` те же `database/roles/01-as-doadmin.sql` (под `doadmin`) и `02-as-migrator.sql` (под `migrator`), что владелец применяет к `bf`; база остаётся за `doadmin`, у `migrator` `CREATE` на ней. Тесты (`pnpm test:e2e`) идут под `migrator` в схеме `app`, `pnpm migrations:check` строит ту же модель в контейнере и применяет миграции под `migrator`.
+Роли локально те же, что на DO до bootstrap, и дальше идёт тот же bootstrap (ADR-091 п. 5, ADR-094 п. 11): init создаёт `doadmin` (CREATEROLE, CREATEDB, REPLICATION), роли `migrator`, `app` и `monitor` с одним LOGIN, как DO, и `GRANT ... TO doadmin WITH ADMIN OPTION, INHERIT TRUE, SET TRUE`; `pnpm local:up` запускает `pnpm db:bootstrap` с хоста на `bf_dev` и `bf_test`, CI - ту же команду. Тесты (`pnpm test:e2e`) идут под `bf_migrator`, `@bf/test-db` действует от имени `bf` (`role=bf` в параметрах старта соединения); `pnpm migrations:check` строит ту же модель в контейнере тем же bootstrap и применяет миграции под `bf_migrator` с `role=bf` и `search_path=app`; `pnpm db:bootstrap:test` проверяет сам bootstrap, в том числе из состояния после старых `database/roles/01-03`. Init идёт на пустом томе: после правки `pnpm local:reset`.
 Не повторяется: `aiven_extras` (Aiven-специфично), служебные роли DO (`_dodb*`, `_doadmin_monitor`), `pghoard`, SSL, один узел против лимитов CPU и памяти тарифа.
 
 ## Не проверено

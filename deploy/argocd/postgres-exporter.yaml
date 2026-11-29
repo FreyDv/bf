@@ -9,7 +9,8 @@
 # the newest version. No digest is pinned for a third-party chart (ADR-076 covers only our own Dockerfiles).
 # `pnpm charts` renders exactly this chart with exactly these values (scripts/charts-check.ts).
 #
-# It logs in as the role monitor (database/roles/03-as-doadmin-monitor.sql: pg_monitor, no data, no writes) over the
+# It logs in as the role monitor (what database/bootstrap/04-monitor.sql grants to its successor bf_monitor: pg_monitor or the
+# parts DigitalOcean allows, no data, no writes; `user` changes in the rollout of DEPLOY-2, ADR-091) over the
 # private host with `verify-full` against the CA of the DigitalOcean project. The password (Secret bfdb-monitoring) and
 # the CA (ConfigMap bfdb-ca) come from deploy/monitoring/bfdb/, a source of the Application prometheus, which needs
 # both too; this pod waits until they exist.
