@@ -605,19 +605,22 @@ interface Cruise {
  * not have (the kernel, a library that is not installed) without touching the real tree. `extra`
  * maps a package name to the directory it links to.
  */
-function linkNodeModules(real: string, into: string, extra: Record<string, string>): void {
+function linkNodeModules(
+  real: string,
+  into: string,
+  extra: Record<string, string>,
+  omit: readonly string[] = [],
+): void {
   mkdirSync(into, { recursive: true });
   const scopes = new Set(
-    Object.keys(extra)
-      .filter((n) => n.startsWith('@'))
-      .map((n) => n.split('/')[0]),
+    [...Object.keys(extra), ...omit].filter((n) => n.startsWith('@')).map((n) => n.split('/')[0]),
   );
   for (const entry of readdirSync(real)) {
     if (scopes.has(entry)) {
       mkdirSync(join(into, entry), { recursive: true });
       for (const inner of readdirSync(join(real, entry))) {
         // a package the tree simulates replaces the real one of the same name (the workspace links of apps/backend)
-        if (`${entry}/${inner}` in extra) continue;
+        if (`${entry}/${inner}` in extra || omit.includes(`${entry}/${inner}`)) continue;
         symlinkSync(join(real, entry, inner), join(into, entry, inner));
       }
     } else {
@@ -680,7 +683,15 @@ function cruiseTree(
   const workspaceExtra = Object.fromEntries(
     Object.entries(extra).filter(([n]) => n.startsWith('@bf/')),
   );
-  linkNodeModules(appNodeModules, join(tmp, 'apps/backend/node_modules'), workspaceExtra);
+  // @bf/db-utils is a real dependency of the backend (the bootstrap, ADR-094), and the fixtures name it as a package that
+  // is not installed unless the tree simulates it
+  const unsimulated = ['@bf/db-utils'].filter((name) => !(name in workspaceExtra));
+  linkNodeModules(
+    appNodeModules,
+    join(tmp, 'apps/backend/node_modules'),
+    workspaceExtra,
+    unsimulated,
+  );
   // a pnpm package carries its own node_modules; the kernel needs vitest and zod to resolve, the toolkit its own libraries
   linkNodeModules(appNodeModules, join(tmp, 'packages/kernel/node_modules'), {});
   linkNodeModules(
