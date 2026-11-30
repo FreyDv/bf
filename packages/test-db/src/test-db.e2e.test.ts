@@ -72,6 +72,27 @@ describe('schema per file', () => {
   });
 });
 
+describe('the role of the connections', () => {
+  it('acts as bf from the first statement, in both modes', async () => {
+    const shared = track(await openSharedTestDatabase());
+    const perFile = track(
+      await openTestSchema({ schema: newSchemaName('tdb'), ddl: ['create table t (x int)'] }),
+    );
+    for (const database of [shared, perFile]) {
+      const { rows } = await database.pool.query<{ acting: string }>(
+        'select current_user as acting',
+      );
+      expect(rows[0]?.acting).toBe('bf');
+    }
+    // What a test creates belongs to bf, the owner of the objects in bfdb (ADR-091 item 1).
+    const { rows } = await perFile.pool.query<{ owner: string }>(
+      "select tableowner as owner from pg_tables where tablename = 't' and schemaname = $1",
+      [perFile.schema],
+    );
+    expect(rows).toEqual([{ owner: 'bf' }]);
+  });
+});
+
 describe('shared schema', () => {
   it('connects to the DB_SCHEMA of the test database and creates and drops nothing', async () => {
     const database = track(await openSharedTestDatabase());

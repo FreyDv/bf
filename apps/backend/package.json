@@ -9,10 +9,12 @@
     "lint": "eslint .",
     "test": "vitest run",
     "start": "node dist/main.js",
-    "secrets:seal": "node ../../scripts/seal-secret.ts"
+    "secrets:seal": "node ../../scripts/seal-secret.ts",
+    "db:bootstrap": "node scripts/db/bootstrap.ts"
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {
+    "@bf/db-utils": "workspace:*",
     "@bf/kernel": "workspace:*",
     "@nestjs/common": "12.3.2",
     "@nestjs/core": "12.3.2",
@@ -20,6 +22,7 @@
     "@trpc/server": "11.23.0",
     "nestjs-pino": "5.3.1",
     "nestjs-trpc": "2.14.0",
+    "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
     "reflect-metadata": "0.2.2",
@@ -30,6 +33,7 @@
     "@bf/config": "workspace:*",
     "@nestjs/testing": "12.3.2",
     "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
     "eslint": "10.14.0",
     "typescript": "6.0.3",
     "vitest": "5.1.0"

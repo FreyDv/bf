@@ -57,4 +57,4 @@
 
 ## Related
 
-Заменяет упоминания `DATABASE_URL` в ADR-036 п. 4 и ADR-051 п. 6 (обе записи остаются Accepted, не правятся); исполняет ADR-053 пп. 4 и 5 и «Follow-ups» ADR-060; ADR-019, ADR-020, ADR-047, ADR-049; backlog CHART-5, DEPLOY-1, DBSEC-7, DBSEC-8, LOCAL-3.
+ADR-094 (п. 2 в части «Job читает только секрет `migrator`» и тест «`doadmin` не встречается» из п. 6 заменены, набор полей п. 3 и 4 дополнен); заменяет упоминания `DATABASE_URL` в ADR-036 п. 4 и ADR-051 п. 6 (обе записи остаются Accepted, не правятся); исполняет ADR-053 пп. 4 и 5 и «Follow-ups» ADR-060; ADR-019, ADR-020, ADR-047, ADR-049; backlog CHART-5, DEPLOY-1, DBSEC-7, DBSEC-8, LOCAL-3.

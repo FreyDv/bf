@@ -62,4 +62,4 @@
 
 ## Related
 
-ADR-013 (уточняет: роль и SSL), ADR-017, ADR-019, ADR-020, ADR-021, ADR-023, ADR-030 (приём частичной замены), ADR-033 (п. 3 заменён в части роли приложения), ADR-037 (ось Data at rest), ADR-039, ADR-040 (довод про `BYPASSRLS`), ADR-044, ADR-045, ADR-047; [`docs/runbooks/bfdb-postgres.md`](../../runbooks/bfdb-postgres.md); QRY-17, AIP-1; backlog DBSEC-3 (закрыта), DBSEC-7, DBSEC-8, CHART-5, LOCAL-3, SCHEMA-1, CDC-3, DEPLOY-1, SEALED-2.
+ADR-094 (п. 8 заменён), ADR-013 (уточняет: роль и SSL), ADR-017, ADR-019, ADR-020, ADR-021, ADR-023, ADR-030 (приём частичной замены), ADR-033 (п. 3 заменён в части роли приложения), ADR-037 (ось Data at rest), ADR-039, ADR-040 (довод про `BYPASSRLS`), ADR-044, ADR-045, ADR-047; [`docs/runbooks/bfdb-postgres.md`](../../runbooks/bfdb-postgres.md); QRY-17, AIP-1; backlog DBSEC-3 (закрыта), DBSEC-7, DBSEC-8, CHART-5, LOCAL-3, SCHEMA-1, CDC-3, DEPLOY-1, SEALED-2.

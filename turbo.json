@@ -26,6 +26,22 @@
         "NATS_URL"
       ]
     },
+    "db:bootstrap": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": [
+        "DB_ADMIN_HOST",
+        "DB_ADMIN_PORT",
+        "DB_ADMIN_NAME",
+        "DB_ADMIN_SSL_MODE",
+        "DB_ADMIN_SSL_CA_FILE",
+        "DB_ADMIN_USER",
+        "DB_ADMIN_PASSWORD",
+        "DB_PASSWORD",
+        "BOOTSTRAP_PASSWORD_BF_BACKEND",
+        "BOOTSTRAP_PASSWORD_BF_DEBEZIUM"
+      ]
+    },
     "secrets:seal": { "cache": false },
     "dev": { "cache": false, "persistent": true }
   }
