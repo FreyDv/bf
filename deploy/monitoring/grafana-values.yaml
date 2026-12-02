@@ -3,7 +3,7 @@
 #
 # One Grafana for metrics and, later, logs (OBS-2 adds a Loki datasource beside the Prometheus one). It is the window
 # and the alert engine, not a store: the data is in Prometheus. Its own state (users, alert state, silences) is a small
-# SQLite file on the 1Gi volume below, which survives a restart.
+# SQLite file on the 10Gi volume below (ADR-090), which survives a restart.
 #
 # Everything Grafana is told at start is a file in git: the datasource, the dashboard, the alert rules, the contact
 # point and the notification policy. Nothing is configured by hand in the UI, so a lost volume loses only history.
@@ -21,7 +21,7 @@ resources:
 
 persistence:
   enabled: true
-  size: 1Gi
+  size: 10Gi
   # Retain: the volume outlives the PVC and the Application, and is billed until the owner deletes it by hand (runbook
   # malinina-kubernetes.md, "Мониторинг"). The owner asked that alert state, silences and users be kept (2026-11-18).
   storageClassName: do-block-storage-retain
