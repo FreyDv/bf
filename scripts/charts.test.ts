@@ -1091,9 +1091,9 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
     const ini = blockOf(named(grafanaOutput, 'ConfigMap', 'grafana'), 'grafana.ini');
     const valuesSource = readFileSync(`${deploy}/monitoring/grafana-values.yaml`, 'utf8');
 
-    it('keeps its state on a 1Gi retained volume and stops the old pod before the new one starts', () => {
+    it('keeps its state on a 10Gi retained volume and stops the old pod before the new one starts', () => {
       const claim = find(grafanaOutput, 'PersistentVolumeClaim');
-      assert.match(claim, /storage: "?1Gi"?/);
+      assert.match(claim, /storage: "?10Gi"?/);
       assert.match(claim, /storageClassName: "?do-block-storage-retain"?/);
       assert.match(deployment, /strategy:\n\s+type: Recreate/);
     });
