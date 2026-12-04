@@ -217,13 +217,22 @@ export async function migrate(url: string, dir: string, log?: Log): Promise<RunR
   }
 }
 
+/** One JSON line in the shape of the backend's pino output, so the Job's log is read like the app's (ADR-016 item 1). */
+export const jsonLine = (level: 'info' | 'error', msg: string, now = new Date()): string =>
+  JSON.stringify({
+    level: level === 'info' ? 30 : 50,
+    time: now.getTime(),
+    context: 'migrate',
+    msg,
+  });
+
 if (import.meta.main) {
   try {
     await migrate(connectionString(process.env), process.argv[2] ?? MIGRATIONS_DIR, (line) =>
-      console.log(line),
+      console.log(jsonLine('info', line)),
     );
   } catch (error) {
-    console.error((error as Error).message);
+    console.error(jsonLine('error', (error as Error).message));
     process.exitCode = 1;
   }
 }

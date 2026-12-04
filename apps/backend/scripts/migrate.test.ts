@@ -10,6 +10,7 @@ import {
   sha256,
   splitStatements,
   type Migration,
+  jsonLine,
 } from './migrate.ts';
 
 const migration = (name: string, sql: string): Migration => ({
@@ -100,5 +101,18 @@ describe('plan', () => {
     expect(() => plan([a, two], new Map())).toThrow(
       /0002_i\.nTx\.sql: a \.nTx\.sql file holds exactly one statement/,
     );
+  });
+});
+
+describe('jsonLine', () => {
+  it("writes the runner's lines as pino-shaped JSON", () => {
+    const line = jsonLine('info', 'applied 0001_x.sql', new Date(0));
+    expect(JSON.parse(line)).toEqual({
+      level: 30,
+      time: 0,
+      context: 'migrate',
+      msg: 'applied 0001_x.sql',
+    });
+    expect(JSON.parse(jsonLine('error', 'boom', new Date(0)))).toMatchObject({ level: 50 });
   });
 });

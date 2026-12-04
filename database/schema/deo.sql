@@ -1,5 +1,5 @@
 -- pair: apps/backend/src/db/schema/deo.persistence-model.ts
-CREATE SCHEMA "app";
+CREATE SCHEMA IF NOT EXISTS "app";
 
 CREATE TABLE "app"."deo" (
 	"seq" bigserial PRIMARY KEY NOT NULL,

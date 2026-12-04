@@ -31,12 +31,22 @@ function exportSql(backend: string, model: string): string {
   return result.stdout.trim();
 }
 
+/**
+ * drizzle-kit writes `CREATE SCHEMA "app";`, but a restore from zero runs these files on a database where the
+ * schema already exists (ADR-019 item 13), so the statement is made idempotent.
+ */
+export const idempotentSchemas = (sql: string): string =>
+  sql.replace(/^CREATE SCHEMA ("[^"]+");$/gm, 'CREATE SCHEMA IF NOT EXISTS $1;');
+
 /** The expected content of each file of database/schema. */
 export function expected(backend = BACKEND, root = ROOT): Map<string, string> {
   const files = new Map<string, string>();
   for (const model of models(backend)) {
     const pair = relative(root, join(backend, model));
-    files.set(sqlName(model), `-- pair: ${pair}\n${exportSql(backend, model)}\n`);
+    files.set(
+      sqlName(model),
+      `-- pair: ${pair}\n${idempotentSchemas(exportSql(backend, model))}\n`,
+    );
   }
   return files;
 }
