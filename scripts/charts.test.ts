@@ -1906,6 +1906,9 @@ describe('nats-streams chart (ADR-089 item 5, backlog NATS-5)', () => {
     assert.match(job, /app\.kubernetes\.io\/name: nats-streams\n/);
     assert.match(job, /image: "natsio\/nats-box:[\d.]+@sha256:[0-9a-f]{64}"/);
     assert.match(job, /runAsNonRoot: true/);
+    // The CLI writes to its home before the first request; /root of the image is closed to uid 1000.
+    assert.match(job, /- name: HOME\n\s+value: \/tmp\n/);
+    assert.match(job, /mountPath: \/tmp\n/);
   });
 
   it('carries the script and every stream file in the ConfigMap', () => {
