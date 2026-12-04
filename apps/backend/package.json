@@ -12,7 +12,8 @@
     "secrets:seal": "node ../../scripts/seal-secret.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.ts",
-    "db:schema": "node scripts/schema-export.ts"
+    "db:schema": "node scripts/schema-export.ts",
+    "test:cdc": "node --test test-cdc/delivery.test.ts"
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {
@@ -34,6 +35,7 @@
   },
   "devDependencies": {
     "@bf/config": "workspace:*",
+    "@bf/test-db": "workspace:*",
     "@nestjs/testing": "12.3.2",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",

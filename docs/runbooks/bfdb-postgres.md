@@ -194,7 +194,7 @@ CA: `curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/datab
 
 Секрет (владелец; агенту запись файла с паролем не разрешена): файл `deploy/debezium/.env.production` (игнорируется git) с двумя строками `DEBEZIUM_SOURCE_DATABASE_PASSWORD=<пароль doadmin>` и `DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD=<тот же пароль>`, затем `node scripts/seal-secret.ts --env deploy/debezium/.env.production --name debezium --namespace bf --out deploy/debezium/secret.yaml`; `secret.yaml` коммитится, `.env.production` - нет.
 
-Проверено локально 2026-12-04 (`pnpm local:cdc`, `bf_dev`, Debezium 3.7.0.Final):
+Доставку проверяет `pnpm cdc:test` в каждом прогоне CI (TEST-5). Проверено локально 2026-12-04 (`pnpm local:cdc`, `bf_dev`, Debezium 3.7.0.Final):
 - строка `app.deo` приходит в `BF` на subject из колонки `subject` (`ORDER.CREATED.PLACED`), тело - раскрытый `payload`; в `CDC` строк `deo` нет;
 - изменение `public.cdc_heartbeat` приходит в `CDC` на `bf.public.cdc_heartbeat`;
 - заголовок `Nats-Msg-Id` несёт `event_id` строкой JSON, в кавычках (`"4444...-4444"`): Debezium Server пишет заголовки только как JSON (`debezium.format.header` - `json` или `jsonbytearray`); NATS отбрасывает дубли по этой строке, потребитель снимает кавычки;
