@@ -683,9 +683,9 @@ function cruiseTree(
   const workspaceExtra = Object.fromEntries(
     Object.entries(extra).filter(([n]) => n.startsWith('@bf/')),
   );
-  // @bf/db-utils is a real dependency of the backend (the migration runner, ADR-092), and the fixtures name it as a package that
-  // is not installed unless the tree simulates it
-  const unsimulated = ['@bf/db-utils'].filter((name) => !(name in workspaceExtra));
+  // @bf/db-utils (the migration runner, ADR-092) and @bf/test-db (the CDC delivery test, TEST-5) are real dependencies of
+  // the backend, and the fixtures name them as packages that are not installed unless the tree simulates them
+  const unsimulated = ['@bf/db-utils', '@bf/test-db'].filter((name) => !(name in workspaceExtra));
   linkNodeModules(
     appNodeModules,
     join(tmp, 'apps/backend/node_modules'),
