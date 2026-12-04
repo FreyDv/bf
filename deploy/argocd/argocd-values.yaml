@@ -13,6 +13,21 @@ server:
 crds:
   install: false
 configs:
+  cm:
+    # The health of an Application is the health it reports itself (the app-of-apps check from the ArgoCD docs). The
+    # root Application needs it for its sync waves: volumes (wave -1) must be Healthy, its PVs created, before root
+    # creates nats, prometheus and grafana and their PVCs (ADR-090, VOL-1). ArgoCD has no such check by default.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+      return hs
   secret:
     # argocd-secret holds the admin password hash set in RUNBOOK-2 and the server signing key. A self-sync that rendered
     # it would overwrite both, so the chart does not render it. The bootstrap install sets createSecret=true on the

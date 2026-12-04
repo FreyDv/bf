@@ -1,0 +1,31 @@
+# The DigitalOcean disk of the NATS JetStream stream (ADR-022), bound in git (ADR-090, backlog VOL-1). The PVC
+# bf/nats-js-nats-0 (deploy/argocd/nats.yaml, volumeClaimTemplate) finds this PV by claimRef, so a new cluster attaches the same disk instead of creating an
+# empty one. The name is the one the CSI driver gave the PV when it created the disk; it stays, so ArgoCD adopts the live
+# object without recreating it. Size, class and access mode match the PVC (scripts/charts.test.ts checks it).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pvc-ee57f6bb-e85c-41f2-a003-c0529903222f
+spec:
+  accessModes: [ReadWriteOnce]
+  capacity:
+    storage: 10Gi
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    namespace: bf
+    name: nats-js-nats-0
+  csi:
+    driver: dobs.csi.digitalocean.com
+    fsType: ext4
+    volumeHandle: 155272ca-dfa8-11f1-9aec-4a39fd7b3032
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: region
+              operator: In
+              values: [tor1]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: do-block-storage-retain
+  volumeMode: Filesystem

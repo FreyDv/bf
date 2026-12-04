@@ -1,0 +1,31 @@
+# The DigitalOcean disk of the Grafana state: users, alert state, silences (ADR-083), bound in git (ADR-090, backlog VOL-1). The PVC
+# monitoring/grafana (deploy/monitoring/grafana-values.yaml, persistence) finds this PV by claimRef, so a new cluster attaches the same disk instead of creating an
+# empty one. The name is the one the CSI driver gave the PV when it created the disk; it stays, so ArgoCD adopts the live
+# object without recreating it. Size, class and access mode match the PVC (scripts/charts.test.ts checks it).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pvc-af91604a-d666-4f49-8fc7-bb35aaf0e0f8
+spec:
+  accessModes: [ReadWriteOnce]
+  capacity:
+    storage: 10Gi
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    namespace: monitoring
+    name: grafana
+  csi:
+    driver: dobs.csi.digitalocean.com
+    fsType: ext4
+    volumeHandle: 9f926b41-e36b-11f1-9685-9a347aac2f53
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: region
+              operator: In
+              values: [tor1]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: do-block-storage-retain
+  volumeMode: Filesystem

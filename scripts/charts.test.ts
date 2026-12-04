@@ -1458,6 +1458,7 @@ describe('ArgoCD self-management (ADR-019, ADR-046, backlog ARGOCD-1)', () => {
       'root.yaml',
       'sealed-secrets.yaml',
       'traefik.yaml',
+      'volumes.yaml',
     ]);
     for (const name of synced) {
       assert.match(
@@ -1479,6 +1480,119 @@ describe('ArgoCD self-management (ADR-019, ADR-046, backlog ARGOCD-1)', () => {
       /do-loadbalancer-certificate-id/,
       'the id annotation wins over the name and changes on every renewal',
     );
+  });
+});
+
+// VOL-1: the disks are bound in git (ADR-090). Each PV must match the PVC its chart renders, or the PVC stays Pending
+// on a new cluster; the Application of the PVs must come first, and its wave must mean something.
+describe('persistent volumes in git (ADR-090, backlog VOL-1)', () => {
+  const volumes = `${deploy}/volumes`;
+  const applications = readChartApplications(`${deploy}/argocd`);
+  const chart = (name: string) => {
+    const app = applications.find((item) => item.chart === name);
+    assert.ok(app, `deploy/argocd has a ${name} Application`);
+    return app;
+  };
+  const field = (source: string, pattern: RegExp, what: string): string => {
+    const match = pattern.exec(source);
+    assert.ok(match?.[1], what);
+    return match[1];
+  };
+  const nats = chart('nats');
+  const natsSet = find(renderApplication(nats), 'StatefulSet');
+  const prometheusClaim = find(renderApplication(chart('prometheus')), 'PersistentVolumeClaim');
+  const grafanaClaim = find(renderApplication(chart('grafana')), 'PersistentVolumeClaim');
+  // The claim of a StatefulSet volume is <template>-<set>-<ordinal>; the set runs one pod.
+  const natsClaim = `${field(natsSet, /volumeClaimTemplates:\n\s+- metadata:\n\s+name: (\S+)/, 'the nats claim template has a name')}-${field(natsSet, /^metadata:\n(?:\s+.*\n)*?\s+name: (\S+)/m, 'the nats StatefulSet has a name')}-0`;
+  const claims = [
+    {
+      file: 'nats-pv.yaml',
+      namespace: nats.namespace,
+      name: natsClaim,
+      size: field(natsSet, /storage: "?(\d+Gi)"?/, 'nats size'),
+    },
+    {
+      file: 'prometheus-pv.yaml',
+      namespace: 'monitoring',
+      name: field(
+        prometheusClaim,
+        /^metadata:\n(?:\s+.*\n)*?\s+name: "?([\w-]+)"?/m,
+        'prometheus claim name',
+      ),
+      size: field(prometheusClaim, /storage: "?(\d+Gi)"?/, 'prometheus size'),
+    },
+    {
+      file: 'grafana-pv.yaml',
+      namespace: 'monitoring',
+      name: field(
+        grafanaClaim,
+        /^metadata:\n(?:\s+.*\n)*?\s+name: "?([\w-]+)"?/m,
+        'grafana claim name',
+      ),
+      size: field(grafanaClaim, /storage: "?(\d+Gi)"?/, 'grafana size'),
+    },
+  ];
+
+  it('holds exactly one PV per disk: nats, prometheus, grafana', () => {
+    assert.deepEqual(readdirSync(volumes).sort(), claims.map(({ file }) => file).sort());
+  });
+
+  for (const claim of claims) {
+    it(`binds ${claim.file} to the PVC ${claim.namespace}/${claim.name} that its chart renders, at the same size`, () => {
+      const pv = readFileSync(`${volumes}/${claim.file}`, 'utf8').replace(/^\s*#.*$/gm, '');
+      assert.match(pv, /^kind: PersistentVolume$/m);
+      assert.match(pv, /^ {4}kind: PersistentVolumeClaim\n {4}namespace: (\S+)\n {4}name: (\S+)$/m);
+      assert.match(
+        pv,
+        new RegExp(`^ {4}namespace: ${claim.namespace}\\n {4}name: ${claim.name}$`, 'm'),
+      );
+      assert.doesNotMatch(
+        pv,
+        /\buid:/,
+        'a claimRef with a uid binds only the PVC that existed when it was written',
+      );
+      assert.match(pv, new RegExp(`^ {4}storage: ${claim.size}$`, 'm'));
+      assert.match(pv, /^ {2}persistentVolumeReclaimPolicy: Retain$/m);
+      assert.match(pv, /^ {2}storageClassName: do-block-storage-retain$/m);
+      assert.match(pv, /^ {2}accessModes: \[ReadWriteOnce\]$/m);
+      assert.match(pv, /^ {4}driver: dobs\.csi\.digitalocean\.com$/m);
+      assert.match(
+        pv,
+        /^ {4}volumeHandle: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/m,
+      );
+    });
+  }
+
+  it('gives every PV its own disk', () => {
+    const handles = claims.map(({ file }) =>
+      field(
+        readFileSync(`${volumes}/${file}`, 'utf8'),
+        /volumeHandle: (\S+)/,
+        `${file} has a volumeHandle`,
+      ),
+    );
+    assert.equal(new Set(handles).size, handles.length);
+  });
+
+  it('applies the PVs from an Application in wave -1 that never prunes and has no finalizer', () => {
+    const source = readFileSync(`${deploy}/argocd/volumes.yaml`, 'utf8').replace(/^\s*#.*$/gm, '');
+    assert.match(source, /argocd\.argoproj\.io\/sync-wave: "-1"/);
+    assert.match(source, /\n\s+path: deploy\/volumes\n/);
+    assert.match(source, /automated:\n\s+prune: false\n/);
+    assert.doesNotMatch(source, /finalizers|selfHeal: true/);
+    for (const app of applications) {
+      assert.doesNotMatch(
+        readFileSync(app.file, 'utf8'),
+        /sync-wave: "-/,
+        `${app.file} would sync before or with the PVs`,
+      );
+    }
+  });
+
+  it('gives Applications a health check, so the root waits for the wave of the PVs', () => {
+    const values = readFileSync(`${deploy}/argocd/argocd-values.yaml`, 'utf8');
+    assert.match(values, /\n {4}resource\.customizations\.health\.argoproj\.io_Application: \|\n/);
+    assert.match(values, /hs\.status = obj\.status\.health\.status/);
   });
 });
 

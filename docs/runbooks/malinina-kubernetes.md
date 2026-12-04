@@ -17,7 +17,7 @@ Serves: владелец-оператор и агент, действующий 
 | Окно обслуживания | ежедневно с 03:00, 4 часа (UTC не проверялся) |
 | Узлы | пул `pool-frei`, 3 x `s-2vcpu-4gb`, без автомасштабирования; Debian 13, containerd 2.3.3, у узлов публичные IP |
 | Сеть | VPC `default-tor1` (`6ebd4d4a-...`, 10.118.0.0/20), pod 10.108.0.0/16, service 10.109.0.0/19; CNI Cilium (с Hubble), CRD Gateway API и `GatewayClass cilium` есть |
-| Хранилище | StorageClass `do-block-storage` (по умолчанию, Delete), `-retain`, `-xfs`, `-xfs-retain`; томов и PVC нет |
+| Хранилище | StorageClass `do-block-storage` (по умолчанию, Delete), `-retain`, `-xfs`, `-xfs-retain`; томов и PVC на 2026-11-14 не было; с VOL-1 PV дисков NATS, Prometheus и Grafana (по 10 GiB, Retain) описаны в `deploy/volumes/` (ADR-090) |
 | Реестр образов | DO Container Registry не используется (образы - GHCR, ADR-026) |
 | Проект DO | `first-project` (`6859e6e4-...`, по умолчанию), в нём же `bfdb` |
 | Cloud firewall | `k8s-6269b383-...-worker`: вход только из частных сетей (10/8, 172.16/12, 192.168/16); `k8s-public-access-...`: входящих правил нет |
