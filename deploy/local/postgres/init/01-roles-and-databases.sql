@@ -4,8 +4,9 @@
 -- image's bootstrap superuser (POSTGRES_USER) only runs this file.
 -- The database names are fixed: mal_dev and mal_test for malfbe (mal on bfdb), cp_dev and cp_test for cpbe (cp on
 -- bfdb); a _test name marks a test database, and behavioural tests refuse any other (TST-3). The password is the local
--- dummy bf_local_only (compose.yaml, top). The schema app is created by the migration runner, as in mal and cp on
--- bfdb (ADR-019 item 4).
+-- dummy bf_local_only (compose.yaml, top). The schema app is created here too, although the migration runner creates
+-- it on bfdb (ADR-019 item 4): the shared-schema mode of @bf/test-db expects it before any migration has run
+-- (ADR-015 item 18; the migrations run before the e2e tests with SCHEMA-2).
 CREATE ROLE _doadmin_auditing NOLOGIN;
 CREATE ROLE _doadmin_managed NOLOGIN IN ROLE _doadmin_auditing, pg_create_subscription, pg_read_all_stats,
   pg_signal_autovacuum_worker, pg_signal_backend, pg_stat_scan_tables;
@@ -16,3 +17,12 @@ ALTER DATABASE mal_dev OWNER TO doadmin;
 CREATE DATABASE mal_test OWNER doadmin;
 CREATE DATABASE cp_dev OWNER doadmin;
 CREATE DATABASE cp_test OWNER doadmin;
+
+\connect mal_dev
+CREATE SCHEMA app AUTHORIZATION doadmin;
+\connect mal_test
+CREATE SCHEMA app AUTHORIZATION doadmin;
+\connect cp_dev
+CREATE SCHEMA app AUTHORIZATION doadmin;
+\connect cp_test
+CREATE SCHEMA app AUTHORIZATION doadmin;
