@@ -135,7 +135,9 @@ backups` (только чтение) и SELECT-запросы к `pg_catalog` ч
    | `select count(*) from pg_default_acl` | 0 |
    | `select rolname from pg_roles where rolname in ('migrator','app','monitor')` | 0 строк |
 
-Не проверено на DO: несёт ли членство `doadmin` в `migrator` INHERIT (локальная модель считает, что да). Если `REASSIGN OWNED` падает с `permission denied` - остановиться и сообщить агенту. Результат записать сюда.
+**Выполнено 2026-12-04.** SQL шага 1 не выполнился: URI из `doctl databases connection` не прошёл проверку пароля. Шаг 2 удалил всех трёх пользователей. DO при удалении сам передал их объекты `doadmin`. Проверка шага 4 под `doadmin`: владелец `bf` - `doadmin`, ACL `{doadmin=CTc/doadmin}`; схема `app` - `doadmin`, `{doadmin=UC/doadmin}`; `public` - `pg_database_owner`, то есть владелец базы; `pg_default_acl` - 0; ролей `migrator`, `app`, `monitor` нет. Файл `apps/backend/.env.migrator.production` удалён.
+
+Подключение для ручных запросов - функция `db_env` владельца: пароль из связки ключей macOS, переменные `DB_*` только у одной команды. `doctl databases connection` для этого не годится.
 
 Секрет БД после перехода - один: `apps/backend/.env.production` (семь полей `DB_*`, ADR-061: приватный хост, порт 25060, `bf`, схема `app`, `verify-full`, `doadmin`), права файла 600, в `.gitignore`; его читают backend и Job миграций (`pnpm secrets:seal`, ADR-060). Пароль `doadmin` - из API (раздел ниже). `CONNECTION LIMIT` не задаётся (ADR-053 п. 8).
 
