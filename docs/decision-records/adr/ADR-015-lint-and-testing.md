@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Status** | Accepted |
-| **Date** | 2026-11-16 |
+| **Date** | 2026-12-04 |
 | **Author** | владелец; агент |
 | **Decided by** | владелец (ESLint type-aware, Prettier, Vitest); уровни, файлы и тестовая БД - агент по поручению владельца (ADR-005) |
 | **Tags** | tooling, lint, test, database |
@@ -31,7 +31,7 @@
 1. Линтер - ESLint flat config, `recommendedTypeChecked` typescript-eslint; общие конфиги `@bf/config/eslint` (`base`, `nest`, `next`, `package-root.js`).
 2. Формат - Prettier (`@bf/config/prettier`, `pnpm format:check`); правил формата в ESLint нет (`eslint-config-prettier`); Biome не используется.
 3. Тесты в `apps/` и `packages/` - Vitest; Nest - пресеты `@bf/config/vitest` на SWC (`unplugin-swc`, метаданные декораторов).
-4. Наборы гардов репозитория (`pnpm deps:test`, `charts:test`, `migrations:test` и прочие `*:test` корня) - `node:test`, только в `scripts/`; это не уровни TST-2.
+4. Наборы гардов репозитория (`pnpm deps:test`, `charts:test`, `migrations:test` и прочие `*:test` корня) - `node:test`, только в `scripts/`; это не уровни TST-2. Исключение - проверка доставки CDC `apps/backend/test-cdc/` (`pnpm cdc:test`, ADR-021 п. 25): `node:test`, вне `test:e2e`, потому что ей нужен Debezium из compose, а не только Postgres и NATS.
 5. `contracts:check`, `deps`, `charts`, `migrations:check`, `image:check` - проверки CI, не тесты.
 
 ### Уровни

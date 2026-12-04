@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### What the ADR audit found, fixed (2026-12-04)
+
+For the owner: `database/schema/` now writes `CREATE SCHEMA IF NOT EXISTS`, so a restore from zero on a database that already has the schema `app` no longer fails (ADR-019 item 13). The migration Job logs JSON lines like the backend, so its log reads the same in Grafana (ADR-016 item 1). The CDC delivery test keeps `node:test`, now recorded as the one exception in ADR-015 item 4. Two items went to the backlog: IMG-3 (`image:pins` also reads the digests in `compose.yaml` and the Debezium and NATS values) and, in DBSEC-8, the SSL guard for the migration runner too.
+
 ### Docs checked against the running system and shortened (2026-12-04)
 
 For the owner: the runbooks, `AGENTS.md`, the READMEs, `ARCHITECTURE.md`, `PRINCIPLES.md`, `CONTRIBUTING.md`, `SECURITY.md` and the backlog were checked against the repository, the cluster (read only) and GitHub settings, and rewritten to what is true today: about 26,000 words down to about 16,600. Dated check logs, finished one-off procedures and restated decisions are gone (the ADRs hold the decisions); about forty false statements were corrected, among them Debezium shown as not deployed, three database secrets where the rotation listed two, and a connection recipe that put the password on the command line. Procedures nobody has run yet are marked `[не проверено]`. No backlog row was closed: DEPLOY-2 still owes one check, and SCHEMA-2 is narrowed to what is left.
