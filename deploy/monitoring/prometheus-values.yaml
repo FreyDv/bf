@@ -5,9 +5,8 @@
 # Prometheus pulls its own targets: the jobs are listed below and counted in ADR-017 items 5-7, no push, no Alertmanager. Alerts are Grafana's (grafana-values.yaml),
 # which queries this server.
 #
-# The requests are estimates, not measurements: the cluster has no metrics-server and there is nothing to measure
-# until this runs. No limits, as for NATS and Traefik (an OOM kill at a guessed ceiling loses the TSDB head).
-# MON-2 replaces both numbers by measured ones.
+# The requests are measured (2026-12-04, 7 days): the 7-day maximum with headroom. No limits, as for NATS and
+# Traefik (an OOM kill at a guessed ceiling loses the TSDB head).
 
 # The two components of the chart that are not wanted: the alerts go through Grafana, and no job pushes metrics.
 alertmanager:
@@ -23,6 +22,7 @@ server:
     evaluation_interval: 1m
   # Both limits apply, whichever is hit first: the time keeps a fortnight of history, the size keeps a cardinality
   # spike from filling the volume (a full volume stops Prometheus). 8GB of 10Gi leaves room for the WAL and compaction.
+  # Measured 2026-12-04: 15 days take 0.5 GB at 11.6k series; the volume cannot shrink, so both stay.
   retention: 15d
   retentionSize: 8GB
   persistentVolume:
@@ -31,10 +31,11 @@ server:
     # Retain: the volume outlives the PVC and the Application, and is billed until the owner deletes it by hand
     # (runbook malinina-kubernetes.md, "Мониторинг"), the same as for NATS.
     storageClass: do-block-storage-retain
+  # At most 22m CPU and 238Mi.
   resources:
     requests:
-      cpu: 100m
-      memory: 512Mi
+      cpu: 25m
+      memory: 320Mi
   # The ClusterIP Service is the only way in: no Ingress, the UI is reached with `kubectl port-forward` (ADR-017).
   service:
     type: ClusterIP
@@ -80,10 +81,11 @@ kube-state-metrics:
     - daemonsets
     - statefulsets
     - persistentvolumeclaims
+  # At most 2m CPU and 24Mi.
   resources:
     requests:
       cpu: 10m
-      memory: 64Mi
+      memory: 32Mi
 
 prometheus-node-exporter:
   # Listens on the address of the node inside the VPC instead of all interfaces: the pod runs in the host network

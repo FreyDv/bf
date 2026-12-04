@@ -696,7 +696,7 @@ describe('traefik Application (ADR-027, backlog TRAEFIK-1)', () => {
     assert.match(set, /\n {2}replicas: 2\n/);
     assert.match(
       set,
-      /resources:\n\s+requests:\n\s+cpu: 100m\n\s+memory: 128Mi\n\s+securityContext:/,
+      /resources:\n\s+requests:\n\s+cpu: 10m\n\s+memory: 64Mi\n\s+securityContext:/,
     );
     assert.match(set, /allowPrivilegeEscalation: false/);
     assert.match(set, /readOnlyRootFilesystem: true/);
@@ -899,7 +899,7 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
       assert.match(set, /automountServiceAccountToken: false/);
     });
 
-    it('asks for resources on every container and limits none (estimates, MON-2 replaces them)', () => {
+    it('asks for resources on every container and limits none (measured requests, ADR-017 item 28)', () => {
       const workloads = [
         ...all(prometheusOutput, 'Deployment'),
         ...all(prometheusOutput, 'DaemonSet'),

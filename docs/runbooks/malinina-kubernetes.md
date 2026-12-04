@@ -151,7 +151,7 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 
 - Потеря тома - потеря непрочитанных событий; повторная выдача строк `domain_event_outbox` в стрим не описана (ADR-022, «Revisit when»). Шифрование блочных томов DO не проверено (BACKUP-1).
 - `discard: old`: при переполнении старые события удаляются молча.
-- Requests - допущения до замеров (MON-2).
+- Requests - замер 2026-12-04 без трафика («Мониторинг», «Замеры»); перемерить, когда пойдут события.
 - Жёсткость пода через `merge` чарта: `allowPrivilegeEscalation: false`, `drop: [ALL]`, `seccompProfile: RuntimeDefault`, без токена ServiceAccount; `runAsNonRoot` и read-only root не заданы.
 - Новый клиент NATS: имя его релиза в список `values` политики в `deploy/argocd/nats.yaml`, слияние (ADR-022 п. 14). Удалённая из values политика остаётся в кластере (`prune: false`): `kubectl -n bf delete networkpolicy nats`.
 
@@ -172,6 +172,31 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 2. Под вне списка не подключается (код выхода не 0): `kubectl -n bf run np-probe --rm -i --restart=Never --image=busybox:1.37 -- nc -z -w 3 nats 4222`.
 3. `nats-box` подключается: `kubectl -n bf exec deploy/nats-box -- nats server check connection --server nats://nats:4222`.
 4. `kubectl -n bf get pod nats-0` - `Ready`.
+
+### Замеры
+
+2026-12-04, 7 дней данных Prometheus (`max_over_time` рабочей памяти и 5-минутной скорости CPU по контейнерам), без
+пользовательского и событийного трафика. Request = максимум с запасом, limits нет (ADR-017 п. 28).
+
+| Контейнер | CPU max (p95) | Память max | Request |
+|---|---|---|---|
+| prometheus-server | 22m (13m) | 238Mi | 25m / 320Mi |
+| grafana | 50m (23m) | 539Mi | 50m / 640Mi |
+| kube-state-metrics | 2m | 24Mi | 10m / 32Mi |
+| node-exporter | 8m | 25Mi | 10m / 32Mi |
+| blackbox-exporter | 2m | 21Mi | 10m / 32Mi |
+| postgres-exporter | 9m | 18Mi | 10m / 32Mi |
+| traefik (на под) | 8m | 55Mi | 10m / 64Mi |
+| nats | 5m | 19Mi | 10m / 32Mi |
+| exporter NATS | 2m | 18Mi | 10m / 32Mi |
+| debezium | 155m (87m) | 354Mi | 100m / 384Mi, limit 768Mi |
+
+- TSDB: 0,5 ГБ за 15 дней, 11,6 тыс. серий, ~340 сэмплов/с; хранение `15d` / `8GB` и том 10Gi остаются (уменьшить PV нельзя).
+- Тома: Prometheus 0,53 из 9,7 GiB, Grafana 0,07, NATS 0,0004.
+- Узлы (3 x 1,9 CPU / ~3 ГБ allocatable): requests 0,64-0,85 CPU и 1,1-1,6 ГБ на узел до замера; стек помещается, отбрасывать нечего.
+- Запрос: `kubectl -n monitoring port-forward svc/prometheus-server 9090:80`, затем
+  `max by (namespace,container) (max_over_time(container_memory_working_set_bytes{container!=""}[7d]))` и
+  `max by (namespace,container) (max_over_time(rate(container_cpu_usage_seconds_total{container!=""}[5m])[7d:5m]))`.
 
 ### Откат и сопровождение
 
@@ -253,7 +278,7 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 
 - Удаление Application тома не удаляет (`-retain`). Убрать совсем: `kubectl -n monitoring delete pvc <имя>`, затем диск в консоли DO или `doctl compute volume delete`. История метрик и состояние Grafana (пользователи, алерты, молчания) не восстановятся.
 - Обновление: `targetRevision` Application, не раньше 7 дней после выхода (ADR-006). kube-state-metrics и node-exporter приходят с чартом `prometheus`.
-- Requests и размеры - MON-2.
+- Requests и размеры - «Замеры» выше.
 - Плагин Business Charts (ADR-017 п. 30) ставится с grafana.com при старте пода. Виджеты пишут «плагин не найден» - `kubectl -n monitoring logs deploy/grafana | grep -i plugin`; чаще всего под не достучался до grafana.com.
 
 ## Обновление кластера вручную
@@ -283,7 +308,7 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 - Часовой пояс окна обслуживания.
 - Sealed Secrets: восстановление из копии ключа и ротация.
 - Мониторинг: срабатывание правила на пониженном пороге; вход владельца через Google и отказ чужому - проверяет владелец в браузере.
-- Requests NATS, Traefik и стека мониторинга - допущения до MON-2.
+- Requests под нагрузкой: замер 2026-12-04 снят без пользовательского и событийного трафика.
 - Переезд томов на новый кластер (VOL-2).
 
 ## Diagnose
