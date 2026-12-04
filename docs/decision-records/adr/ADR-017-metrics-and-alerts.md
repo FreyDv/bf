@@ -116,5 +116,5 @@
 
 ## Related
 - ADR-005, ADR-006, ADR-016, ADR-018, ADR-021, ADR-022, ADR-023, ADR-025, ADR-026, ADR-027, ADR-028, ADR-030.
-- Backlog: CERT-1, OBS-2, METRICS-1; архив MON-2.
+- Backlog: OBS-2, METRICS-1; архив MON-2, CERT-1.
 - Runbooks: `docs/runbooks/malinina-kubernetes.md` («Мониторинг»), `docs/runbooks/bfdb-postgres.md`.

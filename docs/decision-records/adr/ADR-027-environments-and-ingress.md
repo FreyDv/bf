@@ -36,7 +36,7 @@
 6. Чарт `app` по умолчанию `ingress.className: traefik`.
 7. Service Traefik - балансировщик DO `REGIONAL`: сертификат по имени `malinina-ca`, протокол `http`, TLS-порт 443, редирект http -> https, hostname `malinina.ca`.
 8. Entrypoint `websecure` принимает http от балансировщика, свой TLS выключен.
-9. Срок и продление сертификата `malinina-ca` (до 2027-02-09) - CERT-1.
+9. Сертификат `malinina-ca` (Let's Encrypt, до 2027-02-09) продлевает DO сам каждые 60 дней, пока DNS зоны `malinina.ca` у DO; при продлении меняется id, поэтому Traefik ссылается по имени (п. 7). Проверено 2026-12-04 (CERT-1): тип `lets_encrypt`, NS зоны у регистратора - DO.
 ### Заголовки
 10. Middleware `security-headers` (Traefik `headers`) на entrypoint `web` и `websecure`: HSTS `stsSeconds: 31536000` с `forceSTSHeader: true`, без `includeSubDomains` и `preload`; `nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`; `X-Frame-Options: DENY`.
 11. CSP задаёт frontend (ADR-011); в backend нет `helmet`.
@@ -67,8 +67,8 @@
 - Gateway API на Cilium DOKS проверен и работает.
 - Появляется второй разработчик: бот и ruleset вместе с ADR-026.
 - Traefik теряет поддержку или уязвимость не исправляется в разумный срок.
-- CERT-1 показал, что продление не автоматическое.
+- Сертификат не продлился (алерт `probe_ssl_earliest_cert_expiry`, ADR-017) или DNS зоны ушёл от DO: свой сертификат и ручное продление.
 
 ## Related
 - ADR-003, ADR-006, ADR-011, ADR-017, ADR-023, ADR-024, ADR-026, ADR-029, ADR-030.
-- `docs/runbooks/malinina-kubernetes.md`, `docs/runbooks/github-settings.md`; backlog CERT-1.
+- `docs/runbooks/malinina-kubernetes.md`, `docs/runbooks/github-settings.md`.
