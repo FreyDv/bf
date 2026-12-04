@@ -1109,7 +1109,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
       assert.match(contact, /chatid: \$\{TELEGRAM_CHAT_ID\}/);
     });
 
-    it('provisions the Prometheus datasource, the eleven alert rules and a Telegram policy from files', () => {
+    it('provisions the Prometheus datasource, the twelve alert rules and a Telegram policy from files', () => {
       const config = named(grafanaOutput, 'ConfigMap', 'grafana');
       assert.match(blockOf(config, 'datasources.yaml'), /uid: prometheus\n/);
       const rules = blockOf(config, 'rules.yaml');
@@ -1119,6 +1119,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
         'bfdb-slot-wal-critical',
         'bfdb-slot-wal-warning',
         'bfdb-unreachable',
+        'cdc-heartbeat-stale',
         'cert-expiry-critical',
         'cert-expiry-warning',
         'pod-restarting',
@@ -1126,7 +1127,9 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
         'pvc-filling',
         'scrape-target-down',
       ]);
-      assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 11);
+      assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 12);
+      // CDC silent for 5 minutes, from the sequence of the stream (ADR-089 item 11, the owner's choice 2026-12-04).
+      assert.match(rules, /changes\(nats_stream_last_seq\{job="nats", stream_name="CDC"\}\[5m\]\)/);
       // 5 and 15 GiB of WAL held by the slot of Debezium (ADR-089 item 11).
       assert.match(rules, /slot_name="bf_slot"/);
       assert.match(rules, /params:\n\s+- 5368709120\n/);
@@ -1698,9 +1701,9 @@ describe('debezium chart (ADR-023, ADR-089, ADR-093, backlog CDC-2)', () => {
   const deployment = find(output, 'Deployment');
   const properties = readFileSync(`${dbz}/application.properties`, 'utf8');
 
-  it('is one Deployment with Recreate, off until CDC-3, under the label the NATS policy admits', () => {
+  it('is one Deployment with Recreate and one replica (CDC-3), under the label the NATS policy admits', () => {
     assert.deepEqual(kinds(output), ['ConfigMap', 'Deployment', 'SealedSecret']);
-    assert.match(deployment, /^ {2}replicas: 0$/m);
+    assert.match(deployment, /^ {2}replicas: 1$/m);
     assert.match(deployment, /type: Recreate/);
     assert.match(deployment, /app\.kubernetes\.io\/name: debezium/);
     assert.match(

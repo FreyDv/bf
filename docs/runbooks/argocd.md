@@ -176,6 +176,8 @@ GitHub - `FreyDv/bf` (ADR-038 п. 7), то есть `https://github.com/FreyDv/b
 
 ## Diagnose
 
+- **Упавший хук не уступает новой ревизии.** Если Sync-хук (Job) упал и ArgoCD исчерпал повторы (`retried 5 times`), автосинк не берёт следующий коммит сам: `status.sync.revision` остаётся старым. Запуск синхронизации на нужный коммит: `kubectl -n argocd patch application <app> --type merge -p '{"operation":{"initiatedBy":{"username":"<кто>"},"sync":{"revision":"<полный SHA main>"}}}'` (или `argocd app sync <app>`). Видено 2026-12-04 на `nats-streams` (NATS-5).
+
 - Состояние: `helm -n argocd status argocd`, `kubectl -n argocd get pods`, `kubectl -n argocd get applications`.
 - Приложение не синхронизируется: `kubectl -n argocd describe application <имя>`; логи контроллера `kubectl -n argocd logs statefulset/argocd-application-controller`, репозитория `kubectl -n argocd logs deploy/argocd-repo-server`.
 - Три вероятные причины, по убыванию: ArgoCD не смотрит репозиторий (так до ARGOCD-2: файлы применяются руками); chart или значения расходятся с `deploy/argocd/`; CRD вне Helm не обновлены перед сменой версии chart.

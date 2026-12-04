@@ -194,7 +194,7 @@ CA: `curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/datab
 | Настройки | `deploy/debezium/application.properties`, один файл для кластера и `compose.yaml`; отличия среды - переменные `DEBEZIUM_SOURCE_*` |
 | Кластер | чарт `deploy/debezium` (Application `debezium`, namespace `bf`, метка `app.kubernetes.io/name=debezium`), образ `quay.io/debezium/server:3.7.0.Final` по дайджесту |
 | Секрет | `deploy/debezium/secret.yaml` (SealedSecret `debezium`): пароль `doadmin` под двумя ключами, см. команду ниже |
-| Включение | `replicas: 0` в `deploy/debezium/values.yaml`, пока нет слота и таблицы смещений на `bfdb` (DEPLOY-2), стримов `BF` и `CDC` (NATS-5) и секрета; включает CDC-3 |
+| Включение | `replicas: 1` в `deploy/debezium/values.yaml` с 2026-12-04 (CDC-3); `0` останавливает Debezium, слот тогда копит WAL. Доставку сторожит алерт `cdc-heartbeat-stale`: последний номер потока `CDC` не менялся 5 минут (`changes(nats_stream_last_seq{stream_name="CDC"}[5m])`, источник выбран владельцем 2026-12-04); WAL слота - алерты 5 и 15 ГБ |
 
 Секрет (владелец; агенту запись файла с паролем не разрешена): файл `deploy/debezium/.env.production` (игнорируется git) с двумя строками `DEBEZIUM_SOURCE_DATABASE_PASSWORD=<пароль doadmin>` и `DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD=<тот же пароль>`, затем `node scripts/seal-secret.ts --env deploy/debezium/.env.production --name debezium --namespace bf --out deploy/debezium/secret.yaml`; `secret.yaml` коммитится, `.env.production` - нет.
 

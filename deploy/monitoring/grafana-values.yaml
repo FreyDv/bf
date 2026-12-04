@@ -584,6 +584,43 @@ alerting:
                       query: {params: [C]}
                       reducer: {type: last, params: []}
                       type: query
+          # Delivery of CDC (ADR-089 item 11, CDC-3): Debezium writes a heartbeat to CDC every minute, so a CDC whose last
+          # sequence has not moved for 5 minutes means the chain bfdb -> Debezium -> NATS is broken. The source was chosen
+          # by the owner on 2026-12-04: the NATS exporter's sequence of the stream, nothing new to run. No data (the
+          # stream or the exporter is gone) alerts too.
+          - uid: cdc-heartbeat-stale
+            title: Поток CDC молчит больше 5 минут
+            condition: C
+            for: 1m
+            noDataState: Alerting
+            execErrState: Error
+            labels:
+              severity: critical
+            annotations:
+              summary: "В поток CDC 5 минут не пришло ни одного сообщения, хотя Debezium пишет heartbeat раз в минуту: доставка из bfdb в NATS остановилась. Проверьте под Debezium в namespace bf (kubectl -n bf logs deploy/debezium) и NATS; слот bf_slot тем временем копит WAL (runbook bfdb-postgres.md)."
+            data:
+              - refId: A
+                relativeTimeRange: {from: 600, to: 0}
+                datasourceUid: prometheus
+                model:
+                  expr: max(changes(nats_stream_last_seq{job="nats", stream_name="CDC"}[5m]))
+                  instant: true
+                  range: false
+                  refId: A
+              - *reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  refId: C
+                  datasource: {type: __expr__, uid: __expr__}
+                  conditions:
+                    - evaluator: {type: lt, params: [1]}
+                      operator: {type: and}
+                      query: {params: [C]}
+                      reducer: {type: last, params: []}
+                      type: query
 
 # The public address, through Traefik (ADR-083 supersedes ADR-043 item 5): the TLS ends on the balancer with the
 # wildcard certificate *.malinina.ca, as for the site (ADR-038), and the security headers are those of the entrypoint.
