@@ -55,7 +55,7 @@ jobs:
       - name: Did the deploy files change
         id: deploy
         run: |
-          if git diff --name-only "origin/${{ github.base_ref || 'main' }}...HEAD" | grep -qE '^(deploy/(charts|apps|argocd)/|scripts/charts|scripts/seal-secret|scripts/commit-image-tag|scripts/lib/argocd-application)'; then
+          if git diff --name-only "origin/${{ github.base_ref || 'main' }}...HEAD" | grep -qE '^(deploy/|scripts/charts|scripts/seal-secret|scripts/commit-image-tag|scripts/lib/argocd-application)'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
