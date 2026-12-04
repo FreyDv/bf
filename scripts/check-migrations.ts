@@ -27,7 +27,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { migrate } from '../apps/backend/scripts/migrate.ts';
 
 export const CONTRACT = {
@@ -150,7 +150,8 @@ function writeTree(tree: Tree, into: string): string {
 const listFiles = (dir: string): string[] =>
   existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort() : [];
 
-// drizzle-kit reads the schema files and the migrations of the working tree (CI checks out HEAD).
+// drizzle-kit reads the schema files and the migrations of the working tree (CI checks out HEAD). Paths are relative
+// to the backend: drizzle-kit prefixes `./` to what it is given.
 function drizzleErrors(root: string): string[] {
   const backend = join(root, CONTRACT.backend);
   if (!existsSync(join(backend, 'drizzle.config.ts'))) return [];
@@ -164,7 +165,7 @@ function drizzleErrors(root: string): string[] {
     const schema = './src/**/*.persistence-model.ts';
     const generate = spawnSync(
       kit,
-      ['generate', '--dialect', 'postgresql', '--schema', schema, '--out', out],
+      ['generate', '--dialect', 'postgresql', '--schema', schema, '--out', relative(backend, out)],
       {
         cwd: backend,
         encoding: 'utf8',
@@ -180,7 +181,7 @@ function drizzleErrors(root: string): string[] {
     }
     const check = spawnSync(
       kit,
-      ['check', '--dialect', 'postgresql', '--out', join(root, CONTRACT.dir)],
+      ['check', '--dialect', 'postgresql', '--out', relative(backend, join(root, CONTRACT.dir))],
       {
         cwd: backend,
         encoding: 'utf8',
