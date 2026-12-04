@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-11-12 |
 | **Author** | агент |
-| **Decided by** | агент по поручению владельца (2026-11-12); правило «люди проверки не обходят» - владелец 2026-11-11 |
+| **Decided by** | агент по поручению владельца (2026-11-12); правило «люди проверки не обходят» - владелец 2026-11-11; UI ArgoCD наружу с входом Google - владелец 2026-12-04 |
 | **Tags** | deploy, ingress, security, ci |
 
 ## Context
@@ -30,7 +30,7 @@
 1. Окружение одно - `production`: namespace `bf`, Application на приложение (ADR-026), слоя окружений в `deploy/` нет; проверка до выката - локальная среда и e2e на `bf_test` (ADR-029, ADR-024).
 2. Один хост `malinina.ca`: `/` - frontend, `/api` - backend (префикс обслуживает backend, Traefik его не срезает); same-origin, без CORS.
 3. Витрина и админка делят origin, cookie и лимиты.
-4. UI ArgoCD наружу не публикуется (`kubectl port-forward`); служебный UI для браузера - поддомен своей записью (Grafana `log.malinina.ca`, ADR-017).
+4. UI ArgoCD - `argocd.malinina.ca` через Traefik с лимитом частоты, вход только Google (OIDC без Dex), `admin` выключен; роль `admin` - одна почта владельца в ключе `policy.owner.csv` в кластере, в репозитории адреса нет (ADR-030); владелец 2026-12-04. Служебный UI для браузера - поддомен своей записью (Grafana `log.malinina.ca`, ADR-017).
 ### Ingress
 5. Контроллер - Traefik по Ingress API: Application `deploy/argocd/traefik.yaml`, chart `traefik` 42.3.1 (v3.7.17), namespace `traefik`, 2 реплики; версия меняется по ADR-006.
 6. Чарт `app` по умолчанию `ingress.className: traefik`.
@@ -65,7 +65,8 @@
 - Появляется второе окружение (staging или preview).
 - Админке нужны свои cookie, лимиты или заголовки: отдельный origin.
 - Gateway API на Cilium DOKS проверен и работает.
-- Появляется второй разработчик: бот и ruleset вместе с ADR-026.
+- Появляется второй разработчик: бот и ruleset вместе с ADR-026; второй пользователь ArgoCD - группы вместо почты.
+- Google-вход ArgoCD подвёл или публичный UI атакуют: вернуть `port-forward`.
 - Traefik теряет поддержку или уязвимость не исправляется в разумный срок.
 - Сертификат не продлился (алерт `probe_ssl_earliest_cert_expiry`, ADR-017) или DNS зоны ушёл от DO: свой сертификат и ручное продление.
 

@@ -18,7 +18,7 @@ Serves: владелец-оператор и агент, действующий 
 | RPO и RTO | `bfdb`: RPO до 5 минут (WAL, PITR 7 дней), RTO не измерен; тома и Spaces - без копий |
 
 Вне кластера и нужно для восстановления: репозиторий (публичный, GitHub); менеджер паролей владельца (копия закрытого
-ключа Sealed Secrets, Full-access ключ Spaces, пароль `admin` ArgoCD); образы в GHCR (ADR-025); зона DNS `malinina.ca` и
+ключа Sealed Secrets, Full-access ключ Spaces, почта владельца в `argocd-rbac-cm`, ArgoCD); образы в GHCR (ADR-025); зона DNS `malinina.ca` и
 сертификат `malinina-ca` в аккаунте DO; `bfdb`; Spaces; диски DO томов NATS, Prometheus, Grafana (Retain, ADR-023 п. 6).
 
 ## Порядок
@@ -46,7 +46,7 @@ Serves: владелец-оператор и агент, действующий 
 
 ### 3. ArgoCD
 
-[argocd.md](argocd.md), «Установка с нуля», затем там же «Начальный пароль admin». Репозиторий подключать не нужно.
+[argocd.md](argocd.md), «Установка с нуля», затем там же «Вход» (почта владельца в RBAC). Репозиторий подключать не нужно.
 
 ### 4. Sealed Secrets
 
