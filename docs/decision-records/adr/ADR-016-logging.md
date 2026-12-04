@@ -86,5 +86,5 @@
 
 ## Related
 - ADR-006, ADR-013, ADR-015, ADR-017, ADR-023, ADR-026, ADR-028, ADR-030, ADR-031, ADR-033; BDR-002.
-- Backlog: OBS-2, AUTH-3, RUNBOOK-2.
+- Backlog: OBS-2, AUTH-3.
 - Runbooks: `docs/runbooks/spaces.md`, `docs/runbooks/malinina-kubernetes.md`.

@@ -57,7 +57,7 @@ Serves: владелец-оператор и агент, действующий 
 2. **Заголовки безопасности - только на запросе с маршрутом.** Безмаршрутный 404 Traefik отдаёт без них. Проверять на `curl -sI https://malinina.ca/`.
 3. **DO сам пишет DNS.** Подключение сертификата к новому балансировщику добавляет в зону A `@` и AAAA `@` (TTL 3600). Лишние удалить. `doctl compute domain records update` без `--record-ttl` сбрасывает TTL в 3600: указывать всегда.
 
-Проверки владельца (RUNBOOK-2), только чтение:
+Проверки владельца, только чтение:
 
 - Сертификат: `doctl compute certificate list --format ID,Name,Type,DNSNames,NotAfter,State`.
 - Балансировщик: `doctl compute load-balancer get 77882fbb-5a96-4620-bacf-549e1dba0bee -o json` - тип, правила, сертификат, редирект как в таблице.
@@ -304,7 +304,7 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 
 ## Не проверено
 
-- Spaces: бакеты, права, ключи ([spaces.md](spaces.md), RUNBOOK-2).
+- Spaces: бакетов пока нет ([spaces.md](spaces.md)); проверки - при создании (OBS-2, STORAGE-1).
 - Первое автопродление сертификата (ожидается около 2027-01-10, на 60-й день 90-дневного сертификата; по документации DO).
 - Часовой пояс окна обслуживания.
 - Sealed Secrets: восстановление из копии ключа и ротация.
