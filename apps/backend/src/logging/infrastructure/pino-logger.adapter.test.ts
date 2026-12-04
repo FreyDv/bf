@@ -6,7 +6,7 @@ import {
   LOG_RECORD_FIELDS,
   PinoLoggerAdapter,
 } from './pino-logger.adapter.js';
-import { REDACT_CENSOR, REDACTED_FIELDS } from './log-redaction.js';
+import { REDACT_CENSOR, REDACTED_FIELDS, SIGNED_LINK_PARAMETERS } from './log-redaction.js';
 import { AsyncLocalRequestContext } from './request-context.adapter.js';
 
 type Record_ = Record<string, unknown>;
@@ -153,6 +153,36 @@ describe('PinoLoggerAdapter', () => {
 
       expect(records()[0]?.['customer']).toEqual({ [name]: REDACT_CENSOR, name: 'visible' });
       expect(JSON.stringify(records())).not.toContain('SENSITIVE');
+    });
+  });
+
+  describe('a signed link of Spaces', () => {
+    const link =
+      'https://bf-media.fra1.digitaloceanspaces.com/course/1.mp4?X-Amz-Algorithm=AWS4-HMAC-SHA256' +
+      '&X-Amz-Credential=DO00KEY%2F20261204%2Ffra1%2Fs3%2Faws4_request&X-Amz-Date=20261204T000000Z' +
+      '&X-Amz-Expires=900&X-Amz-SignedHeaders=host&X-Amz-Security-Token=SESSION' +
+      '&X-Amz-Signature=0123abcd';
+
+    it('keeps the object and the expiry but not the credential, in a field and in the message', () => {
+      const { logger, records } = setup();
+
+      logger.info(`issued ${link}`, { url: link, nested: { url: link.toLowerCase() } });
+
+      const line = JSON.stringify(records());
+      for (const secret of ['DO00KEY', 'SESSION', '0123abcd', 'do00key', 'session'])
+        expect(line).not.toContain(secret);
+      for (const name of SIGNED_LINK_PARAMETERS)
+        expect(records()[0]?.['url']).toContain(`${name}=${REDACT_CENSOR}`);
+      expect(records()[0]?.['url']).toContain('/course/1.mp4?');
+      expect(records()[0]?.['url']).toContain('X-Amz-Expires=900');
+    });
+
+    it('hides the security token sent as a header', () => {
+      const { logger, records } = setup();
+
+      logger.info('x', { headers: { 'x-amz-security-token': 'SESSION' } });
+
+      expect(records()[0]?.['headers']).toEqual({ 'x-amz-security-token': REDACT_CENSOR });
     });
   });
 });

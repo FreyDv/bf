@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### Signed links of Spaces never reach the log (LOG-1, ADR-042, 2026-12-04)
+
+For the owner: a signed link to a course file works for anyone who holds it until it expires, so the backend's log now hides its signature, credential and session token wherever the link appears: in a field, in a message, or in the address of a request. The file path and the expiry stay visible, which is enough to debug. The header `x-amz-security-token` is hidden as well.
+
 ### One database login for everything, the role model and the bootstrap removed (owner decision 2026-12-03)
 
 For the owner: as you decided, the database has one login, `doadmin`, used by the migrations, the backend, crons, NATS consumers, Debezium and postgres_exporter. The roles `bf`, `bf_migrator`, `bf_backend`, `bf_debezium`, `bf_monitor` and the bootstrap are gone: `database/bootstrap/`, `pnpm db:bootstrap`, `pnpm db:bootstrap:test` (and its CI step), `scripts/local-bootstrap.ts`, the `DB_ADMIN_*` settings and the start parameter `role=bf` of the tests. Locally and in CI `doadmin` (password `bf_local_only`) owns `bf_dev` and `bf_test`, each with the schema `app`; e2e and `pnpm migrations:check` run as it. postgres_exporter now logs in as `doadmin`; its sealed secret carries the `doadmin` password. ADR-078, ADR-079, ADR-091 and ADR-094 were deleted, the records that described roles were rewritten in place (no new records, at your request). On `bfdb` the database `bf` stays; the SQL that hands it to `doadmin` and removes `migrator`, `app` and `monitor` is yours to run, in `docs/runbooks/bfdb-postgres.md`. After pulling, run `pnpm local:reset` and `pnpm local:up` once.
