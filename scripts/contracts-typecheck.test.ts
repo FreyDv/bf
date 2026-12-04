@@ -8,14 +8,15 @@ import { dirname, join, matchesGlob } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
   BACKEND_CONTRACT_FILES,
-  BACKEND_CONTRACT_TURBO_GLOBS,
+  contractTurboGlobs,
+  frontendsTouchedByContracts,
   GENERATED_FILE_IMPORTS,
-  touchesBackendContract,
 } from './lib/backend-contract-files.ts';
-import { COMMAND, matching } from './contracts-typecheck.ts';
+import { command, matching } from './contracts-typecheck.ts';
 
 const script = join(import.meta.dirname, 'contracts-typecheck.ts');
-const S = 'apps/backend/src';
+const S = 'apps/malfbe/src';
+const CP = 'apps/cpbe/src';
 const repositoryRoot = join(import.meta.dirname, '..');
 
 // Files that decide the tasks of these packages: the selected and the ignored examples of the next block.
@@ -25,6 +26,7 @@ const SELECTED = [
   `${S}/orders/order-status.enum.ts`,
   `${S}/orders/queries/find/find.filter-spec.ts`,
   `${S}/orders/public/order.filter-spec.ts`,
+  `${CP}/routes/queries/find/find.request.dto.ts`,
 ];
 const IGNORED = [
   `${S}/orders/domain/order.aggregate.ts`,
@@ -33,9 +35,11 @@ const IGNORED = [
   `${S}/orders/queries/find/find.request.dto.test.ts`,
   `${S}/orders/queries/find/find.filter-spec.test.ts`,
   `${S}/orders/order-status.enum.js`,
-  'apps/frontend/app/order-status.enum.ts',
+  'apps/malfe/app/order-status.enum.ts',
+  'apps/cpfe/app/route-status.enum.ts',
+  'apps/backend/src/orders/find.request.dto.ts',
   'packages/contracts/src/order.request.dto.ts',
-  'apps/backend/package.json',
+  'apps/malfbe/package.json',
   'docs/backlog.md',
 ];
 
@@ -54,31 +58,33 @@ describe('which files are backend contract files', () => {
     assert.equal(GENERATED_FILE_IMPORTS.test(`${S}/orders/find.filter-spec.ts`), false);
   });
 
-  it('answers for a list of changed files', () => {
-    assert.equal(touchesBackendContract(['docs/a.md', `${S}/o/find.request.dto.ts`]), true);
-    assert.equal(touchesBackendContract(['docs/a.md', `${S}/o/order.aggregate.ts`]), false);
+  it('answers for a list of changed files with the frontends they reach', () => {
+    assert.deepEqual(frontendsTouchedByContracts(['docs/a.md', `${S}/o/find.request.dto.ts`]), [
+      'malfe',
+    ]);
+    assert.deepEqual(frontendsTouchedByContracts([`${CP}/o/find.request.dto.ts`]), ['cpfe']);
+    assert.deepEqual(
+      frontendsTouchedByContracts([`${CP}/o/x.enum.ts`, `${S}/o/y.response.dto.ts`]),
+      ['malfe', 'cpfe'],
+    );
+    assert.deepEqual(frontendsTouchedByContracts(['docs/a.md', `${S}/o/order.aggregate.ts`]), []);
     assert.deepEqual(matching(['docs/a.md', `${S}/o/x.enum.ts`]), [`${S}/o/x.enum.ts`]);
   });
 
-  it('runs typecheck and lint for contracts and frontend only, on the cache that sees the DTO files', () => {
-    assert.deepEqual(COMMAND.slice(1), [
-      'turbo',
-      'run',
-      'typecheck',
-      'lint',
-      '--filter=@bf/contracts',
-      '--filter=@bf/frontend',
-    ]);
+  it('runs typecheck and lint for contracts and the frontend of the changed backend only', () => {
+    const base = ['turbo', 'run', 'typecheck', 'lint', '--filter=@bf/contracts'];
+    assert.deepEqual(command([`${S}/o/x.enum.ts`]).slice(1), [...base, '--filter=@bf/malfe']);
+    assert.deepEqual(command([`${CP}/o/x.enum.ts`]).slice(1), [...base, '--filter=@bf/cpfe']);
   });
 });
 
 // ADR-012: the cache sees a DTO edit through `inputs` in these two files; they are JSON and cannot import the module.
 describe('turbo inputs of the tasks that compile backend contract files', () => {
   const root = '$TURBO_ROOT$/';
-  const globs = BACKEND_CONTRACT_TURBO_GLOBS.map((glob) => glob.slice(root.length));
+  const globs = contractTurboGlobs().map((glob) => glob.slice(root.length));
 
   it('lists the globs under the repository root', () => {
-    assert.ok(BACKEND_CONTRACT_TURBO_GLOBS.every((glob) => glob.startsWith(root)));
+    assert.ok(contractTurboGlobs().every((glob) => glob.startsWith(root)));
   });
 
   for (const file of SELECTED) {
@@ -95,11 +101,13 @@ describe('turbo inputs of the tasks that compile backend contract files', () => 
   }
 
   // ADR-012: `next build` checks the frontend types too, so a DTO edit must miss its cache; contracts has no build.
-  const tasksOf: Record<string, string[]> = {
-    'packages/contracts': ['lint', 'typecheck'],
-    'apps/frontend': ['build', 'lint', 'typecheck'],
-  };
-  for (const [directory, tasks] of Object.entries(tasksOf)) {
+  // Contracts compiles the DTOs of both backends; a frontend only those of its own backend.
+  const tasksOf: [string, string[], string[]][] = [
+    ['packages/contracts', ['lint', 'typecheck'], contractTurboGlobs()],
+    ['apps/malfe', ['build', 'lint', 'typecheck'], contractTurboGlobs(['malfbe'])],
+    ['apps/cpfe', ['build', 'lint', 'typecheck'], contractTurboGlobs(['cpbe'])],
+  ];
+  for (const [directory, tasks, expectedGlobs] of tasksOf) {
     const config = JSON.parse(readFileSync(join(repositoryRoot, directory, 'turbo.json'), 'utf8'));
 
     it(`${directory}/turbo.json extends the root and lists the globs for ${tasks.join(', ')}`, () => {
@@ -108,7 +116,7 @@ describe('turbo inputs of the tasks that compile backend contract files', () => 
       for (const task of tasks) {
         // $TURBO_DEFAULT$ keeps the package's own files; without it only the DTO files would be hashed.
         assert.deepEqual(config.tasks[task], {
-          inputs: ['$TURBO_DEFAULT$', ...BACKEND_CONTRACT_TURBO_GLOBS],
+          inputs: ['$TURBO_DEFAULT$', ...expectedGlobs],
         });
       }
     });
@@ -170,7 +178,7 @@ describe('the step on a repository with a pull request branch', () => {
     assert.match(result.stdout, /find\.request\.dto\.ts/);
     assert.match(
       result.stdout,
-      /turbo run typecheck lint --filter=@bf\/contracts --filter=@bf\/frontend\n/,
+      /turbo run typecheck lint --filter=@bf\/contracts --filter=@bf\/malfe\n/,
     );
     assert.doesNotMatch(result.stdout, /--force/);
   });

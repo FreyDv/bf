@@ -64,7 +64,7 @@ condition = "AND"
 paths = [
   '''(.*/)?deploy/apps/[^/]+/secrets\.yaml$''',
   '''(.*/)?deploy/monitoring/(grafana-secret|bfdb)/[^/]+\.yaml$''',
-  '''(.*/)?deploy/debezium/secret\.yaml$''',
+  '''(.*/)?deploy/debezium/secrets/debezium-[a-z]+\.yaml$''',
 ]
 regexTarget = "line"
 regexes = ['''^\s*[A-Z_][A-Z0-9_]*:\s*A[gQ][A-Za-z0-9+/]{298,}={0,2}\s*$''']

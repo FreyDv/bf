@@ -41,7 +41,9 @@ spec:
             # The private host of bfdb inside the VPC (runbook bfdb-postgres.md); the cluster is a trusted source.
             host: private-bfdb-do-user-48015624-0.i.db.ondigitalocean.com
             port: "25060"
-            database: bf
+            # DigitalOcean's default database: always there, unlike the databases of the apps (mal, cp), which come and
+            # go with them. The statistics cover every database of the server anyway (pg_stat_database).
+            database: defaultdb
             user: doadmin
             passwordSecret:
               name: bfdb-monitoring

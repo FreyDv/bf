@@ -31,7 +31,7 @@
 
 ## Decision
 ### Реестр
-1. Образы - `ghcr.io/freydv/bf-<app>` (`bf-backend`, `bf-frontend`); пакеты публичные, видимость проверяется, а не предполагается.
+1. Образы - `ghcr.io/freydv/bf-<app>` (`bf-malfe`, `bf-malfbe`, `bf-cpfe`, `bf-cpbe`); пакеты публичные, видимость проверяется, а не предполагается.
 2. Тег - SHA коммита; `latest` не публикуется.
 3. Кластер тянет образы анонимно, `imagePullSecret` нет.
 4. Право `packages: write` - у job `publish` (`GITHUB_TOKEN`) и у job `ghcr-retention.yml` (п. 22), больше ни у кого.
@@ -45,12 +45,12 @@
 10. Пользователь `node`; корневую ФС только для чтения ставит чарт (ADR-026).
 11. Запуск `node <entry>`, не `pnpm start`: SIGTERM доходит до процесса. `HEALTHCHECK` нет: пробы в чарте (ADR-026).
 12. Backend - один образ на все точки входа (ADR-008); процесс выбирает команда в Helm-значениях.
-13. Связь, которую `turbo prune` не видит в `package.json`, добавляется в `prune` явно: frontend - `turbo prune @bf/frontend @bf/backend` (тип роутера, ADR-012).
+13. Связь, которую `turbo prune` не видит в `package.json`, добавляется в `prune` явно: frontend - вместе со своим backend, `turbo prune @bf/malfe @bf/malfbe`, `turbo prune @bf/cpfe @bf/cpbe` (тип роутера, ADR-012).
 14. `overrides` `'@trpc/server>next': '-'` и `'@trpc/server>typescript': '-'` в `pnpm-workspace.yaml`: этих пиров нет в графе и в образе backend; это не новая зависимость (ADR-006).
 
 ### Сборка и проверки в CI
 15. Сборка - `docker/build-push-action` на BuildKit, кэш `type=gha` по приложению, только `linux/amd64`.
-16. Job `image` (PR и `main`) - один job без matrix, группа шагов на приложение. Набор - `node scripts/image-check.ts affected`: на PR затронутые (`turbo ls --affected`), на `main` все; правка `.dockerignore`, `scripts/image-check.ts` или `ci.yml` затрагивает все, правка контрактных файлов backend - и frontend.
+16. Job `image` (PR и `main`) - один job без matrix, группа шагов на приложение. Набор - `node scripts/image-check.ts affected`: на PR затронутые (`turbo ls --affected`), на `main` все; правка `.dockerignore`, `scripts/image-check.ts` или `ci.yml` затрагивает все, правка контрактных файлов backend - и frontend своего продукта.
 17. hadolint по каждому Dockerfile; ошибка (`--failure-threshold error`) блокирует.
 18. Trivy по слоям на секреты: находка или не запустившийся сканер блокирует. Trivy по уязвимостям: HIGH и CRITICAL с исправлением - в summary job, не блокирует; недельного прогона нет.
 19. hadolint и Trivy - Docker-образы по digest из `scripts/image-check.ts` (сейчас hadolint 2.15.1, Trivy 0.76.1).
@@ -74,7 +74,7 @@
 - Минус: GitHub - единая точка отказа для сборки и образов.
 
 ## Confirmation
-- `ci.yml`: шаги `image`; в `publish` шаг `Pull ... anonymously` падает, если пакет не публичный.
+- `ci.yml`: шаги `image`; в `publish` шаг `Pull the images anonymously` падает и называет каждый не публичный пакет.
 - `pnpm image:pins check`, `pnpm image:pins:test`, `pnpm ghcr:retention:test` (шаги `ci`).
 - Ревью: в Dockerfile нет `COPY .env` и секретов в `ARG`; новое приложение - та же схема стадий и своя группа шагов в `image` и `publish`.
 

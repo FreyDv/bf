@@ -1,7 +1,8 @@
 #!/bin/sh
 # Creates each stream of the directory given (default /streams), one JSON file per stream named after it, or brings an
 # existing one to the file; a second run changes nothing. Runs in nats-box, which has no node, hence sh (NATS-5).
-# Files go in name order, so BF gives up bf.> before CDC claims it: two streams may not share a subject.
+# Two streams may not share a subject: the outbox stream of a database (MAL, CP) holds its aggregates' subjects, its
+# <NAME>_CDC stream holds <prefix>.> (mal.>, cp.>), so no file claims what another holds.
 set -eu
 dir="${1:-/streams}"
 for file in "$dir"/*.json; do

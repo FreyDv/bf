@@ -50,12 +50,17 @@ for (const { name, values } of cases) {
   }
 }
 
-// The charts of this repository with one value set each: Debezium Server (ADR-021) and the streams (NATS-5).
-for (const name of ['debezium', 'nats-streams']) {
-  const dir = `${deploy}/${name}`;
+// The charts of this repository with the value sets their Applications use: Debezium Server once per database
+// (ADR-021: debezium-mal, debezium-cp, each with values-<db>.yaml) and the streams (NATS-5).
+for (const [name, chart, values] of [
+  ['debezium-mal', 'debezium', ['-f', `${deploy}/debezium/values-mal.yaml`]],
+  ['debezium-cp', 'debezium', ['-f', `${deploy}/debezium/values-cp.yaml`]],
+  ['nats-streams', 'nats-streams', []],
+] as const) {
+  const dir = `${deploy}/${chart}`;
   for (const args of [
-    ['lint', dir],
-    ['template', name, dir, '--namespace', 'bf'],
+    ['lint', dir, ...values],
+    ['template', name, dir, '--namespace', 'bf', ...values],
   ]) {
     try {
       execFileSync('helm', args, { stdio: ['ignore', 'ignore', 'pipe'] });

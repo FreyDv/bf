@@ -1,0 +1,5 @@
+# The release debezium-cp (Application deploy/argocd/debezium-cp.yaml): the database cp of cpbe, the slot cp_slot, the
+# streams CP and CP_CDC (ADR-021, ADR-022).
+database:
+  name: cp
+topicPrefix: cp

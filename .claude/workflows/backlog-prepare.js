@@ -110,7 +110,7 @@ const BRIEF = {
     gatedWrites: { type: 'array', items: { type: 'string' }, description: 'paths under specs/**/spec.md or docs/discovery/** this item writes' },
     liveActions: { type: 'array', items: { type: 'string' }, description: 'anything touching the cluster (allowed, ADR-005), the DO account or a remote DB (owner only)' },
     newDependencies: { type: 'array', items: { type: 'string' } },
-    backend: { type: 'boolean', description: 'true if apps/backend or packages used by it change' },
+    backend: { type: 'boolean', description: 'true if apps/malfbe, apps/cpbe or packages used by them change' },
     verification: { type: 'array', items: { type: 'string' }, description: 'commands that prove the DoD' },
     outOfScope: { type: 'array', items: { type: 'string' }, description: 'noticed, not this item: backlog candidates' },
     risks: { type: 'array', items: { type: 'string' } },

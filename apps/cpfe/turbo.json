@@ -1,0 +1,33 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.request.dto.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.response.dto.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.enum.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.filter-spec.ts"
+      ]
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.request.dto.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.response.dto.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.enum.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.filter-spec.ts"
+      ]
+    },
+    "lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.request.dto.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.response.dto.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.enum.ts",
+        "$TURBO_ROOT$/apps/cpbe/src/**/*.filter-spec.ts"
+      ]
+    }
+  }
+}

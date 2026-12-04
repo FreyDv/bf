@@ -1,0 +1,21 @@
+# cpfe, the frontend of checkpoints (DEPLOY-1): the site on / of cp.malinina.ca (ADR-027). It has no database and no secret.
+image:
+  repository: ghcr.io/freydv/bf-cpfe
+
+ingress:
+  enabled: true
+  className: traefik
+  host: cp.malinina.ca
+  path: /
+  pathType: Prefix
+  # Per client IP, per Traefik pod. Higher than the backend: one page load fetches dozens of scripts, styles and images
+  # at once, so the burst covers a cold load with room to spare; the average stops a script from hammering
+  # server-rendered pages (ADR-030). Requests to /api count against the backend's limit, not this one.
+  rateLimit:
+    enabled: true
+    average: 30
+    burst: 100
+
+# Outside /api: /api on the host belongs to the backend (ADR-027, ADR-026).
+probes:
+  path: /healthz

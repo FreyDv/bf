@@ -18,9 +18,11 @@ Behavior = the [capability specs](specs/). Why = [ADR / BDR](docs/decision-recor
 ## Project
 
 - What and for whom: [PRODUCT.md](docs/PRODUCT.md), [personas.md](docs/personas.md).
-- State: clean slate since 2026-11-05 (ADR-001). Stack chosen (ADR-007..033). Backend and frontend run in the
-  `malinina` cluster at `malinina.ca` with Postgres, NATS and Debezium CDC; no business capability is specified or
-  built yet (first spec: SPEC-1 in [`docs/backlog.md`](docs/backlog.md)).
+- State: clean slate since 2026-11-05 (ADR-001). Stack chosen (ADR-007..033). Two products (ADR-008): pastries -
+  `malfe` and `malfbe` at `malinina.ca` - and checkpoints - `cpfe` and `cpbe` at `cp.malinina.ca` (ADR-027), each
+  backend with its own database (`mal`, `cp`, ADR-018) and Debezium CDC (ADR-021), in the `malinina` cluster; no
+  business capability is specified or built yet (first spec: SPEC-1; checkpoints' business frame: CP-1, both in
+  [`docs/backlog.md`](docs/backlog.md)).
 - The old prototype is in the git history of `main` (last commit `7c7928a`); it is not a source of rules (ADR-001).
 - This repo follows [repository-standards](https://repositorystandards.com): rules in [`SPEC.md`](SPEC.md),
   `.standards-version` is a bookmark (the target is always the latest), `node scripts/self-verify.mjs` checks it
@@ -51,8 +53,9 @@ Behavior = the [capability specs](specs/). Why = [ADR / BDR](docs/decision-recor
 
 | Path | Purpose |
 |------|---------|
-| `apps/backend`, `apps/frontend` | NestJS modular monolith (ADR-009), Next.js (ADR-010); layout ADR-008 |
-| `apps/backend/migrations/`, `apps/backend/scripts/` | drizzle-kit journal, `*.nTx.sql`, `repeatable/`; the migration runner and schema export (ADR-019) |
+| `apps/malfbe`, `apps/cpbe` | backends of the two products: NestJS modular monoliths (ADR-009), only business modules; the app shell moves to `packages/` (ADR-008 items 6-9, SHELL-1) |
+| `apps/malfe`, `apps/cpfe` | frontends of the two products: Next.js (ADR-010) |
+| `apps/<backend>/migrations/`, `apps/<backend>/scripts/` | per database: drizzle-kit journal, `*.nTx.sql`, `repeatable/`; the migration runner and schema export (ADR-019) |
 | `packages/` | `config`, `contracts` (ADR-012), `kernel` (ADR-013), `query-filter` (ADR-014), `test-db` (ADR-015), `db-utils` (ADR-018) |
 | `database/schema/` | DDL of each persistence model with its `-- pair:` (R24, ADR-019) |
 | `compose.yaml`, `deploy/local/` | local environment (ADR-029) |
@@ -79,16 +82,16 @@ pnpm install                             # exact pins, 7-day cooldown (ADR-006)
 pnpm build | lint | typecheck | test     # turbo over all packages (ADR-008)
 pnpm format | format:check               # prettier on apps/, packages/, root config and scripts/*.ts
 pnpm deps | deps:test                    # boundary check; its rules on violating fixtures (run after editing the config)
-pnpm contracts:generate | contracts:check   # packages/contracts/src/generated/server.ts (ADR-012); commit it; check after touching a router or DTO
-pnpm contracts:typecheck                 # contracts and frontend after a DTO-only change (ADR-012 items 12, 13)
+pnpm contracts:generate | contracts:check   # packages/contracts/src/generated/<backend>/server.ts, one per backend (ADR-012); commit it; check after touching a router or DTO
+pnpm contracts:typecheck                 # contracts and frontends after a DTO-only change (ADR-012 items 12, 13)
 
 pnpm local:up | local:cdc | local:down | local:reset   # docker compose: Postgres, NATS + streams; Debezium with local:cdc (ADR-029)
-pnpm test:e2e                            # against bf_test and NATS after `pnpm local:up`; one package at a time (ADR-015)
-pnpm cdc:test                            # CDC delivery on bf_test (ADR-021); after `pnpm local:up`
+pnpm test:e2e                            # against the test databases and NATS after `pnpm local:up`; one package at a time (ADR-015)
+pnpm cdc:test:malfbe | cdc:test:cpbe    # CDC delivery on mal_test / cp_test (ADR-021); after `pnpm local:up`
 
-pnpm db:generate --name=<name>           # migration from the persistence models; `--custom` for hand-written SQL; never edit a generated file
-pnpm db:migrate                          # the runner (ADR-019); the cluster Job runs it on bfdb, never an agent (red flag 1)
-pnpm db:schema                           # database/schema/*.sql; `node scripts/schema-pair.mjs --block` checks the pair
+pnpm db:generate:<backend> --name=<name>   # malfbe | cpbe: migration from the persistence models; `--custom` for hand-written SQL; never edit a generated file
+pnpm db:migrate:<backend>                # malfbe | cpbe: the runner against its own database (ADR-019); the cluster Job runs it on bfdb, never an agent (red flag 1)
+pnpm db:schema                           # database/schema/<backend>/*.sql; `node scripts/schema-pair.mjs --block` checks the pair
 pnpm migrations:check | migrations:test  # migration rules and the runner on a clean Postgres; needs Docker (ADR-019)
 
 pnpm charts | charts:test                # helm lint/template of every chart and Application, sealed-secret check; chart behaviour (ADR-026)
@@ -99,7 +102,8 @@ pnpm image:tag:test | pnpm:install:test | ghcr:retention:test | image:pins:test 
 ```
 
 - Database settings for e2e, CDC and migrations: the seven `DB_*` variables (ADR-018 item 10); locally `127.0.0.1`,
-  `5432`, `bf_test`, `app`, `disable`, `doadmin`, `bf_local_only` (ADR-018 item 11, ADR-029). CI sets them.
+  `5432`, `mal_test` (`cp_test` for `cpbe`), `app`, `disable`, `doadmin`, `bf_local_only` (ADR-018 item 11,
+  ADR-029); local databases `mal_dev`, `mal_test`, `cp_dev`, `cp_test`. CI sets them.
 - Helm v4 is a local requirement for the chart commands. Toolchain for the guards:
   [prerequisites.md](docs/standards/vendor/repository-standards-core/method/prerequisites.md). Node and `jq` are
   required: without `jq` the `PreToolUse` guards deny every Bash command.

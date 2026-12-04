@@ -195,7 +195,7 @@ alerting:
         interval: 1m
         rules:
           - uid: cert-expiry-warning
-            title: Сертификат malinina.ca истекает менее чем через 30 дней
+            title: Сертификат malinina-ca (malinina.ca, cp.malinina.ca) истекает менее чем через 30 дней
             condition: C
             for: 10m
             noDataState: Alerting
@@ -236,7 +236,7 @@ alerting:
                       reducer: {type: last, params: []}
                       type: query
           - uid: cert-expiry-critical
-            title: Сертификат malinina.ca истекает менее чем через 14 дней, либо проба не видит сертификат
+            title: Сертификат malinina-ca (malinina.ca, cp.malinina.ca) истекает менее чем через 14 дней, либо проба не видит сертификат
             condition: C
             for: 5m
             noDataState: Alerting
@@ -457,7 +457,7 @@ alerting:
             labels:
               severity: warning
             annotations:
-              summary: Открытых соединений больше 80% от max_connections. Когда предел кончится, новые подключения backend получат отказ. Посмотрите на дашборде Postgres, какие соединения простаивают или висят в транзакции.
+              summary: Открытых соединений больше 80% от max_connections. Когда предел кончится, новые подключения malfbe и cpbe получат отказ. Посмотрите на дашборде Postgres, какие соединения простаивают или висят в транзакции.
             data:
               - refId: A
                 relativeTimeRange: {from: 600, to: 0}
@@ -516,10 +516,12 @@ alerting:
                       query: {params: [C]}
                       reducer: {type: last, params: []}
                       type: query
-          # WAL the slot of Debezium holds (ADR-021 items 21-23): Postgres keeps every segment the slot has not
-          # confirmed, without a limit, so a stopped Debezium fills the disk of bfdb. 5 GiB warns, 15 GiB is critical.
+          # WAL each replication slot holds (ADR-021 items 21-23), one alert per slot_name: mal_slot (debezium-mal),
+          # cp_slot (debezium-cp), and any slot nobody reads any more (a leftover after a database move) - Postgres keeps
+          # every segment a slot has not confirmed, without a limit, so a stopped reader fills the disk of bfdb. 5 GiB
+          # warns, 15 GiB is critical.
           - uid: bfdb-slot-wal-warning
-            title: Слот bf_slot держит больше 5 ГБ WAL
+            title: Слот репликации держит больше 5 ГБ WAL
             condition: C
             for: 10m
             noDataState: OK
@@ -527,13 +529,13 @@ alerting:
             labels:
               severity: warning
             annotations:
-              summary: "Слот репликации bf_slot держит больше 5 ГБ WAL: Debezium отстал или остановлен. Проверьте под Debezium в namespace bf и его логи; WAL освободится, когда он догонит. Если Debezium не нужен долго, слот можно удалить - это теряет позицию CDC (runbook bfdb-postgres.md)."
+              summary: "Слот репликации {{`{{ $labels.slot_name }}`}} держит больше 5 ГБ WAL: его Debezium отстал или остановлен (mal_slot - debezium-mal, cp_slot - debezium-cp; любой другой слот никто не читает - удалите его). Проверьте под этого Debezium в namespace bf и его логи; WAL освободится, когда он догонит. Если Debezium не нужен долго, слот можно удалить - это теряет позицию CDC (runbook bfdb-postgres.md)."
             data:
               - refId: A
                 relativeTimeRange: {from: 600, to: 0}
                 datasourceUid: prometheus
                 model:
-                  expr: max(pg_replication_slots_pg_wal_lsn_diff{job="postgres-exporter", slot_name="bf_slot"})
+                  expr: max by (slot_name) (pg_replication_slots_pg_wal_lsn_diff{job="postgres-exporter"})
                   instant: true
                   range: false
                   refId: A
@@ -552,7 +554,7 @@ alerting:
                       reducer: {type: last, params: []}
                       type: query
           - uid: bfdb-slot-wal-critical
-            title: Слот bf_slot держит больше 15 ГБ WAL
+            title: Слот репликации держит больше 15 ГБ WAL
             condition: C
             for: 10m
             noDataState: OK
@@ -560,13 +562,13 @@ alerting:
             labels:
               severity: critical
             annotations:
-              summary: "Слот репликации bf_slot держит больше 15 ГБ WAL, диск bfdb заполняется. Поднимите Debezium немедленно или удалите слот (позиция CDC будет потеряна, runbook bfdb-postgres.md); иначе база остановит запись, когда кончится диск."
+              summary: "Слот репликации {{`{{ $labels.slot_name }}`}} держит больше 15 ГБ WAL, диск bfdb заполняется. Поднимите Debezium немедленно или удалите слот (позиция CDC будет потеряна, runbook bfdb-postgres.md); иначе база остановит запись, когда кончится диск."
             data:
               - refId: A
                 relativeTimeRange: {from: 600, to: 0}
                 datasourceUid: prometheus
                 model:
-                  expr: max(pg_replication_slots_pg_wal_lsn_diff{job="postgres-exporter", slot_name="bf_slot"})
+                  expr: max by (slot_name) (pg_replication_slots_pg_wal_lsn_diff{job="postgres-exporter"})
                   instant: true
                   range: false
                   refId: A
@@ -584,12 +586,13 @@ alerting:
                       query: {params: [C]}
                       reducer: {type: last, params: []}
                       type: query
-          # Delivery of CDC (ADR-021 items 21-23, CDC-3): Debezium writes a heartbeat to CDC every minute, so a CDC whose last
-          # sequence has not moved for 5 minutes means the chain bfdb -> Debezium -> NATS is broken. The source was chosen
-          # by the owner on 2026-12-04: the NATS exporter's sequence of the stream, nothing new to run. No data (the
-          # stream or the exporter is gone) alerts too.
-          - uid: cdc-heartbeat-stale
-            title: Поток CDC молчит больше 5 минут
+          # Delivery of CDC (ADR-021 items 21-23, CDC-3), one rule per database: each Debezium release writes a heartbeat
+          # to its <PREFIX>_CDC every minute, so a stream whose last sequence has not moved for 5 minutes means the chain
+          # bfdb -> Debezium -> NATS of that database is broken. The source was chosen by the owner on 2026-12-04: the
+          # NATS exporter's sequence of the stream, nothing new to run. No data (the stream or the exporter is gone)
+          # alerts too.
+          - uid: cdc-heartbeat-stale-mal
+            title: Поток MAL_CDC молчит больше 5 минут
             condition: C
             for: 1m
             noDataState: Alerting
@@ -597,13 +600,46 @@ alerting:
             labels:
               severity: critical
             annotations:
-              summary: "В поток CDC 5 минут не пришло ни одного сообщения, хотя Debezium пишет heartbeat раз в минуту: доставка из bfdb в NATS остановилась. Проверьте под Debezium в namespace bf (kubectl -n bf logs deploy/debezium) и NATS; слот bf_slot тем временем копит WAL (runbook bfdb-postgres.md)."
+              summary: "В поток MAL_CDC 5 минут не пришло ни одного сообщения, хотя Debezium пишет heartbeat раз в минуту: доставка из базы mal на bfdb в NATS остановилась. Проверьте под Debezium в namespace bf (kubectl -n bf logs deploy/debezium-mal) и NATS; слот mal_slot тем временем копит WAL (runbook bfdb-postgres.md)."
             data:
               - refId: A
                 relativeTimeRange: {from: 600, to: 0}
                 datasourceUid: prometheus
                 model:
-                  expr: max(changes(nats_stream_last_seq{job="nats", stream_name="CDC"}[5m]))
+                  expr: max(changes(nats_stream_last_seq{job="nats", stream_name="MAL_CDC"}[5m]))
+                  instant: true
+                  range: false
+                  refId: A
+              - *reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  refId: C
+                  datasource: {type: __expr__, uid: __expr__}
+                  conditions:
+                    - evaluator: {type: lt, params: [1]}
+                      operator: {type: and}
+                      query: {params: [C]}
+                      reducer: {type: last, params: []}
+                      type: query
+          - uid: cdc-heartbeat-stale-cp
+            title: Поток CP_CDC молчит больше 5 минут
+            condition: C
+            for: 1m
+            noDataState: Alerting
+            execErrState: Error
+            labels:
+              severity: critical
+            annotations:
+              summary: "В поток CP_CDC 5 минут не пришло ни одного сообщения, хотя Debezium пишет heartbeat раз в минуту: доставка из базы cp на bfdb в NATS остановилась. Проверьте под Debezium в namespace bf (kubectl -n bf logs deploy/debezium-cp) и NATS; слот cp_slot тем временем копит WAL (runbook bfdb-postgres.md)."
+            data:
+              - refId: A
+                relativeTimeRange: {from: 600, to: 0}
+                datasourceUid: prometheus
+                model:
+                  expr: max(changes(nats_stream_last_seq{job="nats", stream_name="CP_CDC"}[5m]))
                   instant: true
                   range: false
                   refId: A
@@ -988,7 +1024,7 @@ extraObjects:
              "id": 7,
              "type": "volkovlabs-echarts-panel",
              "title": "CPU",
-             "description": "Дуга - сколько CPU зарезервировано (requests работающих подов) каждой частью кластера, и сколько не зарезервировано никому (Free); все доли - от ёмкости для подов (allocatable узлов). Центр - сколько CPU поды используют сейчас, от той же ёмкости, без системы узла: «CPU по узлам» ниже показывает больше. Часть без requests (ArgoCD) на дуге - 0, хотя CPU использует. FE - frontend, BE - backend, NATS, Debezium, kube - kube-system (сеть Cilium, DNS, агенты DO, контроллер Sealed Secrets), Traefik, Prometheus с экспортёрами, Grafana, ArgoCD; «Прочее» - под, который не попал ни в одну группу, виден, только когда он есть. (ADR-017)",
+             "description": "Дуга - сколько CPU зарезервировано (requests работающих подов) каждой частью кластера, и сколько не зарезервировано никому (Free); все доли - от ёмкости для подов (allocatable узлов). Центр - сколько CPU поды используют сейчас, от той же ёмкости, без системы узла: «CPU по узлам» ниже показывает больше. Часть без requests (ArgoCD) на дуге - 0, хотя CPU использует. FE - malfe и cpfe, BE - malfbe и cpbe, NATS, Debezium, kube - kube-system (сеть Cilium, DNS, агенты DO, контроллер Sealed Secrets), Traefik, Prometheus с экспортёрами, Grafana, ArgoCD; «Прочее» - под, который не попал ни в одну группу, виден, только когда он есть. (ADR-017)",
              "datasource": {
               "type": "prometheus",
               "uid": "prometheus"
@@ -1010,7 +1046,7 @@ extraObjects:
                "config": "{}"
               },
               "map": "none",
-              "getOption": "// Arc: what each component reserves (CPU and memory: requests of running pods; volumes: bytes used on its volumes)\n// and what nobody has reserved (Free); centre: what is used now. Every share is of the same capacity, so the segments\n// add up to 100% (ADR-017).\nconst KIND = 'cpu';\nconst theme = context.grafana.theme;\nconst text = theme.colors.text;\nconst series = context.panel.data.series;\nconst lastOf = (field) => {\n  const values = field ? Array.from(field.values) : [];\n  return values.length ? Number(values[values.length - 1]) || 0 : 0;\n};\nconst single = (ref) => {\n  const s = series.find((x) => x.refId === ref);\n  return s ? lastOf(s.fields.find((f) => f.type === 'number')) : 0;\n};\n\n// Who is who, by namespace and by the name of the pod (or of the volume); the first match wins. A pod named by none\n// of them lands in \"Прочее\", which is shown only when it is not empty, so the shares still add up to 100%.\nconst GROUPS = [\n  { name: 'FE', color: '#B877D9', match: (ns, n) => ns === 'bf' && /^frontend-/.test(n) },\n  { name: 'BE', color: '#5794F2', match: (ns, n) => ns === 'bf' && /^backend-/.test(n) },\n  { name: 'NATS', color: '#C4A27A', match: (ns, n) => ns === 'bf' && /^nats-/.test(n) },\n  { name: 'Debezium', color: '#8C564B', match: (ns, n) => /^debezium/.test(n) },\n  { name: 'kube', color: '#6E7079', match: (ns) => ns.startsWith('kube-') },\n  { name: 'Traefik', color: '#24A1C1', match: (ns) => ns === 'traefik' },\n  {\n    name: 'Prometheus + экспортёры',\n    short: 'Prometheus',\n    color: '#E6522C',\n    match: (ns, n) => ns === 'monitoring' && !/^grafana/.test(n),\n  },\n  { name: 'Grafana', color: '#F2CC0C', match: (ns, n) => ns === 'monitoring' && /^grafana/.test(n) },\n  { name: 'ArgoCD', color: '#FF9EC7', match: (ns) => ns === 'argocd' },\n  { name: 'Прочее', color: '#A0A0A0', match: () => true, hideEmpty: true },\n];\n\nconst capacity = single('capacity');\nconst used = single('used');\nconst parts = GROUPS.map((g) => ({ ...g, short: g.short || g.name, value: 0 }));\nfor (const s of series.filter((x) => x.refId === 'groups')) {\n  for (const field of s.fields.filter((f) => f.type === 'number')) {\n    const labels = field.labels || {};\n    const name = labels.pod || labels.persistentvolumeclaim || '';\n    parts.find((p) => p.match(labels.namespace || '', name)).value += lastOf(field);\n  }\n}\nconst reserved = parts.reduce((a, p) => a + p.value, 0);\nparts.push({ name: 'Free', short: 'Free', color: '#73BF69', value: Math.max(capacity - reserved, 0) });\nconst shown = parts.filter((p) => !(p.hideEmpty && p.value === 0));\n\nconst amount = (x) => {\n  if (KIND === 'cpu') return x.toFixed(x >= 10 ? 1 : 2) + ' vCPU';\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];\n  let i = 0;\n  while (x >= 1024 && i < units.length - 1) {\n    x /= 1024;\n    i += 1;\n  }\n  return x.toFixed(i === 0 || x >= 100 ? 0 : 1) + ' ' + units[i];\n};\n\n// Shares in tenths of a percent, rounded by the largest remainder so the ones shown add up to exactly 100.0%.\nconst exact = shown.map((p) => (capacity > 0 ? (p.value / capacity) * 1000 : 0));\nconst tenths = exact.map(Math.floor);\nlet rest = capacity > 0 ? 1000 - tenths.reduce((a, b) => a + b, 0) : 0;\nexact\n  .map((x, i) => [x - Math.floor(x), i])\n  .sort((a, b) => b[0] - a[0])\n  .forEach(([, i]) => {\n    if (rest > 0) {\n      tenths[i] += 1;\n      rest -= 1;\n    }\n  });\nshown.forEach((p, i) => {\n  p.share = capacity > 0 ? p.value / capacity : 0;\n  p.percent = (tenths[i] / 10).toFixed(1) + '%';\n});\n\nconst usedShare = capacity > 0 ? (used / capacity) * 100 : 0;\nconst color = (name) => theme.visualization.getColorByName(name);\nconst usedColor = usedShare >= 85 ? color('red') : usedShare >= 60 ? color('orange') : color('green');\nconst arc = shown.filter((p) => p.value > 0).sort((a, b) => a.value - b.value);\n\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: {\n    trigger: 'item',\n    formatter: (p) => p.name + ': ' + p.data.percent + ' · ' + amount(p.value),\n  },\n  series: [\n    {\n      type: 'pie',\n      startAngle: 180,\n      endAngle: 0,\n      clockwise: true,\n      radius: ['56%', '90%'],\n      center: ['28%', '74%'],\n      avoidLabelOverlap: true,\n      minAngle: 1,\n      itemStyle: { borderColor: theme.colors.background.primary, borderWidth: 2, borderRadius: 3 },\n      label: {\n        formatter: (p) => '{pct|' + p.data.percent + '}\\n{abs|' + amount(p.value) + '}',\n        rich: {\n          pct: { fontSize: 14, fontWeight: 700, lineHeight: 17 },\n          abs: { fontSize: 11, lineHeight: 13 },\n        },\n      },\n      // Only a segment of 3% or more is labelled on the arc; every one is in the legend and the tooltip.\n      data: arc.map((p) => {\n        const inside = p.share >= 0.12;\n        const labelled = p.share >= 0.03;\n        return {\n          name: p.name,\n          value: p.value,\n          percent: p.percent,\n          itemStyle: { color: p.color },\n          label: {\n            show: labelled,\n            position: inside ? 'inside' : 'outside',\n            color: inside ? '#ffffff' : text.primary,\n          },\n          labelLine: { show: labelled && !inside, length: 6, length2: 6 },\n        };\n      }),\n    },\n  ],\n  title: [\n    {\n      left: '28%',\n      top: '49%',\n      textAlign: 'center',\n      text:\n        '{big|' + usedShare.toFixed(usedShare >= 10 ? 0 : 1) + '%}\\n' +\n        '{used|' + amount(used) + '}{sep|/}{total|' + amount(capacity) + '}\\n' +\n        '{hint|используется сейчас}',\n      textStyle: {\n        rich: {\n          big: { fontSize: 34, fontWeight: 700, color: usedColor, lineHeight: 40 },\n          used: { fontSize: 14, color: text.secondary, lineHeight: 20 },\n          sep: { fontSize: 14, color: text.secondary, lineHeight: 20, padding: [0, 5] },\n          total: { fontSize: 14, fontWeight: 700, color: text.primary, lineHeight: 20 },\n          hint: { fontSize: 12, color: text.secondary, lineHeight: 16 },\n        },\n      },\n    },\n    // The legend is a table on the right: one row per part, in the order of GROUPS, Free last.\n    ...shown.map((p, i) => ({\n      left: '58%',\n      top: (8 + (84 / shown.length) * i).toFixed(1) + '%',\n      text:\n        '{dot|■}{name|' + p.name + '}{pct|' + p.percent + '}{abs|' + amount(p.value) + '}',\n      textStyle: {\n        rich: {\n          dot: { fontSize: 22, color: p.color, width: 28 },\n          name: { fontSize: 14, color: text.primary, width: 200 },\n          pct: { fontSize: 15, fontWeight: 700, color: text.primary, width: 70, align: 'right' },\n          abs: { fontSize: 13, color: text.secondary, width: 110, align: 'right' },\n        },\n      },\n    })),\n  ],\n};\n"
+              "getOption": "// Arc: what each component reserves (CPU and memory: requests of running pods; volumes: bytes used on its volumes)\n// and what nobody has reserved (Free); centre: what is used now. Every share is of the same capacity, so the segments\n// add up to 100% (ADR-017).\nconst KIND = 'cpu';\nconst theme = context.grafana.theme;\nconst text = theme.colors.text;\nconst series = context.panel.data.series;\nconst lastOf = (field) => {\n  const values = field ? Array.from(field.values) : [];\n  return values.length ? Number(values[values.length - 1]) || 0 : 0;\n};\nconst single = (ref) => {\n  const s = series.find((x) => x.refId === ref);\n  return s ? lastOf(s.fields.find((f) => f.type === 'number')) : 0;\n};\n\n// Who is who, by namespace and by the name of the pod (or of the volume); the first match wins. A pod named by none\n// of them lands in \"Прочее\", which is shown only when it is not empty, so the shares still add up to 100%.\nconst GROUPS = [\n  { name: 'FE', color: '#B877D9', match: (ns, n) => ns === 'bf' && /^(malfe|cpfe)-/.test(n) },\n  { name: 'BE', color: '#5794F2', match: (ns, n) => ns === 'bf' && /^(malfbe|cpbe)-/.test(n) },\n  { name: 'NATS', color: '#C4A27A', match: (ns, n) => ns === 'bf' && /^nats-/.test(n) },\n  { name: 'Debezium', color: '#8C564B', match: (ns, n) => /^debezium/.test(n) },\n  { name: 'kube', color: '#6E7079', match: (ns) => ns.startsWith('kube-') },\n  { name: 'Traefik', color: '#24A1C1', match: (ns) => ns === 'traefik' },\n  {\n    name: 'Prometheus + экспортёры',\n    short: 'Prometheus',\n    color: '#E6522C',\n    match: (ns, n) => ns === 'monitoring' && !/^grafana/.test(n),\n  },\n  { name: 'Grafana', color: '#F2CC0C', match: (ns, n) => ns === 'monitoring' && /^grafana/.test(n) },\n  { name: 'ArgoCD', color: '#FF9EC7', match: (ns) => ns === 'argocd' },\n  { name: 'Прочее', color: '#A0A0A0', match: () => true, hideEmpty: true },\n];\n\nconst capacity = single('capacity');\nconst used = single('used');\nconst parts = GROUPS.map((g) => ({ ...g, short: g.short || g.name, value: 0 }));\nfor (const s of series.filter((x) => x.refId === 'groups')) {\n  for (const field of s.fields.filter((f) => f.type === 'number')) {\n    const labels = field.labels || {};\n    const name = labels.pod || labels.persistentvolumeclaim || '';\n    parts.find((p) => p.match(labels.namespace || '', name)).value += lastOf(field);\n  }\n}\nconst reserved = parts.reduce((a, p) => a + p.value, 0);\nparts.push({ name: 'Free', short: 'Free', color: '#73BF69', value: Math.max(capacity - reserved, 0) });\nconst shown = parts.filter((p) => !(p.hideEmpty && p.value === 0));\n\nconst amount = (x) => {\n  if (KIND === 'cpu') return x.toFixed(x >= 10 ? 1 : 2) + ' vCPU';\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];\n  let i = 0;\n  while (x >= 1024 && i < units.length - 1) {\n    x /= 1024;\n    i += 1;\n  }\n  return x.toFixed(i === 0 || x >= 100 ? 0 : 1) + ' ' + units[i];\n};\n\n// Shares in tenths of a percent, rounded by the largest remainder so the ones shown add up to exactly 100.0%.\nconst exact = shown.map((p) => (capacity > 0 ? (p.value / capacity) * 1000 : 0));\nconst tenths = exact.map(Math.floor);\nlet rest = capacity > 0 ? 1000 - tenths.reduce((a, b) => a + b, 0) : 0;\nexact\n  .map((x, i) => [x - Math.floor(x), i])\n  .sort((a, b) => b[0] - a[0])\n  .forEach(([, i]) => {\n    if (rest > 0) {\n      tenths[i] += 1;\n      rest -= 1;\n    }\n  });\nshown.forEach((p, i) => {\n  p.share = capacity > 0 ? p.value / capacity : 0;\n  p.percent = (tenths[i] / 10).toFixed(1) + '%';\n});\n\nconst usedShare = capacity > 0 ? (used / capacity) * 100 : 0;\nconst color = (name) => theme.visualization.getColorByName(name);\nconst usedColor = usedShare >= 85 ? color('red') : usedShare >= 60 ? color('orange') : color('green');\nconst arc = shown.filter((p) => p.value > 0).sort((a, b) => a.value - b.value);\n\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: {\n    trigger: 'item',\n    formatter: (p) => p.name + ': ' + p.data.percent + ' · ' + amount(p.value),\n  },\n  series: [\n    {\n      type: 'pie',\n      startAngle: 180,\n      endAngle: 0,\n      clockwise: true,\n      radius: ['56%', '90%'],\n      center: ['28%', '74%'],\n      avoidLabelOverlap: true,\n      minAngle: 1,\n      itemStyle: { borderColor: theme.colors.background.primary, borderWidth: 2, borderRadius: 3 },\n      label: {\n        formatter: (p) => '{pct|' + p.data.percent + '}\\n{abs|' + amount(p.value) + '}',\n        rich: {\n          pct: { fontSize: 14, fontWeight: 700, lineHeight: 17 },\n          abs: { fontSize: 11, lineHeight: 13 },\n        },\n      },\n      // Only a segment of 3% or more is labelled on the arc; every one is in the legend and the tooltip.\n      data: arc.map((p) => {\n        const inside = p.share >= 0.12;\n        const labelled = p.share >= 0.03;\n        return {\n          name: p.name,\n          value: p.value,\n          percent: p.percent,\n          itemStyle: { color: p.color },\n          label: {\n            show: labelled,\n            position: inside ? 'inside' : 'outside',\n            color: inside ? '#ffffff' : text.primary,\n          },\n          labelLine: { show: labelled && !inside, length: 6, length2: 6 },\n        };\n      }),\n    },\n  ],\n  title: [\n    {\n      left: '28%',\n      top: '49%',\n      textAlign: 'center',\n      text:\n        '{big|' + usedShare.toFixed(usedShare >= 10 ? 0 : 1) + '%}\\n' +\n        '{used|' + amount(used) + '}{sep|/}{total|' + amount(capacity) + '}\\n' +\n        '{hint|используется сейчас}',\n      textStyle: {\n        rich: {\n          big: { fontSize: 34, fontWeight: 700, color: usedColor, lineHeight: 40 },\n          used: { fontSize: 14, color: text.secondary, lineHeight: 20 },\n          sep: { fontSize: 14, color: text.secondary, lineHeight: 20, padding: [0, 5] },\n          total: { fontSize: 14, fontWeight: 700, color: text.primary, lineHeight: 20 },\n          hint: { fontSize: 12, color: text.secondary, lineHeight: 16 },\n        },\n      },\n    },\n    // The legend is a table on the right: one row per part, in the order of GROUPS, Free last.\n    ...shown.map((p, i) => ({\n      left: '58%',\n      top: (8 + (84 / shown.length) * i).toFixed(1) + '%',\n      text:\n        '{dot|■}{name|' + p.name + '}{pct|' + p.percent + '}{abs|' + amount(p.value) + '}',\n      textStyle: {\n        rich: {\n          dot: { fontSize: 22, color: p.color, width: 28 },\n          name: { fontSize: 14, color: text.primary, width: 200 },\n          pct: { fontSize: 15, fontWeight: 700, color: text.primary, width: 70, align: 'right' },\n          abs: { fontSize: 13, color: text.secondary, width: 110, align: 'right' },\n        },\n      },\n    })),\n  ],\n};\n"
              },
              "targets": [
               {
@@ -1049,7 +1085,7 @@ extraObjects:
              "id": 8,
              "type": "volkovlabs-echarts-panel",
              "title": "Память",
-             "description": "Дуга - сколько памяти зарезервировано (requests работающих подов) каждой частью кластера, и сколько не зарезервировано никому (Free); все доли - от ёмкости для подов (allocatable узлов). Центр - сколько памяти поды используют сейчас (working set), от той же ёмкости; оно может быть больше зарезервированного. Часть без requests (ArgoCD) на дуге - 0, хотя память использует. FE - frontend, BE - backend, NATS, Debezium, kube - kube-system (сеть Cilium, DNS, агенты DO, контроллер Sealed Secrets), Traefik, Prometheus с экспортёрами, Grafana, ArgoCD; «Прочее» - под, который не попал ни в одну группу, виден, только когда он есть. (ADR-017)",
+             "description": "Дуга - сколько памяти зарезервировано (requests работающих подов) каждой частью кластера, и сколько не зарезервировано никому (Free); все доли - от ёмкости для подов (allocatable узлов). Центр - сколько памяти поды используют сейчас (working set), от той же ёмкости; оно может быть больше зарезервированного. Часть без requests (ArgoCD) на дуге - 0, хотя память использует. FE - malfe и cpfe, BE - malfbe и cpbe, NATS, Debezium, kube - kube-system (сеть Cilium, DNS, агенты DO, контроллер Sealed Secrets), Traefik, Prometheus с экспортёрами, Grafana, ArgoCD; «Прочее» - под, который не попал ни в одну группу, виден, только когда он есть. (ADR-017)",
              "datasource": {
               "type": "prometheus",
               "uid": "prometheus"
@@ -1071,7 +1107,7 @@ extraObjects:
                "config": "{}"
               },
               "map": "none",
-              "getOption": "// Arc: what each component reserves (CPU and memory: requests of running pods; volumes: bytes used on its volumes)\n// and what nobody has reserved (Free); centre: what is used now. Every share is of the same capacity, so the segments\n// add up to 100% (ADR-017).\nconst KIND = 'bytes';\nconst theme = context.grafana.theme;\nconst text = theme.colors.text;\nconst series = context.panel.data.series;\nconst lastOf = (field) => {\n  const values = field ? Array.from(field.values) : [];\n  return values.length ? Number(values[values.length - 1]) || 0 : 0;\n};\nconst single = (ref) => {\n  const s = series.find((x) => x.refId === ref);\n  return s ? lastOf(s.fields.find((f) => f.type === 'number')) : 0;\n};\n\n// Who is who, by namespace and by the name of the pod (or of the volume); the first match wins. A pod named by none\n// of them lands in \"Прочее\", which is shown only when it is not empty, so the shares still add up to 100%.\nconst GROUPS = [\n  { name: 'FE', color: '#B877D9', match: (ns, n) => ns === 'bf' && /^frontend-/.test(n) },\n  { name: 'BE', color: '#5794F2', match: (ns, n) => ns === 'bf' && /^backend-/.test(n) },\n  { name: 'NATS', color: '#C4A27A', match: (ns, n) => ns === 'bf' && /^nats-/.test(n) },\n  { name: 'Debezium', color: '#8C564B', match: (ns, n) => /^debezium/.test(n) },\n  { name: 'kube', color: '#6E7079', match: (ns) => ns.startsWith('kube-') },\n  { name: 'Traefik', color: '#24A1C1', match: (ns) => ns === 'traefik' },\n  {\n    name: 'Prometheus + экспортёры',\n    short: 'Prometheus',\n    color: '#E6522C',\n    match: (ns, n) => ns === 'monitoring' && !/^grafana/.test(n),\n  },\n  { name: 'Grafana', color: '#F2CC0C', match: (ns, n) => ns === 'monitoring' && /^grafana/.test(n) },\n  { name: 'ArgoCD', color: '#FF9EC7', match: (ns) => ns === 'argocd' },\n  { name: 'Прочее', color: '#A0A0A0', match: () => true, hideEmpty: true },\n];\n\nconst capacity = single('capacity');\nconst used = single('used');\nconst parts = GROUPS.map((g) => ({ ...g, short: g.short || g.name, value: 0 }));\nfor (const s of series.filter((x) => x.refId === 'groups')) {\n  for (const field of s.fields.filter((f) => f.type === 'number')) {\n    const labels = field.labels || {};\n    const name = labels.pod || labels.persistentvolumeclaim || '';\n    parts.find((p) => p.match(labels.namespace || '', name)).value += lastOf(field);\n  }\n}\nconst reserved = parts.reduce((a, p) => a + p.value, 0);\nparts.push({ name: 'Free', short: 'Free', color: '#73BF69', value: Math.max(capacity - reserved, 0) });\nconst shown = parts.filter((p) => !(p.hideEmpty && p.value === 0));\n\nconst amount = (x) => {\n  if (KIND === 'cpu') return x.toFixed(x >= 10 ? 1 : 2) + ' vCPU';\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];\n  let i = 0;\n  while (x >= 1024 && i < units.length - 1) {\n    x /= 1024;\n    i += 1;\n  }\n  return x.toFixed(i === 0 || x >= 100 ? 0 : 1) + ' ' + units[i];\n};\n\n// Shares in tenths of a percent, rounded by the largest remainder so the ones shown add up to exactly 100.0%.\nconst exact = shown.map((p) => (capacity > 0 ? (p.value / capacity) * 1000 : 0));\nconst tenths = exact.map(Math.floor);\nlet rest = capacity > 0 ? 1000 - tenths.reduce((a, b) => a + b, 0) : 0;\nexact\n  .map((x, i) => [x - Math.floor(x), i])\n  .sort((a, b) => b[0] - a[0])\n  .forEach(([, i]) => {\n    if (rest > 0) {\n      tenths[i] += 1;\n      rest -= 1;\n    }\n  });\nshown.forEach((p, i) => {\n  p.share = capacity > 0 ? p.value / capacity : 0;\n  p.percent = (tenths[i] / 10).toFixed(1) + '%';\n});\n\nconst usedShare = capacity > 0 ? (used / capacity) * 100 : 0;\nconst color = (name) => theme.visualization.getColorByName(name);\nconst usedColor = usedShare >= 85 ? color('red') : usedShare >= 60 ? color('orange') : color('green');\nconst arc = shown.filter((p) => p.value > 0).sort((a, b) => a.value - b.value);\n\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: {\n    trigger: 'item',\n    formatter: (p) => p.name + ': ' + p.data.percent + ' · ' + amount(p.value),\n  },\n  series: [\n    {\n      type: 'pie',\n      startAngle: 180,\n      endAngle: 0,\n      clockwise: true,\n      radius: ['56%', '90%'],\n      center: ['28%', '74%'],\n      avoidLabelOverlap: true,\n      minAngle: 1,\n      itemStyle: { borderColor: theme.colors.background.primary, borderWidth: 2, borderRadius: 3 },\n      label: {\n        formatter: (p) => '{pct|' + p.data.percent + '}\\n{abs|' + amount(p.value) + '}',\n        rich: {\n          pct: { fontSize: 14, fontWeight: 700, lineHeight: 17 },\n          abs: { fontSize: 11, lineHeight: 13 },\n        },\n      },\n      // Only a segment of 3% or more is labelled on the arc; every one is in the legend and the tooltip.\n      data: arc.map((p) => {\n        const inside = p.share >= 0.12;\n        const labelled = p.share >= 0.03;\n        return {\n          name: p.name,\n          value: p.value,\n          percent: p.percent,\n          itemStyle: { color: p.color },\n          label: {\n            show: labelled,\n            position: inside ? 'inside' : 'outside',\n            color: inside ? '#ffffff' : text.primary,\n          },\n          labelLine: { show: labelled && !inside, length: 6, length2: 6 },\n        };\n      }),\n    },\n  ],\n  title: [\n    {\n      left: '28%',\n      top: '49%',\n      textAlign: 'center',\n      text:\n        '{big|' + usedShare.toFixed(usedShare >= 10 ? 0 : 1) + '%}\\n' +\n        '{used|' + amount(used) + '}{sep|/}{total|' + amount(capacity) + '}\\n' +\n        '{hint|используется сейчас}',\n      textStyle: {\n        rich: {\n          big: { fontSize: 34, fontWeight: 700, color: usedColor, lineHeight: 40 },\n          used: { fontSize: 14, color: text.secondary, lineHeight: 20 },\n          sep: { fontSize: 14, color: text.secondary, lineHeight: 20, padding: [0, 5] },\n          total: { fontSize: 14, fontWeight: 700, color: text.primary, lineHeight: 20 },\n          hint: { fontSize: 12, color: text.secondary, lineHeight: 16 },\n        },\n      },\n    },\n    // The legend is a table on the right: one row per part, in the order of GROUPS, Free last.\n    ...shown.map((p, i) => ({\n      left: '58%',\n      top: (8 + (84 / shown.length) * i).toFixed(1) + '%',\n      text:\n        '{dot|■}{name|' + p.name + '}{pct|' + p.percent + '}{abs|' + amount(p.value) + '}',\n      textStyle: {\n        rich: {\n          dot: { fontSize: 22, color: p.color, width: 28 },\n          name: { fontSize: 14, color: text.primary, width: 200 },\n          pct: { fontSize: 15, fontWeight: 700, color: text.primary, width: 70, align: 'right' },\n          abs: { fontSize: 13, color: text.secondary, width: 110, align: 'right' },\n        },\n      },\n    })),\n  ],\n};\n"
+              "getOption": "// Arc: what each component reserves (CPU and memory: requests of running pods; volumes: bytes used on its volumes)\n// and what nobody has reserved (Free); centre: what is used now. Every share is of the same capacity, so the segments\n// add up to 100% (ADR-017).\nconst KIND = 'bytes';\nconst theme = context.grafana.theme;\nconst text = theme.colors.text;\nconst series = context.panel.data.series;\nconst lastOf = (field) => {\n  const values = field ? Array.from(field.values) : [];\n  return values.length ? Number(values[values.length - 1]) || 0 : 0;\n};\nconst single = (ref) => {\n  const s = series.find((x) => x.refId === ref);\n  return s ? lastOf(s.fields.find((f) => f.type === 'number')) : 0;\n};\n\n// Who is who, by namespace and by the name of the pod (or of the volume); the first match wins. A pod named by none\n// of them lands in \"Прочее\", which is shown only when it is not empty, so the shares still add up to 100%.\nconst GROUPS = [\n  { name: 'FE', color: '#B877D9', match: (ns, n) => ns === 'bf' && /^(malfe|cpfe)-/.test(n) },\n  { name: 'BE', color: '#5794F2', match: (ns, n) => ns === 'bf' && /^(malfbe|cpbe)-/.test(n) },\n  { name: 'NATS', color: '#C4A27A', match: (ns, n) => ns === 'bf' && /^nats-/.test(n) },\n  { name: 'Debezium', color: '#8C564B', match: (ns, n) => /^debezium/.test(n) },\n  { name: 'kube', color: '#6E7079', match: (ns) => ns.startsWith('kube-') },\n  { name: 'Traefik', color: '#24A1C1', match: (ns) => ns === 'traefik' },\n  {\n    name: 'Prometheus + экспортёры',\n    short: 'Prometheus',\n    color: '#E6522C',\n    match: (ns, n) => ns === 'monitoring' && !/^grafana/.test(n),\n  },\n  { name: 'Grafana', color: '#F2CC0C', match: (ns, n) => ns === 'monitoring' && /^grafana/.test(n) },\n  { name: 'ArgoCD', color: '#FF9EC7', match: (ns) => ns === 'argocd' },\n  { name: 'Прочее', color: '#A0A0A0', match: () => true, hideEmpty: true },\n];\n\nconst capacity = single('capacity');\nconst used = single('used');\nconst parts = GROUPS.map((g) => ({ ...g, short: g.short || g.name, value: 0 }));\nfor (const s of series.filter((x) => x.refId === 'groups')) {\n  for (const field of s.fields.filter((f) => f.type === 'number')) {\n    const labels = field.labels || {};\n    const name = labels.pod || labels.persistentvolumeclaim || '';\n    parts.find((p) => p.match(labels.namespace || '', name)).value += lastOf(field);\n  }\n}\nconst reserved = parts.reduce((a, p) => a + p.value, 0);\nparts.push({ name: 'Free', short: 'Free', color: '#73BF69', value: Math.max(capacity - reserved, 0) });\nconst shown = parts.filter((p) => !(p.hideEmpty && p.value === 0));\n\nconst amount = (x) => {\n  if (KIND === 'cpu') return x.toFixed(x >= 10 ? 1 : 2) + ' vCPU';\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];\n  let i = 0;\n  while (x >= 1024 && i < units.length - 1) {\n    x /= 1024;\n    i += 1;\n  }\n  return x.toFixed(i === 0 || x >= 100 ? 0 : 1) + ' ' + units[i];\n};\n\n// Shares in tenths of a percent, rounded by the largest remainder so the ones shown add up to exactly 100.0%.\nconst exact = shown.map((p) => (capacity > 0 ? (p.value / capacity) * 1000 : 0));\nconst tenths = exact.map(Math.floor);\nlet rest = capacity > 0 ? 1000 - tenths.reduce((a, b) => a + b, 0) : 0;\nexact\n  .map((x, i) => [x - Math.floor(x), i])\n  .sort((a, b) => b[0] - a[0])\n  .forEach(([, i]) => {\n    if (rest > 0) {\n      tenths[i] += 1;\n      rest -= 1;\n    }\n  });\nshown.forEach((p, i) => {\n  p.share = capacity > 0 ? p.value / capacity : 0;\n  p.percent = (tenths[i] / 10).toFixed(1) + '%';\n});\n\nconst usedShare = capacity > 0 ? (used / capacity) * 100 : 0;\nconst color = (name) => theme.visualization.getColorByName(name);\nconst usedColor = usedShare >= 85 ? color('red') : usedShare >= 60 ? color('orange') : color('green');\nconst arc = shown.filter((p) => p.value > 0).sort((a, b) => a.value - b.value);\n\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: {\n    trigger: 'item',\n    formatter: (p) => p.name + ': ' + p.data.percent + ' · ' + amount(p.value),\n  },\n  series: [\n    {\n      type: 'pie',\n      startAngle: 180,\n      endAngle: 0,\n      clockwise: true,\n      radius: ['56%', '90%'],\n      center: ['28%', '74%'],\n      avoidLabelOverlap: true,\n      minAngle: 1,\n      itemStyle: { borderColor: theme.colors.background.primary, borderWidth: 2, borderRadius: 3 },\n      label: {\n        formatter: (p) => '{pct|' + p.data.percent + '}\\n{abs|' + amount(p.value) + '}',\n        rich: {\n          pct: { fontSize: 14, fontWeight: 700, lineHeight: 17 },\n          abs: { fontSize: 11, lineHeight: 13 },\n        },\n      },\n      // Only a segment of 3% or more is labelled on the arc; every one is in the legend and the tooltip.\n      data: arc.map((p) => {\n        const inside = p.share >= 0.12;\n        const labelled = p.share >= 0.03;\n        return {\n          name: p.name,\n          value: p.value,\n          percent: p.percent,\n          itemStyle: { color: p.color },\n          label: {\n            show: labelled,\n            position: inside ? 'inside' : 'outside',\n            color: inside ? '#ffffff' : text.primary,\n          },\n          labelLine: { show: labelled && !inside, length: 6, length2: 6 },\n        };\n      }),\n    },\n  ],\n  title: [\n    {\n      left: '28%',\n      top: '49%',\n      textAlign: 'center',\n      text:\n        '{big|' + usedShare.toFixed(usedShare >= 10 ? 0 : 1) + '%}\\n' +\n        '{used|' + amount(used) + '}{sep|/}{total|' + amount(capacity) + '}\\n' +\n        '{hint|используется сейчас}',\n      textStyle: {\n        rich: {\n          big: { fontSize: 34, fontWeight: 700, color: usedColor, lineHeight: 40 },\n          used: { fontSize: 14, color: text.secondary, lineHeight: 20 },\n          sep: { fontSize: 14, color: text.secondary, lineHeight: 20, padding: [0, 5] },\n          total: { fontSize: 14, fontWeight: 700, color: text.primary, lineHeight: 20 },\n          hint: { fontSize: 12, color: text.secondary, lineHeight: 16 },\n        },\n      },\n    },\n    // The legend is a table on the right: one row per part, in the order of GROUPS, Free last.\n    ...shown.map((p, i) => ({\n      left: '58%',\n      top: (8 + (84 / shown.length) * i).toFixed(1) + '%',\n      text:\n        '{dot|■}{name|' + p.name + '}{pct|' + p.percent + '}{abs|' + amount(p.value) + '}',\n      textStyle: {\n        rich: {\n          dot: { fontSize: 22, color: p.color, width: 28 },\n          name: { fontSize: 14, color: text.primary, width: 200 },\n          pct: { fontSize: 15, fontWeight: 700, color: text.primary, width: 70, align: 'right' },\n          abs: { fontSize: 13, color: text.secondary, width: 110, align: 'right' },\n        },\n      },\n    })),\n  ],\n};\n"
              },
              "targets": [
               {
@@ -1110,7 +1146,7 @@ extraObjects:
              "id": 9,
              "type": "volkovlabs-echarts-panel",
              "title": "Хранилище (тома)",
-             "description": "Только тома (PVC): ёмкость - сумма их размеров. Дуга - сколько занято на томах каждой части (по namespace и имени тома), и сколько на томах свободно (Free). Центр - сколько занято всего. Диски узлов (образы, логи) сюда не входят. FE - frontend, BE - backend, NATS, Debezium, kube - kube-system (сеть Cilium, DNS, агенты DO, контроллер Sealed Secrets), Traefik, Prometheus с экспортёрами, Grafana, ArgoCD; «Прочее» - под, который не попал ни в одну группу, виден, только когда он есть. (ADR-017)",
+             "description": "Только тома (PVC): ёмкость - сумма их размеров. Дуга - сколько занято на томах каждой части (по namespace и имени тома), и сколько на томах свободно (Free). Центр - сколько занято всего. Диски узлов (образы, логи) сюда не входят. FE - malfe и cpfe, BE - malfbe и cpbe, NATS, Debezium, kube - kube-system (сеть Cilium, DNS, агенты DO, контроллер Sealed Secrets), Traefik, Prometheus с экспортёрами, Grafana, ArgoCD; «Прочее» - под, который не попал ни в одну группу, виден, только когда он есть. (ADR-017)",
              "datasource": {
               "type": "prometheus",
               "uid": "prometheus"
@@ -1132,7 +1168,7 @@ extraObjects:
                "config": "{}"
               },
               "map": "none",
-              "getOption": "// Arc: what each component reserves (CPU and memory: requests of running pods; volumes: bytes used on its volumes)\n// and what nobody has reserved (Free); centre: what is used now. Every share is of the same capacity, so the segments\n// add up to 100% (ADR-017).\nconst KIND = 'bytes';\nconst theme = context.grafana.theme;\nconst text = theme.colors.text;\nconst series = context.panel.data.series;\nconst lastOf = (field) => {\n  const values = field ? Array.from(field.values) : [];\n  return values.length ? Number(values[values.length - 1]) || 0 : 0;\n};\nconst single = (ref) => {\n  const s = series.find((x) => x.refId === ref);\n  return s ? lastOf(s.fields.find((f) => f.type === 'number')) : 0;\n};\n\n// Who is who, by namespace and by the name of the pod (or of the volume); the first match wins. A pod named by none\n// of them lands in \"Прочее\", which is shown only when it is not empty, so the shares still add up to 100%.\nconst GROUPS = [\n  { name: 'FE', color: '#B877D9', match: (ns, n) => ns === 'bf' && /^frontend-/.test(n) },\n  { name: 'BE', color: '#5794F2', match: (ns, n) => ns === 'bf' && /^backend-/.test(n) },\n  { name: 'NATS', color: '#C4A27A', match: (ns, n) => ns === 'bf' && /^nats-/.test(n) },\n  { name: 'Debezium', color: '#8C564B', match: (ns, n) => /^debezium/.test(n) },\n  { name: 'kube', color: '#6E7079', match: (ns) => ns.startsWith('kube-') },\n  { name: 'Traefik', color: '#24A1C1', match: (ns) => ns === 'traefik' },\n  {\n    name: 'Prometheus + экспортёры',\n    short: 'Prometheus',\n    color: '#E6522C',\n    match: (ns, n) => ns === 'monitoring' && !/^grafana/.test(n),\n  },\n  { name: 'Grafana', color: '#F2CC0C', match: (ns, n) => ns === 'monitoring' && /^grafana/.test(n) },\n  { name: 'ArgoCD', color: '#FF9EC7', match: (ns) => ns === 'argocd' },\n  { name: 'Прочее', color: '#A0A0A0', match: () => true, hideEmpty: true },\n];\n\nconst capacity = single('capacity');\nconst used = single('used');\nconst parts = GROUPS.map((g) => ({ ...g, short: g.short || g.name, value: 0 }));\nfor (const s of series.filter((x) => x.refId === 'groups')) {\n  for (const field of s.fields.filter((f) => f.type === 'number')) {\n    const labels = field.labels || {};\n    const name = labels.pod || labels.persistentvolumeclaim || '';\n    parts.find((p) => p.match(labels.namespace || '', name)).value += lastOf(field);\n  }\n}\nconst reserved = parts.reduce((a, p) => a + p.value, 0);\nparts.push({ name: 'Free', short: 'Free', color: '#73BF69', value: Math.max(capacity - reserved, 0) });\nconst shown = parts.filter((p) => !(p.hideEmpty && p.value === 0));\n\nconst amount = (x) => {\n  if (KIND === 'cpu') return x.toFixed(x >= 10 ? 1 : 2) + ' vCPU';\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];\n  let i = 0;\n  while (x >= 1024 && i < units.length - 1) {\n    x /= 1024;\n    i += 1;\n  }\n  return x.toFixed(i === 0 || x >= 100 ? 0 : 1) + ' ' + units[i];\n};\n\n// Shares in tenths of a percent, rounded by the largest remainder so the ones shown add up to exactly 100.0%.\nconst exact = shown.map((p) => (capacity > 0 ? (p.value / capacity) * 1000 : 0));\nconst tenths = exact.map(Math.floor);\nlet rest = capacity > 0 ? 1000 - tenths.reduce((a, b) => a + b, 0) : 0;\nexact\n  .map((x, i) => [x - Math.floor(x), i])\n  .sort((a, b) => b[0] - a[0])\n  .forEach(([, i]) => {\n    if (rest > 0) {\n      tenths[i] += 1;\n      rest -= 1;\n    }\n  });\nshown.forEach((p, i) => {\n  p.share = capacity > 0 ? p.value / capacity : 0;\n  p.percent = (tenths[i] / 10).toFixed(1) + '%';\n});\n\nconst usedShare = capacity > 0 ? (used / capacity) * 100 : 0;\nconst color = (name) => theme.visualization.getColorByName(name);\nconst usedColor = usedShare >= 85 ? color('red') : usedShare >= 60 ? color('orange') : color('green');\nconst arc = shown.filter((p) => p.value > 0).sort((a, b) => a.value - b.value);\n\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: {\n    trigger: 'item',\n    formatter: (p) => p.name + ': ' + p.data.percent + ' · ' + amount(p.value),\n  },\n  series: [\n    {\n      type: 'pie',\n      startAngle: 180,\n      endAngle: 0,\n      clockwise: true,\n      radius: ['56%', '90%'],\n      center: ['28%', '74%'],\n      avoidLabelOverlap: true,\n      minAngle: 1,\n      itemStyle: { borderColor: theme.colors.background.primary, borderWidth: 2, borderRadius: 3 },\n      label: {\n        formatter: (p) => '{pct|' + p.data.percent + '}\\n{abs|' + amount(p.value) + '}',\n        rich: {\n          pct: { fontSize: 14, fontWeight: 700, lineHeight: 17 },\n          abs: { fontSize: 11, lineHeight: 13 },\n        },\n      },\n      // Only a segment of 3% or more is labelled on the arc; every one is in the legend and the tooltip.\n      data: arc.map((p) => {\n        const inside = p.share >= 0.12;\n        const labelled = p.share >= 0.03;\n        return {\n          name: p.name,\n          value: p.value,\n          percent: p.percent,\n          itemStyle: { color: p.color },\n          label: {\n            show: labelled,\n            position: inside ? 'inside' : 'outside',\n            color: inside ? '#ffffff' : text.primary,\n          },\n          labelLine: { show: labelled && !inside, length: 6, length2: 6 },\n        };\n      }),\n    },\n  ],\n  title: [\n    {\n      left: '28%',\n      top: '49%',\n      textAlign: 'center',\n      text:\n        '{big|' + usedShare.toFixed(usedShare >= 10 ? 0 : 1) + '%}\\n' +\n        '{used|' + amount(used) + '}{sep|/}{total|' + amount(capacity) + '}\\n' +\n        '{hint|используется сейчас}',\n      textStyle: {\n        rich: {\n          big: { fontSize: 34, fontWeight: 700, color: usedColor, lineHeight: 40 },\n          used: { fontSize: 14, color: text.secondary, lineHeight: 20 },\n          sep: { fontSize: 14, color: text.secondary, lineHeight: 20, padding: [0, 5] },\n          total: { fontSize: 14, fontWeight: 700, color: text.primary, lineHeight: 20 },\n          hint: { fontSize: 12, color: text.secondary, lineHeight: 16 },\n        },\n      },\n    },\n    // The legend is a table on the right: one row per part, in the order of GROUPS, Free last.\n    ...shown.map((p, i) => ({\n      left: '58%',\n      top: (8 + (84 / shown.length) * i).toFixed(1) + '%',\n      text:\n        '{dot|■}{name|' + p.name + '}{pct|' + p.percent + '}{abs|' + amount(p.value) + '}',\n      textStyle: {\n        rich: {\n          dot: { fontSize: 22, color: p.color, width: 28 },\n          name: { fontSize: 14, color: text.primary, width: 200 },\n          pct: { fontSize: 15, fontWeight: 700, color: text.primary, width: 70, align: 'right' },\n          abs: { fontSize: 13, color: text.secondary, width: 110, align: 'right' },\n        },\n      },\n    })),\n  ],\n};\n"
+              "getOption": "// Arc: what each component reserves (CPU and memory: requests of running pods; volumes: bytes used on its volumes)\n// and what nobody has reserved (Free); centre: what is used now. Every share is of the same capacity, so the segments\n// add up to 100% (ADR-017).\nconst KIND = 'bytes';\nconst theme = context.grafana.theme;\nconst text = theme.colors.text;\nconst series = context.panel.data.series;\nconst lastOf = (field) => {\n  const values = field ? Array.from(field.values) : [];\n  return values.length ? Number(values[values.length - 1]) || 0 : 0;\n};\nconst single = (ref) => {\n  const s = series.find((x) => x.refId === ref);\n  return s ? lastOf(s.fields.find((f) => f.type === 'number')) : 0;\n};\n\n// Who is who, by namespace and by the name of the pod (or of the volume); the first match wins. A pod named by none\n// of them lands in \"Прочее\", which is shown only when it is not empty, so the shares still add up to 100%.\nconst GROUPS = [\n  { name: 'FE', color: '#B877D9', match: (ns, n) => ns === 'bf' && /^(malfe|cpfe)-/.test(n) },\n  { name: 'BE', color: '#5794F2', match: (ns, n) => ns === 'bf' && /^(malfbe|cpbe)-/.test(n) },\n  { name: 'NATS', color: '#C4A27A', match: (ns, n) => ns === 'bf' && /^nats-/.test(n) },\n  { name: 'Debezium', color: '#8C564B', match: (ns, n) => /^debezium/.test(n) },\n  { name: 'kube', color: '#6E7079', match: (ns) => ns.startsWith('kube-') },\n  { name: 'Traefik', color: '#24A1C1', match: (ns) => ns === 'traefik' },\n  {\n    name: 'Prometheus + экспортёры',\n    short: 'Prometheus',\n    color: '#E6522C',\n    match: (ns, n) => ns === 'monitoring' && !/^grafana/.test(n),\n  },\n  { name: 'Grafana', color: '#F2CC0C', match: (ns, n) => ns === 'monitoring' && /^grafana/.test(n) },\n  { name: 'ArgoCD', color: '#FF9EC7', match: (ns) => ns === 'argocd' },\n  { name: 'Прочее', color: '#A0A0A0', match: () => true, hideEmpty: true },\n];\n\nconst capacity = single('capacity');\nconst used = single('used');\nconst parts = GROUPS.map((g) => ({ ...g, short: g.short || g.name, value: 0 }));\nfor (const s of series.filter((x) => x.refId === 'groups')) {\n  for (const field of s.fields.filter((f) => f.type === 'number')) {\n    const labels = field.labels || {};\n    const name = labels.pod || labels.persistentvolumeclaim || '';\n    parts.find((p) => p.match(labels.namespace || '', name)).value += lastOf(field);\n  }\n}\nconst reserved = parts.reduce((a, p) => a + p.value, 0);\nparts.push({ name: 'Free', short: 'Free', color: '#73BF69', value: Math.max(capacity - reserved, 0) });\nconst shown = parts.filter((p) => !(p.hideEmpty && p.value === 0));\n\nconst amount = (x) => {\n  if (KIND === 'cpu') return x.toFixed(x >= 10 ? 1 : 2) + ' vCPU';\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];\n  let i = 0;\n  while (x >= 1024 && i < units.length - 1) {\n    x /= 1024;\n    i += 1;\n  }\n  return x.toFixed(i === 0 || x >= 100 ? 0 : 1) + ' ' + units[i];\n};\n\n// Shares in tenths of a percent, rounded by the largest remainder so the ones shown add up to exactly 100.0%.\nconst exact = shown.map((p) => (capacity > 0 ? (p.value / capacity) * 1000 : 0));\nconst tenths = exact.map(Math.floor);\nlet rest = capacity > 0 ? 1000 - tenths.reduce((a, b) => a + b, 0) : 0;\nexact\n  .map((x, i) => [x - Math.floor(x), i])\n  .sort((a, b) => b[0] - a[0])\n  .forEach(([, i]) => {\n    if (rest > 0) {\n      tenths[i] += 1;\n      rest -= 1;\n    }\n  });\nshown.forEach((p, i) => {\n  p.share = capacity > 0 ? p.value / capacity : 0;\n  p.percent = (tenths[i] / 10).toFixed(1) + '%';\n});\n\nconst usedShare = capacity > 0 ? (used / capacity) * 100 : 0;\nconst color = (name) => theme.visualization.getColorByName(name);\nconst usedColor = usedShare >= 85 ? color('red') : usedShare >= 60 ? color('orange') : color('green');\nconst arc = shown.filter((p) => p.value > 0).sort((a, b) => a.value - b.value);\n\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: {\n    trigger: 'item',\n    formatter: (p) => p.name + ': ' + p.data.percent + ' · ' + amount(p.value),\n  },\n  series: [\n    {\n      type: 'pie',\n      startAngle: 180,\n      endAngle: 0,\n      clockwise: true,\n      radius: ['56%', '90%'],\n      center: ['28%', '74%'],\n      avoidLabelOverlap: true,\n      minAngle: 1,\n      itemStyle: { borderColor: theme.colors.background.primary, borderWidth: 2, borderRadius: 3 },\n      label: {\n        formatter: (p) => '{pct|' + p.data.percent + '}\\n{abs|' + amount(p.value) + '}',\n        rich: {\n          pct: { fontSize: 14, fontWeight: 700, lineHeight: 17 },\n          abs: { fontSize: 11, lineHeight: 13 },\n        },\n      },\n      // Only a segment of 3% or more is labelled on the arc; every one is in the legend and the tooltip.\n      data: arc.map((p) => {\n        const inside = p.share >= 0.12;\n        const labelled = p.share >= 0.03;\n        return {\n          name: p.name,\n          value: p.value,\n          percent: p.percent,\n          itemStyle: { color: p.color },\n          label: {\n            show: labelled,\n            position: inside ? 'inside' : 'outside',\n            color: inside ? '#ffffff' : text.primary,\n          },\n          labelLine: { show: labelled && !inside, length: 6, length2: 6 },\n        };\n      }),\n    },\n  ],\n  title: [\n    {\n      left: '28%',\n      top: '49%',\n      textAlign: 'center',\n      text:\n        '{big|' + usedShare.toFixed(usedShare >= 10 ? 0 : 1) + '%}\\n' +\n        '{used|' + amount(used) + '}{sep|/}{total|' + amount(capacity) + '}\\n' +\n        '{hint|используется сейчас}',\n      textStyle: {\n        rich: {\n          big: { fontSize: 34, fontWeight: 700, color: usedColor, lineHeight: 40 },\n          used: { fontSize: 14, color: text.secondary, lineHeight: 20 },\n          sep: { fontSize: 14, color: text.secondary, lineHeight: 20, padding: [0, 5] },\n          total: { fontSize: 14, fontWeight: 700, color: text.primary, lineHeight: 20 },\n          hint: { fontSize: 12, color: text.secondary, lineHeight: 16 },\n        },\n      },\n    },\n    // The legend is a table on the right: one row per part, in the order of GROUPS, Free last.\n    ...shown.map((p, i) => ({\n      left: '58%',\n      top: (8 + (84 / shown.length) * i).toFixed(1) + '%',\n      text:\n        '{dot|■}{name|' + p.name + '}{pct|' + p.percent + '}{abs|' + amount(p.value) + '}',\n      textStyle: {\n        rich: {\n          dot: { fontSize: 22, color: p.color, width: 28 },\n          name: { fontSize: 14, color: text.primary, width: 200 },\n          pct: { fontSize: 15, fontWeight: 700, color: text.primary, width: 70, align: 'right' },\n          abs: { fontSize: 13, color: text.secondary, width: 110, align: 'right' },\n        },\n      },\n    })),\n  ],\n};\n"
              },
              "targets": [
               {
@@ -1336,7 +1372,7 @@ extraObjects:
             {
              "id": 3,
              "type": "stat",
-             "title": "Попадание в кэш (bf)",
+             "title": "Попадание в кэш (mal и cp)",
              "description": "Доля чтений страниц из памяти, а не с диска, за 5 минут. Ниже 99% на рабочей нагрузке - базе мало памяти или запрос читает лишнее. Пусто, пока базу никто не читает.",
              "datasource": {
               "type": "prometheus",
@@ -1392,7 +1428,7 @@ extraObjects:
                 "type": "prometheus",
                 "uid": "prometheus"
                },
-               "expr": "sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=\"bf\"}[5m])) / (sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=\"bf\"}[5m])) + sum(rate(pg_stat_database_blks_read{job=\"postgres-exporter\", datname=\"bf\"}[5m])))",
+               "expr": "sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])) / (sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])) + sum(rate(pg_stat_database_blks_read{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])))",
                "instant": true,
                "range": false
               }
@@ -1401,7 +1437,7 @@ extraObjects:
             {
              "id": 4,
              "type": "stat",
-             "title": "Размер базы bf",
+             "title": "Размер баз mal и cp",
              "description": "pg_database_size базы приложения: таблицы, индексы, TOAST.",
              "datasource": {
               "type": "prometheus",
@@ -1448,7 +1484,8 @@ extraObjects:
                 "type": "prometheus",
                 "uid": "prometheus"
                },
-               "expr": "pg_database_size_bytes{job=\"postgres-exporter\", datname=\"bf\"}",
+               "expr": "pg_database_size_bytes{job=\"postgres-exporter\", datname=~\"mal|cp\"}",
+               "legendFormat": "{{`{{datname}}`}}",
                "instant": true,
                "range": false
               }
@@ -1522,7 +1559,7 @@ extraObjects:
              "id": 6,
              "type": "stat",
              "title": "WAL в слотах репликации",
-             "description": "Сколько WAL держат слоты репликации (pg_wal_lsn_diff). Сейчас это только pghoard_local - агент бэкапов DigitalOcean, сотни байт; слот Debezium появится в CDC-2. Остановленный потребитель копит WAL на диске базы без предела (ADR-021), алерт - CDC-3.",
+             "description": "Сколько WAL держат слоты репликации (pg_wal_lsn_diff). Это mal_slot и cp_slot (Debezium, по релизу на базу) и pghoard_local - агент бэкапов DigitalOcean, сотни байт. Остановленный потребитель копит WAL на диске базы без предела (ADR-021), алерт - CDC-3.",
              "datasource": {
               "type": "prometheus",
               "uid": "prometheus"
@@ -1707,7 +1744,7 @@ extraObjects:
             {
              "id": 9,
              "type": "timeseries",
-             "title": "Строки в секунду (bf)",
+             "title": "Строки в секунду (mal и cp)",
              "description": "Сколько строк база отдала запросам (fetched) и сколько вставила, изменила, удалила.",
              "datasource": {
               "type": "prometheus",
@@ -1751,8 +1788,8 @@ extraObjects:
                 "type": "prometheus",
                 "uid": "prometheus"
                },
-               "expr": "rate(pg_stat_database_tup_fetched{job=\"postgres-exporter\", datname=\"bf\"}[5m])",
-               "legendFormat": "прочитано"
+               "expr": "rate(pg_stat_database_tup_fetched{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])",
+               "legendFormat": "{{`{{datname}}`}} прочитано"
               },
               {
                "refId": "B",
@@ -1760,8 +1797,8 @@ extraObjects:
                 "type": "prometheus",
                 "uid": "prometheus"
                },
-               "expr": "rate(pg_stat_database_tup_inserted{job=\"postgres-exporter\", datname=\"bf\"}[5m])",
-               "legendFormat": "вставлено"
+               "expr": "rate(pg_stat_database_tup_inserted{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])",
+               "legendFormat": "{{`{{datname}}`}} вставлено"
               },
               {
                "refId": "C",
@@ -1769,8 +1806,8 @@ extraObjects:
                 "type": "prometheus",
                 "uid": "prometheus"
                },
-               "expr": "rate(pg_stat_database_tup_updated{job=\"postgres-exporter\", datname=\"bf\"}[5m])",
-               "legendFormat": "изменено"
+               "expr": "rate(pg_stat_database_tup_updated{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])",
+               "legendFormat": "{{`{{datname}}`}} изменено"
               },
               {
                "refId": "D",
@@ -1778,15 +1815,15 @@ extraObjects:
                 "type": "prometheus",
                 "uid": "prometheus"
                },
-               "expr": "rate(pg_stat_database_tup_deleted{job=\"postgres-exporter\", datname=\"bf\"}[5m])",
-               "legendFormat": "удалено"
+               "expr": "rate(pg_stat_database_tup_deleted{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])",
+               "legendFormat": "{{`{{datname}}`}} удалено"
               }
              ]
             },
             {
              "id": 10,
              "type": "timeseries",
-             "title": "Попадание в кэш (bf)",
+             "title": "Попадание в кэш (mal и cp)",
              "description": "Доля чтений страниц из памяти за 5 минут.",
              "datasource": {
               "type": "prometheus",
@@ -1830,7 +1867,7 @@ extraObjects:
                 "type": "prometheus",
                 "uid": "prometheus"
                },
-               "expr": "sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=\"bf\"}[5m])) / (sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=\"bf\"}[5m])) + sum(rate(pg_stat_database_blks_read{job=\"postgres-exporter\", datname=\"bf\"}[5m])))",
+               "expr": "sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])) / (sum(rate(pg_stat_database_blks_hit{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])) + sum(rate(pg_stat_database_blks_read{job=\"postgres-exporter\", datname=~\"mal|cp\"}[5m])))",
                "legendFormat": "кэш"
               }
              ]
@@ -2004,7 +2041,7 @@ extraObjects:
              "id": 14,
              "type": "timeseries",
              "title": "WAL в слотах репликации",
-             "description": "WAL, который держит каждый слот. Слот Debezium появится в CDC-2.",
+             "description": "WAL, который держит каждый слот: mal_slot (debezium-mal), cp_slot (debezium-cp), pghoard_local (бэкапы DigitalOcean).",
              "datasource": {
               "type": "prometheus",
               "uid": "prometheus"

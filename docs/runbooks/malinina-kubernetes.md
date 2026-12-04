@@ -30,7 +30,7 @@ Serves: владелец-оператор и агент, действующий 
 | `argocd` | ArgoCD (Helm-релиз `argocd`, chart `argo-cd` 10.11.6), только `AppProject default`; UI `argocd.malinina.ca`, вход Google ([argocd.md](argocd.md)) | `root`, `argo-cd` |
 | `traefik` | Traefik, 2 пода, Service `traefik` держит балансировщик | `traefik` |
 | `kube-system` | компоненты DO (Cilium, CoreDNS, Hubble, CSI, konnectivity, агенты); контроллер Sealed Secrets | `sealed-secrets` |
-| `bf` | `backend`, `frontend` (чарт `app`), `debezium` (1 реплика), NATS (`nats-0`, `nats-box`), Job `nats-streams` и `backend-migrate` | `backend`, `frontend`, `debezium`, `nats`, `nats-streams` |
+| `bf` | `malfe`, `malfbe`, `cpfe`, `cpbe` (чарт `app`), `debezium-mal` и `debezium-cp` (по 1 реплике), NATS (`nats-0`, `nats-box`), Job `nats-streams`, `malfbe-migrate`, `cpbe-migrate` | `malfe`, `malfbe`, `cpfe`, `cpbe`, `debezium-mal`, `debezium-cp`, `nats`, `nats-streams` |
 | `monitoring` | Prometheus (с kube-state-metrics и node-exporter), blackbox_exporter, postgres_exporter, Grafana | `prometheus`, `blackbox-exporter`, `postgres-exporter`, `grafana` |
 | cluster | PV томов | `volumes` (волна -1) |
 
@@ -146,8 +146,8 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 |---|---|
 | Состав | StatefulSet `nats` (`nats-0`: `nats`, `reloader`, `prom-exporter` на 7777), Service `nats` (ClusterIP), Deployment `nats-box`, PDB |
 | Том | PVC `nats-js-nats-0`, 10Gi, `do-block-storage-retain`, PV в `deploy/volumes/nats-pv.yaml`; бэкапа и снимков нет |
-| Стримы | `BF` и `CDC` из `deploy/nats-streams/streams/*.json`, их приводит к файлам Job `nats-streams` на каждом синке |
-| Вход | NetworkPolicy `nats` (ADR-022 п. 8-16): 4222 - поды `backend`, `debezium`, `nats-streams`, `nats-box`; 7777 - только namespace `monitoring`; аутентификации нет (ADR-030 п. 22) |
+| Стримы | `MAL`, `MAL_CDC`, `CP`, `CP_CDC` из `deploy/nats-streams/streams/*.json`, их приводит к файлам Job `nats-streams` на каждом синке; удалённый файл стрим не удаляет (`nats stream rm` руками) |
+| Вход | NetworkPolicy `nats` (ADR-022 п. 8-16): 4222 - поды `malfbe`, `cpbe`, `debezium`, `nats-streams`, `nats-box`; 7777 - только namespace `monitoring`; аутентификации нет (ADR-030 п. 22) |
 
 Что держать в голове:
 
@@ -163,10 +163,10 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 2. Application применяет корень; на кластере без корня - `kubectl apply -n argocd -f deploy/argocd/nats.yaml`.
 3. `kubectl -n argocd get application nats` - `Synced` и `Healthy`; `kubectl -n bf rollout status sts/nats`; `kubectl -n bf get pods,pvc -l app.kubernetes.io/name=nats` - `nats-0` `3/3 Running`, PVC `Bound`, `nats-box` `Running`. `CrashLoopBackOff`: `kubectl -n bf logs nats-0 -c nats`; вероятно права на том - сообщить агенту, руками не править.
 4. JetStream: `kubectl -n bf exec deploy/nats-box -- nats account info` - есть `JetStream Account Information`. Лимит 10 GiB - на сервере (`max_file_store` в ConfigMap `nats-config`); `Storage: Unlimited` у аккаунта `$G` ожидаем.
-5. Стримы: `kubectl -n bf logs job/nats-streams` - по строке на стрим; `kubectl -n bf exec deploy/nats-box -- nats stream ls` - `BF` и `CDC`.
-6. Публикация и чтение: `kubectl -n bf exec deploy/nats-box -- nats pub bf.test.smoke hello`, затем `kubectl -n bf exec deploy/nats-box -- nats stream get CDC --last-for bf.test.smoke`.
+5. Стримы: `kubectl -n bf logs job/nats-streams` - по строке на стрим; `kubectl -n bf exec deploy/nats-box -- nats stream ls` - `MAL`, `MAL_CDC`, `CP`, `CP_CDC`.
+6. Публикация и чтение: `kubectl -n bf exec deploy/nats-box -- nats pub mal.test.smoke hello`, затем `kubectl -n bf exec deploy/nats-box -- nats stream get MAL_CDC --last-for mal.test.smoke`.
 7. Перезапуск не теряет данные: `kubectl -n bf delete pod nats-0`, `kubectl -n bf rollout status sts/nats`, повторить `nats stream get` шага 6.
-8. Убрать пробу: `kubectl -n bf exec deploy/nats-box -- nats stream purge CDC --subject bf.test.smoke -f`.
+8. Убрать пробу: `kubectl -n bf exec deploy/nats-box -- nats stream purge MAL_CDC --subject mal.test.smoke -f`.
 
 ### Проверка доступа (NetworkPolicy)
 
@@ -202,7 +202,7 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 
 ### Откат и сопровождение
 
-- Стримы: лимиты и subject - только правкой `deploy/nats-streams/streams/<стрим>.json` и слиянием; `nats stream edit` руками следующая синхронизация вернёт. Агрегат добавляется в subject `BF` вместе с его первым событием.
+- Стримы: лимиты и subject - только правкой `deploy/nats-streams/streams/<стрим>.json` и слиянием; `nats stream edit` руками следующая синхронизация вернёт. Агрегат добавляется в subject стрима своего продукта (`MAL` или `CP`) вместе с его первым событием.
 - Размер тома, requests, версия: значения в `deploy/argocd/nats.yaml`; чарт и образ (`targetRevision`, `container.image.tag`) одним коммитом, не раньше 7 дней после выхода (ADR-006). Пока под перезапускается, Debezium стоит и слот копит WAL (ADR-021).
 - Удаление Application удаляет StatefulSet и Service; PVC и диск остаются и тарифицируются. Удалить совсем: `kubectl -n bf delete pvc nats-js-nats-0`, затем диск в консоли DO или `doctl compute volume delete`; непрочитанные события пропадут - решить до удаления.
 
@@ -215,7 +215,7 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 - **Grafana**: `https://log.malinina.ca`, вход только Google, один пользователь (шаг «Первый пользователь»); формы пароля нет.
 - **Крайний случай** (Google недоступен или пользователь утерян): пароль администратора из менеджера паролей, только API через порт: `kubectl -n monitoring port-forward svc/grafana 3000:80`, затем `curl -u admin:<пароль> http://127.0.0.1:3000/api/org`. Публичный `/api` тоже принимает этот пароль (ADR-017 п. 22): нигде, кроме этого порта, его не вводить.
 - **Prometheus**: `kubectl -n monitoring port-forward svc/prometheus-server 9090:80`, `http://127.0.0.1:9090` (цели - `/targets`).
-- **blackbox**: `kubectl -n monitoring port-forward svc/blackbox-exporter 9115:9115`, `http://127.0.0.1:9115/probe?module=tls_expiry&target=malinina.ca:443`.
+- **blackbox**: `kubectl -n monitoring port-forward svc/blackbox-exporter 9115:9115`, `http://127.0.0.1:9115/probe?module=tls_expiry&target=malinina.ca:443` (и `cp.malinina.ca:443`).
 
 ### Аккаунты владельца
 
@@ -318,7 +318,7 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 - Вход: `doctl compute load-balancer get 77882fbb-5a96-4620-bacf-549e1dba0bee`, `kubectl -n traefik get svc,pods`, `kubectl -n bf get ingress`.
 - Сайт недоступен, по убыванию вероятности: Traefik или его Service (у балансировщика нет здоровых узлов); сертификат или DNS; узлы.
 - Мониторинг: `kubectl -n monitoring get pods,pvc,ingress`.
-- NATS: `kubectl -n bf get pods,pvc -l app.kubernetes.io/name=nats`; `kubectl -n bf logs nats-0 -c nats`; `kubectl -n bf exec deploy/nats-box -- nats stream info BF`, `nats server report jetstream`; монитор: `kubectl -n bf port-forward pod/nats-0 8222:8222`, `curl -s localhost:8222/jsz`.
+- NATS: `kubectl -n bf get pods,pvc -l app.kubernetes.io/name=nats`; `kubectl -n bf logs nats-0 -c nats`; `kubectl -n bf exec deploy/nats-box -- nats stream info MAL`, `nats server report jetstream`; монитор: `kubectl -n bf port-forward pod/nats-0 8222:8222`, `curl -s localhost:8222/jsz`.
 
 ## Rollback
 

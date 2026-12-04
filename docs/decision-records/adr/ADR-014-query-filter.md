@@ -63,7 +63,7 @@
 20. Ошибки запроса - issues Zod, все вместе, с путём к узлу (QRY-5, ADP-8); неизвестный ключ - одна ошибка.
 21. Лимиты QRY-16 считает `checkLimits` из `core`: `toZod` - первым, на сыром значении, до разбора; `compile` - повторно. Ослабление лимита - `RangeError` (`resolveLimits`).
 22. `toZod(S)` объявлен как `z.ZodType<FilterOf<S>, FilterOf<S>>`: input равен output, иначе `RouterInputs` получит `unknown`.
-23. Рёбра графа: `@bf/query-filter` в `dependencies` у `@bf/contracts` и `apps/backend` приходят с первым `*.request.dto.ts` с `toZod`, иначе образ frontend падает `TS2307` (CONTRACT-4).
+23. Рёбра графа: `@bf/query-filter` в `dependencies` у `@bf/contracts` и backend-приложения приходят с первым `*.request.dto.ts` с `toZod`, иначе образ frontend падает `TS2307` (CONTRACT-4).
 24. Тулкит - не бизнес-модуль: спеки capability и gate `ddd-plan-module` нет (STR-1, PRG-1 не применяются).
 
 ### Entry `drizzle`
@@ -101,7 +101,7 @@
 ## Confirmation
 - `pnpm typecheck`: type-level тесты (`expectTypeOf`, `@ts-expect-error`) в `packages/query-filter/src/**/*.test.ts`.
 - `pnpm test`: `src/core/core.test.ts`, `src/zod/to-zod.test.ts`, `src/drizzle/compile.test.ts` (текст SQL, запрет `sql.raw`), `src/drizzle/binding.test.ts`.
-- `pnpm test:e2e`: `test/compile.e2e.test.ts`, `test/parity.e2e.test.ts`, `test/tree.e2e.test.ts` на `bf_test` (шаг `End-to-end tests` в `ci`).
+- `pnpm test:e2e`: `test/compile.e2e.test.ts`, `test/parity.e2e.test.ts`, `test/tree.e2e.test.ts` на тестовой базе (`DB_NAME` шага `End-to-end tests` в `ci`).
 - `pnpm deps` и `pnpm deps:test` (`scripts/boundaries.test.ts`): шаги `Architecture boundaries` и `Boundary rules fire on violations` в `.github/workflows/ci.yml`.
 - `ddd-review`: пункт 9 чеклиста AIP-6.
 

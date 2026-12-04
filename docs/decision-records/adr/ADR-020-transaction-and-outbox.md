@@ -34,7 +34,7 @@
 8. Бизнес-событие - `record(event)`: прошедшее время, payload по смыслу, `aggregate_id`, `version`. Репозиторий при `save` отдаёт `pullEvents()` в Recorder (DOM-EV1).
 
 ### Outbox и subject
-9. Recorder пишет в `app.deo` (колонки - ADR-021) в транзакции команды; Debezium публикует в стрим `BF` в порядке `seq`, тело - `payload`.
+9. Recorder пишет в `app.deo` (колонки - ADR-021) в транзакции команды; Debezium публикует в стрим продукта (`MAL`, `CP`, ADR-021) в порядке `seq`, тело - `payload`.
 10. Domain event уходит в NATS напрямую, версия - `schema_version`. **Отступление от DOM-IE1**, модуль - все; причина - Options.
 11. Subject `<AGGREGATE>.<LIFECYCLE>.<EVENT>`, верхний регистр: агрегат в единственном числе (`ORDER_ITEM`); `CREATED`, `UPDATED`, `DELETED`; `STATE` (сообщение состояния) или имя бизнес-события (`PLACED`).
 12. Токены без `.`, пробелов, `*`, `>`, составные через `_`. Бизнес-событие нового агрегата - `CREATED.<EVENT>`, удалённого - `DELETED.<EVENT>`, иначе `UPDATED`; `STATE` как бизнес-событие запрещён. Проверяют `record` и `CHECK` в базе.
@@ -48,7 +48,7 @@
 - Минус: два сообщения на одно изменение (состояние и бизнес-событие); длинный flow держит транзакцию.
 
 ## Confirmation
-- `CHECK` формата subject (`apps/backend/migrations/0000_outbox_and_heartbeat.sql`); `pnpm cdc:test` - строка `deo` приходит на свой subject с `Nats-Msg-Id`.
+- `CHECK` формата subject (`apps/<backend>/migrations/0000_outbox_and_heartbeat.sql`); `pnpm cdc:test:<backend>` - строка `deo` приходит на свой subject с `Nats-Msg-Id`.
 - Кода портов нет - ревью `ddd-review`. С кодом: откат не оставляет строк в `deo`, `change` попадает в `changed`, `record` отклоняет `STATE`.
 
 ## Revisit when

@@ -21,7 +21,8 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 const IDENTITY = { name: 'bf-tag-bot[bot]', email: '1+bf-tag-bot[bot]@users.noreply.github.com' };
-const apps = ['backend', 'frontend'];
+// Sorted, as appsWithImage returns them.
+const apps = ['cpbe', 'cpfe', 'malfbe', 'malfe'];
 
 let counter = 0;
 // A bare origin with a first commit holding both image.yaml files; returns a clone and a way to add commits.
@@ -81,7 +82,7 @@ const options = (root: string, sha: string, extra: Partial<Options> = {}): Optio
 });
 
 describe('commit-image-tag', () => {
-  it('writes the SHA into both image.yaml files, keeps the comment and pushes one bot commit', () => {
+  it('writes the SHA into every image.yaml file, keeps the comment and pushes one bot commit', () => {
     const { clone, origin } = setup();
     const work = clone('work');
     const sha = commit(work, 'a.txt');
@@ -97,7 +98,10 @@ describe('commit-image-tag', () => {
       git(check, 'log', '-1', '--format=%an <%ae>'),
       `${IDENTITY.name} <${IDENTITY.email}>`,
     );
-    assert.equal(git(check, 'show', '--name-only', '--format=', 'HEAD').split('\n').length, 2);
+    assert.equal(
+      git(check, 'show', '--name-only', '--format=', 'HEAD').split('\n').length,
+      apps.length,
+    );
   });
 
   it('makes no commit when the tag is already the SHA', () => {
@@ -119,7 +123,7 @@ describe('commit-image-tag', () => {
     const head = git(work, 'rev-parse', 'HEAD');
     assert.equal(run(options(work, older)), 'skipped');
     assert.equal(git(work, 'rev-parse', 'HEAD'), head);
-    assert.equal(readTag(join(work, 'deploy/apps/backend/image.yaml')), newer);
+    assert.equal(readTag(join(work, 'deploy/apps/malfbe/image.yaml')), newer);
   });
 
   it('retries on the new main when the push is rejected, and keeps the newer tag another run wrote', () => {
@@ -132,7 +136,7 @@ describe('commit-image-tag', () => {
     // `theirs` tags the newer commit first; `ours` is then behind and its push is rejected.
     run(options(theirs, newer));
     assert.equal(run(options(ours, older)), 'skipped');
-    assert.equal(readTag(join(ours, 'deploy/apps/backend/image.yaml')), newer);
+    assert.equal(readTag(join(ours, 'deploy/apps/malfbe/image.yaml')), newer);
   });
 
   it('rebuilds its commit on the new main when an unrelated commit won the race', () => {
@@ -145,7 +149,7 @@ describe('commit-image-tag', () => {
     assert.equal(run(options(ours, sha)), 'committed');
     const check = join(scratch, `check-${counter}`);
     git(scratch, 'clone', origin, check);
-    assert.equal(readTag(join(check, 'deploy/apps/frontend/image.yaml')), sha);
+    assert.equal(readTag(join(check, 'deploy/apps/malfe/image.yaml')), sha);
     assert.equal(
       git(check, 'log', '--format=%s', '-3').split('\n')[1],
       'unrelated.txt',
@@ -170,7 +174,7 @@ describe('commit-image-tag', () => {
     const { clone } = setup();
     const work = clone('work');
     const sha = commit(work, 'a.txt');
-    writeTag(join(work, 'deploy/apps/backend/image.yaml'), '0'.repeat(40));
+    writeTag(join(work, 'deploy/apps/malfbe/image.yaml'), '0'.repeat(40));
     assert.throws(
       () => run(options(work, sha, { push: false })),
       /not a commit of this repository/,
@@ -178,13 +182,13 @@ describe('commit-image-tag', () => {
   });
 
   it('accepts only deploy/apps/<app>/image.yaml as the changed set', () => {
-    assertOnlyImageFiles(['deploy/apps/backend/image.yaml', 'deploy/apps/frontend/image.yaml']);
+    assertOnlyImageFiles(['deploy/apps/malfbe/image.yaml', 'deploy/apps/malfe/image.yaml']);
     assert.throws(
-      () => assertOnlyImageFiles(['deploy/apps/backend/values.yaml']),
+      () => assertOnlyImageFiles(['deploy/apps/malfbe/values.yaml']),
       /more than image.yaml/,
     );
     assert.throws(
-      () => assertOnlyImageFiles(['deploy/apps/backend/image.yaml', '.github/workflows/ci.yml']),
+      () => assertOnlyImageFiles(['deploy/apps/malfbe/image.yaml', '.github/workflows/ci.yml']),
       /ci.yml/,
     );
   });
@@ -230,7 +234,11 @@ describe('tag job in ci.yml', () => {
     assert.match(workflow, /paths-ignore:\n\s+- deploy\/apps\/\*\/image\.yaml\n/);
   });
 
-  it('retries the anonymous pulls five times with waits of 5, 10, 20 and 40 seconds', () => {
-    assert.equal(workflow.match(/for wait in 5 10 20 40 stop; do/g)?.length, 2);
+  it('pulls every published image anonymously, five tries with waits of 5, 10, 20 and 40 seconds', () => {
+    // One step after all pushes, so a new private package does not stop the next app from being pushed.
+    const loop = workflow.match(/for app in ([a-z ]+); do\n\s+for wait in 5 10 20 40 stop; do/);
+    assert.ok(loop, 'the pull step loops over the apps and retries each pull');
+    assert.deepEqual(loop[1].split(' ').sort(), apps);
+    assert.equal(workflow.match(/for wait in 5 10 20 40 stop; do/g)?.length, 1);
   });
 });

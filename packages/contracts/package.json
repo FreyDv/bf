@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
+    "./malfbe": {
+      "types": "./src/malfbe.ts",
+      "default": "./src/malfbe.ts"
+    },
+    "./cpbe": {
+      "types": "./src/cpbe.ts",
+      "default": "./src/cpbe.ts"
     }
   },
   "scripts": {

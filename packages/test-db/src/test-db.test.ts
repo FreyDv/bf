@@ -20,19 +20,30 @@ const unreachable = (name: string) => ({
 
 describe('TST-3 guard, step one: the configured name', () => {
   it('accepts a name that marks a test database', () => {
-    for (const name of ['bf_test', 'test', 'bf-test-2', 'TEST_db']) {
+    for (const name of ['mal_test', 'cp_test', 'test', 'bf-test-2', 'TEST_db']) {
       expect(() => assertTestDatabase(name), name).not.toThrow();
     }
   });
 
   it('refuses every other name', () => {
-    for (const name of ['bf_dev', 'bfdb', 'defaultdb', 'latest', 'contest', 'bf_testing', '']) {
+    for (const name of [
+      'mal_dev',
+      'cp_dev',
+      'mal',
+      'cp',
+      'bfdb',
+      'defaultdb',
+      'latest',
+      'contest',
+      'mal_testing',
+      '',
+    ]) {
       expect(() => assertTestDatabase(name), name).toThrow(/TST-3/);
     }
   });
 
   it('refuses a non-test name before any connection, in both modes', async () => {
-    const env = unreachable('bf_dev');
+    const env = unreachable('mal_dev');
     await expect(openTestSchema({ env, schema: newSchemaName('tdb'), ddl: [] })).rejects.toThrow(
       /TST-3/,
     );
@@ -40,7 +51,7 @@ describe('TST-3 guard, step one: the configured name', () => {
   });
 
   it('reaches the connection when the name is a test name', async () => {
-    const env = unreachable('bf_test');
+    const env = unreachable('mal_test');
     await expect(openSharedTestDatabase({ env })).rejects.toThrow(/ECONNREFUSED|connect/);
   });
 
@@ -53,7 +64,7 @@ describe('TST-3 guard, step two: the database the server reports', () => {
   const reports = (name: unknown) => ({ query: () => Promise.resolve({ rows: [{ name }] }) });
 
   it('accepts a test database', async () => {
-    await expect(assertConnectedToTestDatabase(reports('bf_test'))).resolves.toBeUndefined();
+    await expect(assertConnectedToTestDatabase(reports('mal_test'))).resolves.toBeUndefined();
   });
 
   it('refuses a database that is not a test database', async () => {
@@ -83,7 +94,7 @@ describe('schema names', () => {
 
   it('are refused by the helper unless the helper could have generated them', async () => {
     await expect(
-      openTestSchema({ env: unreachable('bf_test'), schema: 'public', ddl: [] }),
+      openTestSchema({ env: unreachable('mal_test'), schema: 'public', ddl: [] }),
     ).rejects.toThrow(/unexpected schema name/);
   });
 });

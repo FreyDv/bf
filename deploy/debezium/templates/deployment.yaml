@@ -1,13 +1,16 @@
 {{- if gt (int .Values.replicas) 1 }}
 {{- fail "replicas: a slot has one reader (ADR-021), so at most 1" }}
 {{- end }}
+{{- $_ := required "database.name is required (values-<database>.yaml)" .Values.database.name }}
 {{- $db := .Values.database }}
+{{- $prefix := required "topicPrefix is required (values-<database>.yaml)" .Values.topicPrefix }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: debezium
+  name: {{ .Release.Name }}
   labels:
     app.kubernetes.io/name: debezium
+    app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
   replicas: {{ .Values.replicas }}
   # The old pod stops before the new one starts: two readers of one slot fail (ADR-021).
@@ -16,14 +19,17 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: debezium
+      app.kubernetes.io/instance: {{ .Release.Name }}
   template:
     metadata:
       labels:
+        # The name is the label NATS's NetworkPolicy admits (ADR-022); the instance tells the releases apart.
         app.kubernetes.io/name: debezium
+        app.kubernetes.io/instance: {{ .Release.Name }}
       annotations:
         # A change of the settings file, the CA or the password restarts the pod (ADR-021).
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
-        checksum/secret: {{ .Files.Get "secret.yaml" | sha256sum }}
+        checksum/secret: {{ .Files.Get (printf "secrets/%s.yaml" .Release.Name) | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -60,10 +66,16 @@ spec:
               value: {{ printf "jdbc:postgresql://%s:%v/%s?currentSchema=debezium&sslmode=verify-full&sslrootcert=/debezium/ca/ca.crt" $db.host $db.port $db.name | quote }}
             - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_USER
               value: {{ $db.user | quote }}
+            # The subjects of this database in NATS: <prefix>.<schema>.<table> in <PREFIX>_CDC, and the heartbeat
+            # message of Debezium on <prefix>.debezium.<prefix> (ADR-021 items 19, 20).
+            - name: DEBEZIUM_SOURCE_TOPIC_PREFIX
+              value: {{ $prefix | quote }}
+            - name: DEBEZIUM_SOURCE_TOPIC_HEARTBEAT_PREFIX
+              value: {{ printf "%s.debezium" $prefix | quote }}
           # DEBEZIUM_SOURCE_DATABASE_PASSWORD and DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD.
           envFrom:
             - secretRef:
-                name: debezium
+                name: {{ .Release.Name }}
           ports:
             - name: http
               containerPort: 8080
@@ -99,4 +111,4 @@ spec:
       volumes:
         - name: config
           configMap:
-            name: debezium
+            name: {{ .Release.Name }}

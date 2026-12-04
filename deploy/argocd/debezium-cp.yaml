@@ -1,0 +1,33 @@
+# Debezium Server for the database cp (ADR-021): reads the slot cp_slot on bfdb and writes the outbox of cpbe to the
+# stream CP and every other published table to CP_CDC. One source: the chart deploy/debezium of this repository
+# with values-cp.yaml on top of its values, its settings file and the SealedSecret
+# deploy/debezium/secrets/debezium-cp.yaml.
+# The pod carries the label NATS's NetworkPolicy admits (ADR-022). One replica; the alert cdc-heartbeat-stale-cp
+# watches its delivery. The name is the Helm release: the SealedSecret is sealed for exactly that name (ADR-028).
+#
+# Pruned and self-healed like the apps (ADR-026 items 11, 12, 21): everything it deploys is in deploy/debezium, and the
+# position lives in the slot and the offsets table of the database, not in an object of the cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: debezium-cp
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/FreyDv/bf
+    targetRevision: main
+    path: deploy/debezium
+    helm:
+      valueFiles:
+        - values-cp.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bf
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # nats and the apps create the namespace too; none may depend on another having run first.
+      - CreateNamespace=true

@@ -9,7 +9,8 @@ Serves: владелец-оператор и агент, действующий 
 ## Снимок
 
 Параметры DO - `doctl databases get | configuration get | firewalls list | backups` и `pg_catalog` под `doadmin`
-(2026-11-11); база `bf` - после первого выката миграций (2026-12-04).
+(2026-11-11); база `bf` - после первого выката миграций (2026-12-04). С 2026-12-04 целевое состояние - базы `mal` и `cp`
+вместо `bf` (ADR-018 п. 4); до перехода («Переход на базы mal и cp») на сервере ещё `bf` и `bf_slot`.
 
 | Что | Значение |
 |---|---|
@@ -19,9 +20,9 @@ Serves: владелец-оператор и агент, действующий 
 | Подключение | порт 25060, прямое (пулов нет); приватный хост `private-bfdb-do-user-48015624-0.i.db.ondigitalocean.com`, VPC `default-tor1` (10.118.0.0/20) |
 | Сертификат сервера | `CN=bfdb-1`, выдан CA проекта DO, до 2029-02-03; SAN покрывает приватный хост, поэтому `verify-full` (ADR-018 п. 8) |
 | CA проекта | `CN=3c2fc18c-71f4-4f2f-8987-b43a7ddfa6b7 Project CA`, до 2036-11-03; где лежит - «Секреты и CA» |
-| Базы | `bf` - приложение: владелец `doadmin`, ACL `{doadmin=CTc/doadmin}`, схема `app` у `doadmin`, `pg_default_acl` пуст; `defaultdb` не используется (ADR-018 п. 4); служебная `_dodb` |
-| Объекты в `bf` | `migrations.history`, `app.deo`, `public.cdc_heartbeat`, `debezium.debezium_offsets`; слот и публикация `bf_slot` (ADR-021 п. 2-3) |
-| Слоты | `pghoard_local` (physical, бэкапы DO) и `bf_slot` (`pgoutput`, Debezium) |
+| Базы | `mal` (`malfbe`) и `cp` (`cpbe`): владелец `doadmin`, схема `app` у `doadmin`, `pg_default_acl` пуст; `defaultdb` не используется (ADR-018 п. 4); служебная `_dodb`. Снимок `bf` (2026-12-04): ACL `{doadmin=CTc/doadmin}` - так же ждём у `mal` и `cp` |
+| Объекты в каждой базе | `migrations.history`, `app.deo`, `public.cdc_heartbeat`, `debezium.debezium_offsets`; слот и публикация `<база>_slot` (ADR-021 п. 2-3) |
+| Слоты | `pghoard_local` (physical, бэкапы DO), `mal_slot` и `cp_slot` (`pgoutput`, Debezium); до перехода - `bf_slot` |
 | Расширения | `plpgsql`, `aiven_extras 1.1.22` (схема `aiven_extras`, владелец `postgres`); доступны ещё 73 (`pgcrypto`, `pg_trgm`, `vector`, `pg_stat_statements`, `pg_cron`, `postgis` и др.) |
 | Реплики | нет |
 | Доверенные источники | `k8s` (кластер `malinina`) и один `ip_addr` (адрес владельца, «Доступ с ноутбука») |
@@ -79,20 +80,22 @@ Serves: владелец-оператор и агент, действующий 
 
 ## Секреты и CA
 
-Пароль `doadmin` лежит в трёх SealedSecret (ADR-018 п. 6) и в связке ключей владельца:
+Пароль `doadmin` лежит в пяти SealedSecret (ADR-018 п. 6) и в связке ключей владельца:
 
 | SealedSecret | Файл в git | Исходник (вне git) | Запечатать |
 |---|---|---|---|
-| `backend-secrets` (ns `bf`), семь `DB_*` | `deploy/apps/backend/secrets.yaml` | `apps/backend/.env.production` | `pnpm secrets:seal` |
-| `debezium` (ns `bf`): `DEBEZIUM_SOURCE_DATABASE_PASSWORD`, `DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD` (оба - пароль `doadmin`) | `deploy/debezium/secret.yaml` | `deploy/debezium/.env.production` | `node scripts/seal-secret.ts --env deploy/debezium/.env.production --name debezium --namespace bf --out deploy/debezium/secret.yaml` |
+| `malfbe-secrets` (ns `bf`), семь `DB_*`, `DB_NAME=mal` | `deploy/apps/malfbe/secrets.yaml` | `apps/malfbe/.env.production` | `pnpm secrets:seal` |
+| `cpbe-secrets` (ns `bf`), семь `DB_*`, `DB_NAME=cp` | `deploy/apps/cpbe/secrets.yaml` | `apps/cpbe/.env.production` | `pnpm secrets:seal` |
+| `debezium-mal`, `debezium-cp` (ns `bf`): `DEBEZIUM_SOURCE_DATABASE_PASSWORD`, `DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD` (оба - пароль `doadmin`) | `deploy/debezium/secrets/debezium-mal.yaml`, `debezium-cp.yaml` | `deploy/debezium/.env.production` (один на оба) | `node scripts/seal-secret.ts --env deploy/debezium/.env.production --name debezium-<база> --namespace bf --out deploy/debezium/secrets/debezium-<база>.yaml` для `mal` и `cp` |
 | `bfdb-monitoring` (ns `monitoring`): `DATA_SOURCE_PASS`, `DO_METRICS_USERNAME`, `DO_METRICS_PASSWORD` | `deploy/monitoring/bfdb/bfdb-monitoring.yaml` | `deploy/monitoring/.env.bfdb-monitoring.production` | блок ниже |
 
-CA проекта - в трёх местах (одинаковый PEM):
+CA проекта - в четырёх местах (одинаковый PEM):
 
 | Где | ConfigMap |
 |---|---|
-| `deploy/apps/backend/values.yaml`, `dbCa.pem` | `backend-db-ca` (ns `bf`) |
-| `deploy/debezium/values.yaml`, `dbCa.pem` | `debezium` (ns `bf`) |
+| `deploy/apps/malfbe/values.yaml`, `dbCa.pem` | `malfbe-db-ca` (ns `bf`) |
+| `deploy/apps/cpbe/values.yaml`, `dbCa.pem` | `cpbe-db-ca` (ns `bf`) |
+| `deploy/debezium/values.yaml`, `dbCa.pem` | `debezium-mal`, `debezium-cp` (ns `bf`) |
 | `deploy/monitoring/bfdb/bfdb-ca.yaml` | `bfdb-ca` (ns `monitoring`) |
 
 ### Собрать файл `bfdb-monitoring` (смена пароля, потерянный файл)
@@ -110,9 +113,9 @@ node scripts/seal-secret.ts --env $F --name bfdb-monitoring --namespace monitori
 Выполняет владелец (агенту запись файла с паролем не разрешена). От сброса до выката все клиенты без доступа.
 
 1. Сброс: `POST /v2/databases/f74f65e6-0691-4550-bdad-a9fa5e108bc1/users/doadmin/reset_auth` (ответ содержит пароль).
-2. Новый пароль - в `DB_PASSWORD` файла `apps/backend/.env.production` и в обе строки `deploy/debezium/.env.production`.
-3. Запечатать все три секрета (таблица выше; `bfdb-monitoring` - блоком выше), закоммитить `*.yaml`, не `.env*`.
-4. После синка: backend и Debezium перезапускаются сами (хеш секрета в аннотациях, ADR-018 п. 19, ADR-021 п. 14);
+2. Новый пароль - в `DB_PASSWORD` файлов `apps/malfbe/.env.production`, `apps/cpbe/.env.production` и в обе строки `deploy/debezium/.env.production`.
+3. Запечатать все пять секретов (таблица выше; `bfdb-monitoring` - блоком выше), закоммитить `*.yaml`, не `.env*`.
+4. После синка: `malfbe`, `cpbe` и оба Debezium перезапускаются сами (хеш секрета в аннотациях, ADR-018 п. 19, ADR-021 п. 14);
    экспортёр и Prometheus - `kubectl -n monitoring rollout restart deploy/postgres-exporter deploy/prometheus-server`.
 5. Связка ключей для `db_env`: `security add-generic-password -a doadmin -s bfdb -U -w`.
 
@@ -124,28 +127,28 @@ node scripts/seal-secret.ts --env $F --name bfdb-monitoring --namespace monitori
 1. `curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/databases/f74f65e6-0691-4550-bdad-a9fa5e108bc1/ca | jq -r .ca.certificate | base64 -D`
    (macOS; `doctl databases get-ca` отдаёт другой формат).
 2. Проверить: `openssl x509 -noout -subject -enddate`.
-3. Заменить PEM во всех трёх местах таблицы CA.
+3. Заменить PEM во всех местах таблицы CA.
 
 ## Метрики
 
-- `postgres_exporter`: `doadmin`, база `bf`, `verify-full` с ConfigMap `bfdb-ca` (ADR-017 п. 14); статистика через
+- `postgres_exporter`: `doadmin`, база подключения `defaultdb` (есть всегда, в отличие от баз приложений), статистика всех баз сервера, `verify-full` с ConfigMap `bfdb-ca` (ADR-017 п. 14); статистика через
   `pg_read_all_stats` и `pg_stat_scan_tables`. Без `pg_read_all_settings` не видны параметры только для
   суперпользователя и `pgstattuple`.
 - Эндпоинт DO (задание `bfdb-do`): `https://bfdb-do-user-48015624-0.i.db.ondigitalocean.com:9273/metrics`, basic auth,
   CA проекта; доступен из кластера по правилу `k8s`.
-- «WAL в слотах» на дашборде «Postgres» считает и `pghoard_local`; алерты WAL фильтруют `slot_name="bf_slot"`.
+- «WAL в слотах» на дашборде «Postgres» считает и `pghoard_local`; алерты WAL - на слот: `bfdb-slot-wal-warning-<база>`, `bfdb-slot-wal-critical-<база>` по `slot_name="<база>_slot"`.
 - Правила и дашборды - `deploy/monitoring/grafana-values.yaml`.
 
 ## Миграции, слот и публикация
 
 | Что | Где |
 |---|---|
-| Раннер | `apps/backend/scripts/migrate.ts`, Job миграций при деплое (ADR-019 п. 7, 14-20); история - `migrations.history` |
-| Миграции | `apps/backend/migrations/` (`0000`, `0001`, `0002_slot.nTx.sql`), публикация - `repeatable/publication.sql` |
-| Слот | `bf_slot`; локально `bf_dev_slot`, в CI `bf_test_slot` |
-| Алерты | `bfdb-slot-wal-warning` (> 5 GiB), `bfdb-slot-wal-critical` (> 15 GiB), метрика `pg_replication_slots_pg_wal_lsn_diff` |
+| Раннер | `apps/<backend>/scripts/migrate.ts` (`malfbe` - база `mal`, `cpbe` - `cp`), Job миграций при деплое (ADR-019 п. 7, 14-20); история - `migrations.history` |
+| Миграции | `apps/malfbe/migrations/`, `apps/cpbe/migrations/` (`0000`, `0001`, `0002_slot.nTx.sql`), публикация - `repeatable/publication.sql` |
+| Слот | `mal_slot`, `cp_slot`; локально `mal_dev_slot`, `cp_dev_slot`, в CI `mal_test_slot`, `cp_test_slot` |
+| Алерты | `bfdb-slot-wal-warning-<база>` (> 5 GiB), `bfdb-slot-wal-critical-<база>` (> 15 GiB), метрика `pg_replication_slots_pg_wal_lsn_diff` |
 
-Проверка (чтение, под `doadmin` в `bf`):
+Проверка (чтение, под `doadmin` в `mal` или `cp`):
 
 ```sql
 select slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) from pg_replication_slots;
@@ -156,7 +159,7 @@ select name, applied_at from migrations.history order by applied_at;
 ### Диск заполняется WAL слота
 
 1. Сначала поднять Debezium («Debezium Server»): WAL освободится, когда он догонит.
-2. Если Debezium не поднять, а диск подходит к концу - владелец удаляет слот: `select pg_drop_replication_slot('bf_slot');`.
+2. Если Debezium не поднять, а диск подходит к концу - владелец удаляет слот своей базы: `select pg_drop_replication_slot('<база>_slot');`.
    **CDC теряет позицию: изменения между удалением и новым слотом не доставляются.**
 3. Миграция слота уже в истории и сама его не вернёт: новый слот владелец создаёт оператором из `0002_slot.nTx.sql`.
 
@@ -166,17 +169,71 @@ select name, applied_at from migrations.history order by applied_at;
 
 | Что | Где |
 |---|---|
-| Настройки | `deploy/debezium/application.properties` (кластер и `compose.yaml`); отличия среды - `DEBEZIUM_SOURCE_*` |
-| Кластер | чарт `deploy/debezium`, Application `debezium` (автосинк, `selfHeal`), namespace `bf`, метка `app.kubernetes.io/name=debezium` |
-| Секрет | SealedSecret `debezium`, «Секреты и CA» |
+| Настройки | `deploy/debezium/application.properties` (кластер и `compose.yaml`); отличия среды и базы - `DEBEZIUM_SOURCE_*` (в т. ч. `DEBEZIUM_SOURCE_TOPIC_PREFIX`) |
+| Кластер | чарт `deploy/debezium`, релиз на базу: Application `debezium-mal`, `debezium-cp` (автосинк, `selfHeal`), значения `values-mal.yaml`, `values-cp.yaml`, namespace `bf`, метки `app.kubernetes.io/name=debezium`, `app.kubernetes.io/instance=<релиз>` |
+| Секрет | SealedSecret `debezium-mal`, `debezium-cp`, «Секреты и CA» |
 | Пробы | liveness `/q/health/live` (503 `DOWN`, если движок упал, а процесс жив - под перезапускается), readiness `/q/health/ready` |
 
-- Включить или выключить: `replicas` в `deploy/debezium/values.yaml` (`1` или `0`), через PR. При `0` слот копит WAL.
-- Временная остановка руками: `kubectl -n bf scale deploy/debezium --replicas=0` - `selfHeal` вернёт реплику, поэтому
-  сначала снять автосинк Application `debezium`, после - вернуть.
-- Доставку проверяет `pnpm cdc:test` в CI; локально - `pnpm local:cdc`, затем `pnpm cdc:test`.
+- Включить или выключить: `replicas` в `deploy/debezium/values-<база>.yaml` (`1` или `0`), через PR. При `0` слот копит WAL.
+- Временная остановка руками: `kubectl -n bf scale deploy/debezium-<база> --replicas=0` - `selfHeal` вернёт реплику, поэтому
+  сначала снять автосинк Application `debezium-<база>`, после - вернуть.
+- Доставку проверяют `pnpm cdc:test:malfbe` и `pnpm cdc:test:cpbe` в CI; локально - `pnpm local:cdc`, затем они же.
 - Заголовок `Nats-Msg-Id` - строка JSON в кавычках (Debezium Server пишет заголовки только как JSON); служебный
-  heartbeat Debezium идёт на `bf.debezium.bf` (ADR-021 п. 17, 20).
+  heartbeat Debezium идёт на `<база>.debezium.<база>` (`mal.debezium.mal`, `cp.debezium.cp`; ADR-021 п. 17, 20).
+
+## Переход на базы mal и cp
+
+Один раз, CUTOVER-1 (решение владельца 2026-12-04, ADR-018 п. 4, ADR-021). Запись в `bfdb` - только владелец (red
+flag 1): шаги 1 и 6. Остальное - агент (`kubectl`, `nats` в кластере, ADR-005) и владелец в GitHub (шаг 3).
+Бизнес-данных в `bf` нет (только `deo` и `cdc_heartbeat`), переносить нечего: `mal` и `cp` наполняют миграции. Id
+кластера `bfdb` - `f74f65e6-0691-4550-bdad-a9fa5e108bc1`. Пароль - в окружении `psql` (`PGPASSWORD`), не в строке
+подключения.
+
+1. Владелец, до слияния PR: пустые базы (сделано 2026-12-04). Схему `app` создаёт раннер миграций (ADR-019 п. 4).
+
+   ```zsh
+   doctl databases db create f74f65e6-0691-4550-bdad-a9fa5e108bc1 mal
+   doctl databases db create f74f65e6-0691-4550-bdad-a9fa5e108bc1 cp
+   ```
+
+2. Агент, до слияния PR: старые стримы. JetStream резервирует `max_bytes` каждого стрима в пределах тома 10 GiB:
+   при `BF` (6 GiB) и `CDC` (2 GiB) новый стрим в 3 GiB не помещается, Job `nats-streams` падает, а хук для той же
+   ревизии не повторяется. Старый Debezium после этого не доставляет события; его убирает шаг 5.
+   `kubectl -n bf exec deploy/nats-box -- nats stream rm BF -f`, то же для `CDC`.
+3. Владелец: пакеты GHCR `bf-malfbe`, `bf-malfe`, `bf-cpbe`, `bf-cpfe` создаются первой публикацией из `main`
+   приватными; шаг CI «Pull the images anonymously» называет каждый такой пакет. Каждому - видимость Public
+   (runbook `github-settings.md`, «Сделать пакет образа публичным», ADR-025), затем Re-run failed jobs.
+4. Слияние PR: root создаёт `malfbe`, `malfe`, `cpbe`, `cpfe`, `debezium-mal`, `debezium-cp`; `nats-streams` создаёт
+   `MAL`, `MAL_CDC`, `CP`, `CP_CDC`. Пока бот не записал SHA новых образов в `deploy/apps/<app>/image.yaml`, поды
+   новых приложений в `ImagePullBackOff`, а Debezium перезапускается без слота. После коммита бота Job миграций
+   создаёт в `mal` и `cp` схему `app`, таблицы, `<база>_slot` и публикацию, и Debezium подключается. Ожидаемо до
+   шага 5: `cdc-heartbeat-stale-mal` и `-cp` горят, пока нет образов и миграций; старые Ingress `backend` и
+   `frontend` делят хост и путь с `malfbe` и `malfe`, Traefik отвечает любым из них. Поэтому шаг 5 - сразу после
+   коммита бота.
+5. Агент: старые Application и их объекты. У Application нет finalizer: удаление файла или Application объекты не
+   удаляет (ADR-026 п. 11). Старый Debezium останавливается до шага 6 - активный слот не удалить.
+
+   ```zsh
+   kubectl -n argocd delete application backend frontend debezium
+   kubectl -n bf delete deploy/backend deploy/frontend deploy/debezium svc/backend svc/frontend \
+     ingress/backend ingress/frontend middleware.traefik.io/backend-rate-limit middleware.traefik.io/frontend-rate-limit \
+     networkpolicy/backend networkpolicy/frontend sa/backend sa/frontend job/backend-migrate \
+     configmap/backend-db-ca configmap/debezium sealedsecret/backend-secrets sealedsecret/debezium
+   ```
+
+6. Владелец: слот и база `bf`. Слот - первым: брошенный, он держит WAL без предела; алерты `bfdb-slot-wal-*` идут по
+   каждому `slot_name` и до этого шага сработают на `bf_slot`.
+
+   ```zsh
+   db_env sh -c 'PGPASSWORD="$DB_PASSWORD" psql "host=$DB_HOST port=$DB_PORT dbname=defaultdb user=$DB_USERNAME sslmode=$DB_SSLMODE" -c "SELECT pg_drop_replication_slot(\$\$bf_slot\$\$)"'
+   doctl databases db delete f74f65e6-0691-4550-bdad-a9fa5e108bc1 bf
+   ```
+
+7. Агент, проверка: `kubectl -n argocd get applications` - все `Synced` и `Healthy`; `https://malinina.ca/healthz`,
+   `https://malinina.ca/api/health`, `https://cp.malinina.ca/healthz`, `https://cp.malinina.ca/api/health` - 200;
+   `select slot_name, active from pg_replication_slots` - `mal_slot` и `cp_slot` активны, `bf_slot` нет;
+   `nats stream ls` - ровно `MAL`, `MAL_CDC`, `CP`, `CP_CDC`; алерты `cdc-heartbeat-stale-mal` и `-cp` в норме.
+   Затем владелец удаляет пакеты GHCR `bf-backend` и `bf-frontend`; CUTOVER-1 уходит в архив.
 
 ## Паритет с локальной средой
 
@@ -211,7 +268,7 @@ select name, applied_at from migrations.history order by applied_at;
 - Кластер: `doctl databases get f74f65e6-0691-4550-bdad-a9fa5e108bc1`; параметры:
   `doctl databases configuration get f74f65e6-0691-4550-bdad-a9fa5e108bc1 --engine pg`.
 - Слоты и удерживаемый WAL (под `doadmin`): `select slot_name, active, wal_status, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) from pg_replication_slots`.
-- Debezium: `kubectl -n bf get pods -l app.kubernetes.io/name=debezium`, `kubectl -n bf logs deploy/debezium`.
+- Debezium: `kubectl -n bf get pods -l app.kubernetes.io/name=debezium`, `kubectl -n bf logs deploy/debezium-mal`, `deploy/debezium-cp`.
 - Недоступность, вероятные причины по убыванию: обслуживание или рестарт узла; кончились подключения
   (`max_connections=100`); диск заполнен WAL слота.
 
