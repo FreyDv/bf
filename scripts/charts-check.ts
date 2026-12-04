@@ -50,20 +50,22 @@ for (const { name, values } of cases) {
   }
 }
 
-// The chart of Debezium Server (ADR-023): its own directory, one value set.
-const debezium = `${deploy}/debezium`;
-for (const args of [
-  ['lint', debezium],
-  ['template', 'debezium', debezium, '--namespace', 'bf'],
-]) {
-  try {
-    execFileSync('helm', args, { stdio: ['ignore', 'ignore', 'pipe'] });
-    if (args[0] === 'lint') cases.push({ name: 'debezium', values: [] });
-  } catch (error) {
-    failed += 1;
-    console.error(
-      `FAIL helm ${args[0]} debezium\n${String((error as { stderr?: Buffer }).stderr)}`,
-    );
+// The charts of this repository with one value set each: Debezium Server (ADR-023) and the streams (NATS-5).
+for (const name of ['debezium', 'nats-streams']) {
+  const dir = `${deploy}/${name}`;
+  for (const args of [
+    ['lint', dir],
+    ['template', name, dir, '--namespace', 'bf'],
+  ]) {
+    try {
+      execFileSync('helm', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      if (args[0] === 'lint') cases.push({ name, values: [] });
+    } catch (error) {
+      failed += 1;
+      console.error(
+        `FAIL helm ${args[0]} ${name}\n${String((error as { stderr?: Buffer }).stderr)}`,
+      );
+    }
   }
 }
 

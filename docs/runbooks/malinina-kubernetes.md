@@ -212,7 +212,7 @@ Chart берётся командами `helm repo add argo https://argoproj.git
 | Состав | StatefulSet `nats` (1 под: сервер и reloader), Service `nats` (ClusterIP, 4222), Deployment `nats-box` (клиент `nats`), PodDisruptionBudget; кластера NATS нет; метрики - sidecar `prom-exporter` на 7777 (MON-1, ADR-083) |
 | Образы | `nats:2.15.2-alpine`; `natsio/nats-server-config-reloader` и `natsio/nats-box` - теги, которые несёт чарт 2.15.2; при смене чарта меняются вместе |
 | Том | PVC `nats-js-nats-0`, 10Gi, StorageClass `do-block-storage-retain`, без снимков и бэкапа |
-| Стрим | `BF` создан владельцем 2026-11-13 (шаг 5); создание из git - NATS-5 |
+| Стримы | `BF` и `CDC` из git: приложение `nats-streams` (шаг 5, NATS-5) |
 | Вход | NetworkPolicy `nats` (NATS-4, ADR-081): на 4222/TCP пускает поды `backend`, `debezium` и `nats-box`; аутентификации нет (ADR-082) |
 
 ### Что принято
@@ -248,7 +248,7 @@ Chart берётся командами `helm repo add argo https://argoproj.git
 
 ### Стрим `BF`
 
-Один стрим на события и задачи воркеров (ADR-022 п. 2), отдельного стрима для задач пока нет. Subjects: `BF.>` (формат ADR-025 п. 10: `BF.<AGG>.<LIFECYCLE>.<EVENT>`) и `bf.>` (локальный Debezium без роутинга пишет в `bf.<схема>.<таблица>`, ADR-033). Это прежняя схема: по ADR-089 п. 5-6 Debezium (`deploy/debezium`) пишет outbox в `BF` на subject из колонки (`<AGGREGATE>.<LIFECYCLE>.<EVENT>`), а остальные таблицы - в отдельный стрим `CDC` (`bf.>`). Перестройку стримов из git делает NATS-5; до неё Debezium выключен.
+Два стрима (ADR-089 п. 5-6), оба из `deploy/nats-streams/streams/`: `BF` - события агрегатов, Debezium пишет туда outbox на subject из колонки (`<AGGREGATE>.<LIFECYCLE>.<EVENT>`), subject стрима - список агрегатов (пока заглушка `BF`); `CDC` - `bf.>`, изменения остальных опубликованных таблиц и heartbeat. Отдельного стрима для задач воркеров пока нет (ADR-022 п. 2).
 
 | Параметр | Значение | Заметка |
 |---|---|---|
@@ -263,18 +263,16 @@ Chart берётся командами `helm repo add argo https://argoproj.git
 2. Ручного шага нет: Application применяет корневое (ADR-046); на `malinina` его развернул первый синк корня 2026-11-13 (ARGOCD-2). На кластере без корня - `kubectl apply -n argocd -f deploy/argocd/nats.yaml`. Namespace `bf` создаётся, если его нет.
 3. Дождаться: `kubectl -n argocd get application nats` - `Synced` и `Healthy`; `kubectl -n bf rollout status sts/nats`; `kubectl -n bf get pods,pvc -l app.kubernetes.io/name=nats` - под `nats-0` в `2/2 Running`, PVC `Bound` (10Gi, `do-block-storage-retain`), под `nats-box` в `Running`. Если под в `CrashLoopBackOff`: `kubectl -n bf logs nats-0 -c nats`; вероятная причина - права на том (см. «Что принято», жёсткость пода): сообщить агенту, не править руками.
 4. JetStream включён: `kubectl -n bf exec deploy/nats-box -- nats account info` - есть раздел `JetStream Account Information`. Лимит 10 GiB задан на сервере (`max_file_store` в ConfigMap `nats-config`), а у аккаунта `$G` `Storage` показан как `Unlimited` - это ожидаемо (контекст `default` смотрит на сервис `nats`; если нет - `nats -s nats://nats:4222 ...`).
-5. Создать стрим (значения через `=`: с пробелом CLI принимает `-1` за флаг и падает с `expected argument for flag '--max-msgs'`):
-   `kubectl -n bf exec deploy/nats-box -- nats stream add BF --subjects='BF.>,bf.>' --storage=file --retention=limits --replicas=1 --max-age=7d --max-bytes=6GiB --max-msgs=-1 --max-msg-size=-1 --max-msgs-per-subject=-1 --max-consumers=-1 --discard=old --defaults`
-   Команда сама печатает конфигурацию стрима (или `nats stream info BF`): subjects `BF.>`, `bf.>`, `Replicas: 1`, `File`, `Limits`, `Old`, 7 дней, 6.0 GiB, остальное без ограничений.
-6. Публикация и чтение: `kubectl -n bf exec deploy/nats-box -- nats pub BF.TEST.SMOKE.OK hello`, затем `kubectl -n bf exec deploy/nats-box -- nats stream get BF --last-for BF.TEST.SMOKE.OK` - то же сообщение.
+5. Стримы создаёт не человек: приложение `nats-streams` (`deploy/argocd/nats-streams.yaml`, NATS-5, ADR-089 п. 5) на каждой синхронизации запускает Job, который создаёт `BF` и `CDC` из `deploy/nats-streams/streams/*.json` или приводит их к файлам. Проверка: `kubectl -n bf logs job/nats-streams` - по строке на стрим; `kubectl -n bf exec deploy/nats-box -- nats stream ls` - `BF` и `CDC`. Лимиты (владелец 2026-12-03): `BF` - 7 дней, 6 GiB; `CDC` - 3 дня, 2 GiB; оба `discard old`, окно дублей 2 минуты. Subject `BF` - список агрегатов, пока агрегатов нет, стоит заглушка `BF`; агрегат добавляется в `BF.json` вместе с его первым событием. `bf.>` - только у `CDC`.
+6. Публикация и чтение: `kubectl -n bf exec deploy/nats-box -- nats pub bf.test.smoke hello`, затем `kubectl -n bf exec deploy/nats-box -- nats stream get CDC --last-for bf.test.smoke` - то же сообщение.
 7. Перезапуск не теряет данные: `kubectl -n bf delete pod nats-0`, дождаться `kubectl -n bf rollout status sts/nats`, повторить `nats stream get` из шага 6 - сообщение на месте.
-8. Убрать пробу: `kubectl -n bf exec deploy/nats-box -- nats stream purge BF --subject BF.TEST.SMOKE.OK -f`.
+8. Убрать пробу: `kubectl -n bf exec deploy/nats-box -- nats stream purge CDC --subject bf.test.smoke -f`.
 9. Сообщить результат (шаги 1-8, версия, размер тома) агенту: на `malinina` выполнено 2026-11-13, NATS-2 закрыта.
 
 ### Откат и сопровождение
 
 - Удаление Application (`kubectl -n argocd delete application nats`) удаляет StatefulSet и Service. PVC от `volumeClaimTemplates` и том остаются: класс `-retain` не удаляет том вместе с PVC; он продолжает тарифицироваться, пока владелец его не удалит (`kubectl -n bf delete pvc nats-js-nats-0`, затем том в консоли DO или `doctl compute volume delete`). События на нём не прочитаны: решить, нужны ли они, до удаления.
-- Смена лимитов стрима: `nats stream edit BF ...`; смена размера тома или requests - значения в `deploy/argocd/nats.yaml` и повторное применение. Сужение subjects - CDC-2.
+- Смена лимитов или subject стрима: правка `deploy/nats-streams/streams/<стрим>.json` и слияние, Job применит её сам; `nats stream edit` руками - нет, следующая синхронизация вернёт файл. Смена размера тома или requests - значения в `deploy/argocd/nats.yaml` и повторное применение.
 - Обновление: чарт и образ - новая версия в `targetRevision` и `container.image.tag` одним коммитом, не раньше чем через 7 дней после выхода (ADR-005); данные на томе остаются, пока под перезапускается (простой, пока он не поднялся: Debezium стоит, слот копит WAL, ADR-021).
 
 ## Мониторинг: Prometheus, Grafana, алерты в Telegram (ADR-083, MON-1)

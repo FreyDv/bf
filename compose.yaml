@@ -75,6 +75,24 @@ services:
       timeout: 3s
       retries: 12
 
+  # The streams BF and CDC from the files the cluster's Job applies (deploy/nats-streams, ADR-089 item 5): created, or
+  # brought to the files, once NATS is healthy; then the container exits. A profile of its own, because `up --wait`
+  # reads an exited container as a failure: `pnpm local:up` runs it with `docker compose run --rm nats-streams`.
+  nats-streams:
+    profiles: [streams]
+    image: natsio/nats-box:0.20.0@sha256:d2f04223f40e016f77922a8115d34b0cd5fad2ec10b19b39316ae92d07f3d295
+    depends_on:
+      nats:
+        condition: service_healthy
+    environment:
+      NATS_URL: nats://nats:4222
+    command: ['sh', '/streams/apply-streams.sh', '/streams']
+    volumes:
+      - ./deploy/nats-streams/apply-streams.sh:/streams/apply-streams.sh:ro
+      - ./deploy/nats-streams/streams/BF.json:/streams/BF.json:ro
+      - ./deploy/nats-streams/streams/CDC.json:/streams/CDC.json:ro
+    restart: 'no'
+
   # The settings file of the cluster (deploy/debezium) with the local connection from the environment; it logs
   # in as doadmin, the one login (ADR-089 item 9). Needs the migrations of the database (`pnpm db:migrate`: slot,
   # publication, offsets table) and the streams BF and CDC; start with `pnpm local:cdc`.

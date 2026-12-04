@@ -1,0 +1,26 @@
+# The JetStream streams BF and CDC (ADR-089 item 5, backlog NATS-5): one JSON file per stream in deploy/nats-streams/streams,
+# applied by a Job with the nats CLI on every sync (created, or brought to the file; a second run changes nothing). The
+# same files serve compose (`pnpm local:up`). A change of limits or subjects is a change of that file, nothing by hand.
+#
+# Not pruned on its own terms: a stream lives in NATS, not in an object of the cluster, so deleting this Application
+# removes the Job and the ConfigMap and leaves the streams and their messages where they are.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nats-streams
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/FreyDv/bf
+    targetRevision: main
+    path: deploy/nats-streams
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bf
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

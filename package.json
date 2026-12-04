@@ -37,10 +37,10 @@
     "db:migrate": "turbo run build --filter=@bf/backend^... && pnpm --filter @bf/backend db:migrate",
     "db:schema": "pnpm --filter @bf/backend db:schema",
     "cdc:test": "turbo run build --filter=@bf/backend^... && pnpm --filter @bf/backend test:cdc",
-    "local:up": "docker compose up -d --wait",
-    "local:cdc": "docker compose --profile cdc up -d --wait",
-    "local:down": "docker compose --profile cdc down",
-    "local:reset": "docker compose --profile cdc down -v"
+    "local:up": "docker compose up -d --wait && docker compose run --rm nats-streams",
+    "local:cdc": "pnpm local:up && docker compose --profile cdc up -d --wait",
+    "local:down": "docker compose --profile cdc --profile streams down",
+    "local:reset": "docker compose --profile cdc --profile streams down -v"
   },
   "prettier": "@bf/config/prettier",
   "devDependencies": {

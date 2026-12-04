@@ -13,7 +13,7 @@
 # Namespace `bf`, not a separate one: the log collector of ADR-043 watches `bf`, and ADR-038 has one environment.
 # ClusterIP only, no authentication by owner decision (ADR-082), see the runbook. Who may reach the client
 # port is the NetworkPolicy in `extraResources` below (NATS-4, ADR-081).
-# The stream is not created here: the owner creates it with nats-box (runbook), GitOps creation is NATS-5.
+# The streams are not created here: deploy/argocd/nats-streams.yaml applies them from git (NATS-5, ADR-089 item 5).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -74,7 +74,7 @@ spec:
               securityContext:
                 seccompProfile:
                   type: RuntimeDefault
-        # The `nats` CLI for the owner's steps (runbook): stream creation and the publish and read check.
+        # The `nats` CLI for the owner's checks (runbook): publish and read, stream info.
         natsBox:
           enabled: true
           container:
@@ -140,6 +140,7 @@ spec:
                             values:
                               - backend
                               - debezium
+                              - nats-streams
                     - podSelector:
                         matchLabels:
                           app.kubernetes.io/name: nats

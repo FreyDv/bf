@@ -1,0 +1,8 @@
+# The nats CLI of the image the nats chart ships for nats-box (deploy/argocd/nats.yaml), pinned by digest (ADR-005).
+image:
+  repository: natsio/nats-box
+  tag: 0.20.0
+  digest: sha256:d2f04223f40e016f77922a8115d34b0cd5fad2ec10b19b39316ae92d07f3d295
+
+# The client port of the nats Service in the same namespace; the NetworkPolicy of nats admits the label of this Job.
+url: nats://nats:4222
