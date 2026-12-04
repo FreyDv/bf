@@ -78,7 +78,7 @@
 
 ### Права и размеры
 27. ClusterRole Prometheus и kube-state-metrics - только `get`, `list`, `watch` (чтение ConfigMap кластера Prometheus-ом принято); у Grafana, blackbox, node-exporter и `postgres_exporter` токена нет. Egress не ограничен (ADR-030): Grafana ходит к Google и Telegram.
-28. Requests - оценки до замеров MON-2, limits не заданы (OOM на выдуманном потолке теряет голову TSDB); числа - только в значениях `deploy/`. Не помещается - отбрасываются node-exporter, kube-state-metrics, exporter NATS, узел не добавляется.
+28. Requests - замер 2026-12-04 (максимум за 7 дней с запасом; цифры - в `docs/runbooks/malinina-kubernetes.md`, «Замеры»), limits не заданы (OOM на выдуманном потолке теряет голову TSDB); числа - только в значениях `deploy/`. Тома 10Gi и хранение `15d` / `8GB` подтверждены замером. Не помещается - отбрасываются node-exporter, kube-state-metrics, exporter NATS, узел не добавляется.
 
 ### Дашборды
 29. Дашборды - файлы в git (ConfigMap `consumption-dashboard` «Потребление», домашний; `postgres-dashboard` «Postgres»), правка в UI выключена.
@@ -105,7 +105,7 @@
 ## Revisit when
 - Пропущенный из-за упавшей Grafana алерт стоил инцидента: внешний heartbeat или Alertmanager с независимым получателем.
 - Нужен push метрик снаружи или `/metrics` backend: сборщик и NetworkPolicy.
-- MON-2 замерил другие requests или тома, либо стек не помещается на узлах.
+- Пошёл трафик событий или пользователей: requests перемеряются (замер 2026-12-04 - без нагрузки), либо стек не помещается на узлах.
 - Проба перестала видеть сертификат балансировщика: проба снаружи кластера.
 - Больше одного пользователя Grafana или атака на `/api`: вернуть только `port-forward` или закрыть базовую аутентификацию.
 - Prometheus не помещается в 8GB за 15 дней (кардинальность).
@@ -116,5 +116,5 @@
 
 ## Related
 - ADR-005, ADR-006, ADR-016, ADR-018, ADR-021, ADR-022, ADR-023, ADR-025, ADR-026, ADR-027, ADR-028, ADR-030.
-- Backlog: MON-2, CERT-1, OBS-2, METRICS-1.
+- Backlog: CERT-1, OBS-2, METRICS-1; архив MON-2.
 - Runbooks: `docs/runbooks/malinina-kubernetes.md` («Мониторинг»), `docs/runbooks/bfdb-postgres.md`.

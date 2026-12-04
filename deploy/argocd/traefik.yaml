@@ -76,12 +76,12 @@ spec:
         log:
           format: json
           level: INFO
-        # An assumption, not a measurement: the cluster has no metrics-server. No limits on purpose, so the edge is
-        # not throttled or OOM-killed at a guessed ceiling. Replaced by the measured values in MON-2.
+        # Measured 2026-12-04 over 7 days of Prometheus data: at most 8m CPU and 55Mi per pod. No limits
+        # on purpose, so the edge is not throttled or OOM-killed at a guessed ceiling.
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 10m
+            memory: 64Mi
         ports:
           # The entrypoint of the metrics above. Never exposed on the Service: the DigitalOcean balancer forwards only the
           # Service ports, so 9100 stays reachable inside the cluster alone (the chart default, set here so a change is a

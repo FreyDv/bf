@@ -55,11 +55,11 @@
 
 ## Revisit when
 - Требование доступности, которое один под не держит, или сообщения потеряны вместе с томом.
-- Данные не помещаются на том (MON-2).
+- Данные не помещаются на том (замер 2026-12-04 - runbook `malinina-kubernetes.md`, «Замеры»).
 - Для одной из двух задач JetStream перестаёт подходить.
 - Клиент с другими метками, в другом namespace или вне кластера (ADR-030).
 - Чарт `nats` получил свой ключ `networkPolicy`.
 
 ## Related
 - ADR-006, ADR-008, ADR-017, ADR-021, ADR-023, ADR-024, ADR-026, ADR-029, ADR-030.
-- `docs/runbooks/malinina-kubernetes.md` (NATS JetStream); backlog MON-2.
+- `docs/runbooks/malinina-kubernetes.md` (NATS JetStream, «Замеры»).

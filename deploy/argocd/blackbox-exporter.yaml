@@ -25,7 +25,7 @@ spec:
       valuesObject:
         # The Service is `blackbox-exporter`: Prometheus' job names it, so the name does not depend on the release name.
         fullnameOverride: blackbox-exporter
-        # An assumption, not a measurement; no limits (MON-2 replaces it).
+        # Measured 2026-12-04: at most 2m CPU and 21Mi; no limits.
         resources:
           requests:
             cpu: 10m

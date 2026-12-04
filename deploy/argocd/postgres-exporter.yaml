@@ -31,7 +31,7 @@ spec:
         # It never calls the Kubernetes API.
         rbac:
           create: false
-        # An assumption, not a measurement; no limits (MON-2 replaces it).
+        # Measured 2026-12-04: at most 9m CPU and 18Mi; no limits.
         resources:
           requests:
             cpu: 10m

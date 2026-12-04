@@ -45,12 +45,13 @@ spec:
           image:
             repository: nats
             tag: 2.15.2-alpine
-          # An assumption, not a measurement: the cluster has no metrics-server. No limits on purpose, so the broker
-          # is not throttled or OOM-killed at a guessed ceiling. Replaced by the measured values in MON-2.
+          # Measured 2026-12-04 over 7 days of Prometheus data: at most 5m CPU and 19Mi with no
+          # traffic yet; JetStream grows with the streams, so re-measure when events flow. No limits on purpose, so the
+          # broker is not throttled or OOM-killed at a guessed ceiling.
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: 10m
+              memory: 32Mi
           # The chart has no securityContext value, so this goes through its merge hook. Not set: runAsNonRoot and
           # a read-only root, because the image user and the volume ownership are not verified without a cluster.
           merge:
@@ -95,7 +96,7 @@ spec:
         promExporter:
           enabled: true
           merge:
-            # An assumption, not a measurement; no limits, as for the server above (MON-2 replaces it).
+            # Measured 2026-12-04: at most 2m CPU and 18Mi; no limits, as for the server above.
             resources:
               requests:
                 cpu: 10m

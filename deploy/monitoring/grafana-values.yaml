@@ -8,7 +8,7 @@
 # Everything Grafana is told at start is a file in git: the datasource, the dashboard, the alert rules, the contact
 # point and the notification policy. Nothing is configured by hand in the UI, so a lost volume loses only history.
 #
-# The requests are estimates, not measurements, and there are no limits (see prometheus-values.yaml); MON-2 replaces them.
+# The requests are measured (2026-12-04, 7 days): at most 50m CPU and 539Mi; no limits (see prometheus-values.yaml).
 
 # One volume, one pod: a new pod cannot start while the old one still holds the volume, so the old one is stopped first.
 deploymentStrategy:
@@ -17,7 +17,7 @@ deploymentStrategy:
 resources:
   requests:
     cpu: 50m
-    memory: 256Mi
+    memory: 640Mi
 
 persistence:
   enabled: true
