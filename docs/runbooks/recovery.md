@@ -66,7 +66,7 @@ Secrets, Full-access ключ Spaces, пароль `admin` ArgoCD), образы
 
 | Приложение | Что делать | Состояние на 2026-11-12 |
 |---|---|---|
-| NATS | `deploy/argocd/nats.yaml`, затем стрим `BF` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream»). Том старого кластера (`do-block-storage-retain`) остаётся в DO отдельным ресурсом и новым кластером не подхватывается: события, не прочитанные до потери, потеряны; повторная выдача из `domain_event_outbox` не описана ни в одной записи (ADR-022, ADR-025) | файлы есть, на кластере не ставился (NATS-2) |
+| NATS | `deploy/argocd/nats.yaml`, затем стрим `BF` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream»). Диск стрима привязан в git (`deploy/volumes/nats-pv.yaml`, ADR-090): Application `volumes` в волне -1 создаёт PV раньше PVC, и новый кластер подключает тот же диск DO, а не создаёт пустой; так же диски Prometheus и Grafana. Диск DO подключается к одной машине: пока старый кластер держит его, новый под ждёт тома. Порядок переезда не отрепетирован (VOL-2) | файлы есть, на кластере не ставился (NATS-2) |
 | Debezium | перед запуском проверить слот на `bfdb`: слот пережил кластер и копит WAL без предела (`max_slot_wal_keep_size=-1`), пока коннектора нет; запрос - [bfdb-postgres.md](bfdb-postgres.md), Diagnose | нет (CDC-2, CDC-3) |
 | Loki, Grafana, Alloy | Application из OBS-2; чанки в бакете Spaces остаются, ключ Loki из Sealed Secret | нет (OBS-2) |
 | Backend, frontend | приложения `deploy/apps/<app>/` | нет (DEPLOY-1) |
