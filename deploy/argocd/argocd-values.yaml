@@ -66,7 +66,7 @@ configs:
     # Match the email claim as a group, so the policy line can name the address.
     scopes: '[email]'
   secret:
-    # argocd-secret holds the admin password hash set in RUNBOOK-2 and the server signing key. A self-sync that rendered
+    # argocd-secret holds the server signing key (and the admin hash, unused while admin is off). A self-sync that rendered
     # it would overwrite both, so the chart does not render it. The bootstrap install sets createSecret=true on the
     # command line, so a cluster built from nothing still gets the Secret.
     createSecret: false
