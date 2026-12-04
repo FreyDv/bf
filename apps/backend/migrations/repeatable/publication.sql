@@ -13,6 +13,10 @@ BEGIN
     INTO wanted
     FROM pg_tables
     WHERE schemaname = 'app' OR (schemaname = 'public' AND tablename = 'cdc_heartbeat');
+  -- A publication cannot be created for no table; with none yet there is nothing to publish or to mark.
+  IF wanted IS NULL THEN
+    RETURN;
+  END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = publication) THEN
     EXECUTE format('CREATE PUBLICATION %I FOR TABLE %s', publication, array_to_string(wanted, ', '));

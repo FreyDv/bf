@@ -193,7 +193,8 @@ export async function run(client: pg.Client, dir: string, log: Log = () => {}): 
     );
     return { applied, skipped, repeatable };
   } finally {
-    await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
+    // On a broken connection the unlock fails too; the session's end releases the lock, and the first error is kept.
+    await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]).catch(() => {});
   }
 }
 
