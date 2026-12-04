@@ -59,7 +59,7 @@
 22. Тишина CDC: `cdc-heartbeat-stale-<база>` на каждый из `MAL_CDC` и `CP_CDC` - номер последнего сообщения стрима не менялся 5 минут (`nats_stream_last_seq`); нет данных - тоже алерт.
 23. Отставание потребителя стрима - порог с владельцем, когда появится первый потребитель.
 24. Debezium остановлен (`replicas: 0`) - слот копит WAL; на критичном алерте - поднять Debezium или владелец удаляет слот вручную и создаёт заново оператором `0002_slot.nTx.sql` (runbook); изменения между ними теряются.
-25. Доставка проверяется в CI на тестовых базах (`pnpm cdc:test:malfbe` на `mal_test`, `pnpm cdc:test:cpbe` на `cp_test`): изменение таблицы доходит до `<БАЗА>_CDC`, строка `deo` - до своего стрима с subject и `Nats-Msg-Id`; в кластере - постоянный heartbeat (п. 22).
+25. Доставка проверяется в CI на тестовых базах (`pnpm cdc:test:malbe` на `mal_test`, `pnpm cdc:test:cpbe` на `cp_test`): изменение таблицы доходит до `<БАЗА>_CDC`, строка `deo` - до своего стрима с subject и `Nats-Msg-Id`; в кластере - постоянный heartbeat (п. 22).
 
 ## Consequences
 - Плюс: события сразу после коммита; один механизм на outbox и CDC; коннектору не нужны DDL и том.
@@ -70,7 +70,7 @@
 - Минус: `FULL` пишет в WAL всю старую строку на каждое изменение и удаление; `deo` растёт без уборки.
 
 ## Confirmation
-- `pnpm cdc:test:malfbe`, `pnpm cdc:test:cpbe` (`apps/malfbe/test-cdc/delivery.test.ts`, `apps/cpbe/test-cdc/delivery.test.ts`, шаг `CDC delivery` в `.github/workflows/ci.yml`) на `mal_test` и `cp_test` под `doadmin`: строка `deo` - в стрим на свой subject с `Nats-Msg-Id`; изменение таблицы - в `<БАЗА>_CDC` на `<база>.app.<таблица>`; `deo` в CDC-стриме нет.
+- `pnpm cdc:test:malbe`, `pnpm cdc:test:cpbe` (`apps/malbe/test-cdc/delivery.test.ts`, `apps/cpbe/test-cdc/delivery.test.ts`, шаг `CDC delivery` в `.github/workflows/ci.yml`) на `mal_test` и `cp_test` под `doadmin`: строка `deo` - в стрим на свой subject с `Nats-Msg-Id`; изменение таблицы - в `<БАЗА>_CDC` на `<база>.app.<таблица>`; `deo` в CDC-стриме нет.
 - `pnpm charts:test` (`scripts/charts.test.ts`, чарт `debezium`): `Recreate`, одна реплика, `doadmin` с `verify-full`, `<база>_slot`, маршрут outbox, тот же файл в compose.
 - Алерты - `deploy/monitoring/grafana-values.yaml`; алерт тишины проверен остановкой Debezium 2026-12-04 на старом стриме `CDC` (runbook `bfdb-postgres.md`); на `MAL_CDC` и `CP_CDC` - после перехода.
 

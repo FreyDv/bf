@@ -69,7 +69,7 @@ Serves: владелец-оператор и агент, действующий 
 | `nats`, `nats-streams` | стримы `MAL`, `MAL_CDC`, `CP`, `CP_CDC` создаёт Job `nats-streams` из `deploy/nats-streams/streams/` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream») |
 | `debezium-mal`, `debezium-cp` | каждый продолжает со своего слота на `bfdb` (шаг 1) |
 | `prometheus`, `grafana` | данные на старых дисках; первый пользователь Grafana - [malinina-kubernetes.md](malinina-kubernetes.md), «Мониторинг» |
-| `malfe`, `malfbe`, `cpfe`, `cpbe` | у `malfbe` и `cpbe` Job миграций перед Deployment; секреты расшифрует восстановленный ключ (шаг 4) |
+| `malfe`, `malbe`, `cpfe`, `cpbe` | у `malbe` и `cpbe` Job миграций перед Deployment; секреты расшифрует восстановленный ключ (шаг 4) |
 | Loki, Alloy | ещё не установлены (OBS-2) |
 
 ### 6. Балансировщик, сертификат, DNS

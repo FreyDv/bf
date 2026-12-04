@@ -1,4 +1,4 @@
--- pair: apps/malfbe/src/db/schema/deo.persistence-model.ts
+-- pair: apps/malbe/src/db/schema/deo.persistence-model.ts
 CREATE SCHEMA IF NOT EXISTS "app";
 
 CREATE TABLE "app"."deo" (

@@ -11,7 +11,7 @@
 
 | Путь | Что это |
 |------|---------|
-| `apps/malfbe`, `apps/cpbe` | backend пирожных и checkpoints: модульные монолиты на NestJS, API через tRPC |
+| `apps/malbe`, `apps/cpbe` | backend пирожных и checkpoints: модульные монолиты на NestJS, API через tRPC |
 | `apps/malfe`, `apps/cpfe` | frontend пирожных и checkpoints: Next.js |
 | `packages/` | общий код: `config`, `contracts`, `kernel`, `query-filter`, `db-utils`, `test-db` |
 | `deploy/` | Helm-чарты и приложения ArgoCD |

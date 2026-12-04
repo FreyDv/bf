@@ -1,4 +1,4 @@
-// The migration runner (ADR-019 items 14-17, 20, 21): `pnpm db:migrate:malfbe`, run by the migration Job as the one login doadmin
+// The migration runner (ADR-019 items 14-17, 20, 21): `pnpm db:migrate:malbe`, run by the migration Job as the one login doadmin
 // (ADR-018). Node runs this file without a build step (erasable TypeScript only).
 //
 // 1. One session holds pg_advisory_lock for the whole run, so two Jobs never apply at once; the second waits.

@@ -3,7 +3,7 @@
 // An outbox row reaches its stream under the subject of the row with the event id as Nats-Msg-Id; a change of another
 // published table reaches MAL_CDC as mal.<schema>.<table>; no outbox row reaches MAL_CDC. Runs as doadmin (ADR-021 item 12).
 //
-//   pnpm local:up && pnpm cdc:test:malfbe     the DB_* settings name mal_test (AGENTS.md); NATS_URL defaults to localhost
+//   pnpm local:up && pnpm cdc:test:malbe     the DB_* settings name mal_test (AGENTS.md); NATS_URL defaults to localhost
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

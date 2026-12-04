@@ -30,7 +30,7 @@
 ## Decision
 ### Окружение и адреса
 1. Окружение одно - `production`: namespace `bf`, Application на приложение (ADR-026), слоя окружений в `deploy/` нет; проверка до выката - локальная среда и e2e на тестовых базах `mal_test`, `cp_test` (ADR-029, ADR-024).
-2. Хост на продукт: `malinina.ca` - `/` `malfe`, `/api` `malfbe`; `cp.malinina.ca` - `/` `cpfe`, `/api` `cpbe` (префикс обслуживает backend, Traefik его не срезает и разводит по хосту); внутри хоста same-origin, без CORS. Других доменов нет.
+2. Хост на продукт: `malinina.ca` - `/` `malfe`, `/api` `malbe`; `cp.malinina.ca` - `/` `cpfe`, `/api` `cpbe` (префикс обслуживает backend, Traefik его не срезает и разводит по хосту); внутри хоста same-origin, без CORS. Других доменов нет.
 3. Внутри продукта витрина и админка делят origin, cookie и лимиты; продукты - разные origin, cookie хоста одного не видны другому.
 4. UI ArgoCD - `argocd.malinina.ca` через Traefik с лимитом частоты, вход только Google (OIDC без Dex), `admin` выключен; роль `admin` - одна почта владельца в ключе `policy.owner.csv` в кластере, в репозитории адреса нет (ADR-030); владелец 2026-12-04. Служебный UI для браузера - поддомен своей записью (Grafana `log.malinina.ca`, ADR-017).
 ### Ingress

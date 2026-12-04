@@ -1,4 +1,4 @@
-# Debezium Server for the database mal (ADR-021): reads the slot mal_slot on bfdb and writes the outbox of malfbe to the
+# Debezium Server for the database mal (ADR-021): reads the slot mal_slot on bfdb and writes the outbox of malbe to the
 # stream MAL and every other published table to MAL_CDC. One source: the chart deploy/debezium of this repository
 # with values-mal.yaml on top of its values, its settings file and the SealedSecret
 # deploy/debezium/secrets/debezium-mal.yaml.
