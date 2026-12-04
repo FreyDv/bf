@@ -1,8 +1,8 @@
 # Values of the prometheus chart (server, kube-state-metrics, node-exporter), read by deploy/argocd/prometheus.yaml
-# (ADR-083, backlog MON-1). This is a values file, not a Kubernetes object: the root Application reads only
+# (ADR-017, backlog MON-1). This is a values file, not a Kubernetes object: the root Application reads only
 # deploy/argocd, so nothing here is applied by itself.
 #
-# Prometheus pulls its own targets: the jobs are listed below and counted in ADR-083 item 3, no push, no Alertmanager. Alerts are Grafana's (grafana-values.yaml),
+# Prometheus pulls its own targets: the jobs are listed below and counted in ADR-017 items 5-7, no push, no Alertmanager. Alerts are Grafana's (grafana-values.yaml),
 # which queries this server.
 #
 # The requests are estimates, not measurements: the cluster has no metrics-server and there is nothing to measure
@@ -17,7 +17,7 @@ prometheus-pushgateway:
 
 server:
   global:
-    # A handful of jobs (ADR-083 item 3) and about thirty pods: 30 s is cheap, and an alert that waits for two failed scrapes reacts in a minute.
+    # A handful of jobs (ADR-017 items 5-7) and about thirty pods: 30 s is cheap, and an alert that waits for two failed scrapes reacts in a minute.
     scrape_interval: 30s
     scrape_timeout: 10s
     evaluation_interval: 1m
@@ -35,10 +35,10 @@ server:
     requests:
       cpu: 100m
       memory: 512Mi
-  # The ClusterIP Service is the only way in: no Ingress, the UI is reached with `kubectl port-forward` (ADR-083).
+  # The ClusterIP Service is the only way in: no Ingress, the UI is reached with `kubectl port-forward` (ADR-017).
   service:
     type: ClusterIP
-  # The login of DigitalOcean's metrics endpoint of bfdb and the CA of the project (job `bfdb-do` below, ADR-086). Both
+  # The login of DigitalOcean's metrics endpoint of bfdb and the CA of the project (job `bfdb-do` below, ADR-017). Both
   # come from deploy/monitoring/bfdb/, a source of this Application, so they exist before the pod starts. Only the two
   # keys of the endpoint are mounted; the exporter's password in the same Secret stays out of this pod.
   # Plain volumes, because the chart's extraSecretMounts cannot pick keys.
@@ -98,7 +98,7 @@ prometheus-node-exporter:
 # The chart's default jobs find targets by annotation, in every namespace. They are off, so that a pod joins the
 # scrape only by a line in this file (and so no pod can start being scraped by an annotation of its own).
 # Targets are found by pod: the namespace, the pod label and the container port name pick them, and the pod and its
-# node become labels. No label carries user data (ADR-037).
+# node become labels. No label carries user data (ADR-030).
 scrapeConfigs:
   kubernetes-api-servers:
     enabled: false
@@ -184,7 +184,7 @@ scrapeConfigs:
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: node
 
-  # Traefik's own metrics (ADR-083): the port is named `metrics` in the pod and is not on the Service.
+  # Traefik's own metrics (ADR-017): the port is named `metrics` in the pod and is not on the Service.
   traefik:
     kubernetes_sd_configs:
       - role: pod
@@ -225,7 +225,7 @@ scrapeConfigs:
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: node
 
-  # postgres_exporter in front of bfdb (ADR-086): the statistics of the managed database, read by the role monitor.
+  # postgres_exporter in front of bfdb (ADR-017): the statistics of the managed database, read as the one login doadmin (ADR-018).
   # Its `up` says the exporter answers; its pg_up says it reached the database (the alert "bfdb недоступна").
   postgres-exporter:
     kubernetes_sd_configs:
@@ -246,7 +246,7 @@ scrapeConfigs:
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: node
 
-  # DigitalOcean's metrics endpoint of bfdb (ADR-086): the database server itself (CPU, memory, disk, load), which no
+  # DigitalOcean's metrics endpoint of bfdb (ADR-017): the database server itself (CPU, memory, disk, load), which no
   # query can see. The host is the public one from the API (`metrics_endpoints`; DigitalOcean documents no private
   # one), the cluster passes as a trusted source of bfdb (rule `k8s`). Basic auth and the project's CA are the files
   # the pod mounts from the Secret bfdb-monitoring and the ConfigMap bfdb-ca. Once a minute, as for the probe above.

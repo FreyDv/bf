@@ -120,7 +120,7 @@ export async function openTestSchema(options: TestSchemaOptions): Promise<TestDa
 
 /**
  * Mode 2, the shared schema of `bf_test` (ADR-015 item 18): the schema `DB_SCHEMA` names, already filled by the
- * app's real migrations before the run (`pnpm test:e2e` applies them, ADR-015). Creates and drops nothing: the test
+ * app's real migrations before the run (the runner applies them, ADR-015 item 19; wired with SCHEMA-2). Creates and drops nothing: the test
  * removes the rows it made (TST-3), and files run one after another (ADR-015 item 10, the e2e preset of
  * `@bf/config/vitest`). This is the contract of the mode; its first user comes with the first migration.
  */
