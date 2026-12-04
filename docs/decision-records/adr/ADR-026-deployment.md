@@ -81,7 +81,7 @@
 - `pnpm charts` и `pnpm charts:test` (`scripts/charts-check.ts`, `scripts/charts.test.ts`: «orders the first rollout», пробы, самоуправление ArgoCD, Application приложений), шаг `Helm chart` в `.github/workflows/ci.yml`, `lefthook.yml`.
 - `pnpm image:tag:test` (`scripts/commit-image-tag.test.ts`).
 - `apps/backend/src/health/queries/check-liveness/check-liveness.controller.test.ts`, `apps/backend/src/logging/infrastructure/logging.setup.test.ts` (расхождение путей), `apps/frontend/app/healthz/route.test.ts`; `pnpm deps`.
-- На кластере - `docs/runbooks/argocd.md`, «Первый выкат приложения»; остановка синка сломанной миграцией на кластере не проверена (DEPLOY-2).
+- На кластере - `docs/runbooks/argocd.md`, «Первый выкат приложения»; остановка синка сломанной миграцией - там же, п. 4 проверок первого выката (DEPLOY-2, 2026-12-04).
 
 ## Revisit when
 - Появляется второе окружение или второй разработчик: PR с автослиянием вместо прямого коммита, продвижение версии.
@@ -95,4 +95,4 @@
 
 ## Related
 - ADR-005, ADR-006, ADR-008, ADR-016, ADR-019, ADR-023, ADR-024, ADR-025, ADR-027, ADR-028.
-- `docs/runbooks/argocd.md`; backlog DEPLOY-2, OBS-2.
+- `docs/runbooks/argocd.md`; backlog OBS-2, архив DEPLOY-2.

@@ -162,7 +162,7 @@ NetworkPolicy; `1` - Deployment, CronJob.
 
 ### Проверки владельца на первом выкате
 
-Выполняет агент (ADR-005). Пп. 1-3 и 5 проверены на кластере; п. 4 - нет (DEPLOY-2).
+Выполняет агент (ADR-005). Пп. 1-5 проверены на кластере.
 
 1. Синк (`argocd app sync <app>` или автосинк). Во время выката `kubectl -n bf get sealedsecret,secret,configmap` и
    `kubectl -n bf get events`: Secret появился до пода Job, под не завис в `CreateContainerConfigError`; под Job видит
@@ -170,7 +170,15 @@ NetworkPolicy; `1` - Deployment, CronJob.
 2. ArgoCD ждёт `Synced` у SealedSecret перед волной 0. Job стартовал раньше Secret - сообщить агенту: нужна своя проверка
    здоровья (ADR-026, «Revisit when»).
 3. После синка приложение `Synced` и `Healthy`.
-4. Сломанная миграция оставляет прежний Deployment, волна 1 не применяется `[не проверено]`.
+4. Сломанная миграция оставляет прежний Deployment, волна 1 не применяется.
+   - **Результат 2026-12-04 (DEPLOY-2):** временное Application `probe`, созданное `kubectl apply` (не через `root`), с чартом из
+     `main` и значениями в `spec.source.helm.valuesObject`: образ backend, фиктивный запечатанный секрет `DB_*`, команда
+     миграции `node -e "process.exit(0)"`, затем `process.exit(1)` вместе с правкой шаблона Deployment (`env.PROBE_REV`
+     1 -> 2). Первый синк `Synced/Healthy`; второй: Job `probe-migrate` `Failed` (`Job has reached the specified backoff
+     limit`), автосинк повторил 5 раз и остановился (`Failed`, `retried 5 times`), Deployment не тронут (`generation` 1,
+     `PROBE_REV=1`, тот же под), приложение `OutOfSync/Healthy`. Ресурсы без волны (Service, NetworkPolicy - волна 0)
+     применяются в том же синке; ждёт только волна 1. Падение самого раннера на ошибочном SQL с откатом файла - в
+     `pnpm migrations:test`. Application удалено с `resources-finalizer`, в `bf` ничего не осталось.
 5. NetworkPolicy чарта (ADR-030 п. 20, 21) применяет Cilium:
    - политика и метка namespace: `kubectl -n bf get networkpolicy <app> -o yaml`, `kubectl get namespace traefik --show-labels`
      (`kubernetes.io/metadata.name=traefik`);
@@ -212,7 +220,6 @@ NetworkPolicy; `1` - Deployment, CronJob.
 ## Не проверено
 
 - Сброс пароля `admin` после удаления начального секрета; смена пароля через User Info в 10.11.6.
-- Остановка выката сломанной миграцией (п. 4 проверок первого выката, DEPLOY-2).
 - Откат `git revert` коммита тега; два слияния подряд (очередь `deploy-tag`, повтор push).
 - Хуки chart `argo-cd` при смене его версии.
 
