@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### Debezium is on, and a silent CDC stream raises an alert (CDC-3, 2026-12-04)
+
+For the owner: Debezium now runs on the cluster and reads bfdb: outbox rows go to BF, other table changes and a heartbeat every minute go to CDC. A new alert, "Поток CDC молчит больше 5 минут", fires in Telegram when no message reaches CDC for 5 minutes (the source you chose: the stream's sequence in the NATS exporter). The WAL alerts of the slot (5 and 15 GB) stay.
+
 ### The streams BF and CDC come from git (NATS-5, 2026-12-04)
 
 For the owner: the two NATS streams are now files in the repository (`deploy/nats-streams/streams/`), with the limits you approved: BF keeps 7 days or 6 GiB, CDC 3 days or 2 GiB, the oldest messages go first. A Job creates them, or brings them to the files, on every sync; locally `pnpm local:up` does the same. `bf.>` now belongs to CDC alone; BF gets the aggregates' subjects as each aggregate publishes its first event. No more `nats stream add` by hand.

@@ -1,10 +1,10 @@
 # Debezium Server on the cluster (ADR-023, ADR-089, ADR-093). One environment (ADR-038), so these are the values of the
 # cluster; compose.yaml runs the same settings file locally.
 
-# Off until the slot, the publication and the offsets table exist on bfdb (the migration Job, DEPLOY-2) and the
-# streams BF and CDC exist in NATS (NATS-5): before that the connector fails at start, or routes into the old stream
-# BF. CDC-3 turns it on. Never more than 1: one slot has one reader.
-replicas: 0
+# On since CDC-3 (2026-12-04): the slot, the publication and the offsets table are on bfdb (the migration Job,
+# DEPLOY-2) and the streams BF and CDC are in NATS (NATS-5). 0 stops it; the slot then keeps WAL (alerts at 5 and
+# 15 GiB). Never more than 1: one slot has one reader.
+replicas: 1
 
 image:
   repository: quay.io/debezium/server
