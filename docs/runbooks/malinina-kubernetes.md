@@ -65,6 +65,8 @@ Serves: владелец-оператор и агент, действующий 
 - Делегирование у регистратора: `dig NS malinina.ca +short` - `ns1-3.digitalocean.com`.
 - Кластер: `doctl kubernetes cluster get malinina -o json` - автообновление, окно обслуживания и его часовой пояс.
 
+Результат 2026-12-04 (агент, `doctl` и `dig`): сертификат `lets_encrypt`, `malinina.ca` и `*.malinina.ca`, до 2027-02-09; балансировщик `REGIONAL`, `active`, правила как в таблице, редирект включён; DNS - ровно A `@`, A `*`, AAAA `@`; NS у регистратора - `ns1-3.digitalocean.com`; кластер 1.37.0-do.2, автообновление выключено, окно - любой день 03:00 UTC, 4 часа (время окна в API DO - UTC), пул `pool-frei` 3 x `s-2vcpu-4gb`, HA нет.
+
 ### Лимит частоты и IP клиента
 
 Решение - ADR-027 п. 12, 13; шаблон - `deploy/charts/app/templates/ratelimit.yaml`; значения и их причина - `ingress.rateLimit` в `deploy/apps/<app>/values.yaml`.
@@ -149,7 +151,7 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 
 Что держать в голове:
 
-- Потеря тома - потеря непрочитанных событий; повторная выдача строк `domain_event_outbox` в стрим не описана (ADR-022, «Revisit when»). Шифрование блочных томов DO не проверено (BACKUP-1).
+- Потеря тома - потеря непрочитанных событий; повторная выдача строк `domain_event_outbox` в стрим не описана (ADR-022, «Revisit when»). Тома DO шифруются LUKS (документация DO).
 - `discard: old`: при переполнении старые события удаляются молча.
 - Requests - замер 2026-12-04 без трафика («Мониторинг», «Замеры»); перемерить, когда пойдут события.
 - Жёсткость пода через `merge` чарта: `allowPrivilegeEscalation: false`, `drop: [ALL]`, `seccompProfile: RuntimeDefault`, без токена ServiceAccount; `runAsNonRoot` и read-only root не заданы.
@@ -289,14 +291,14 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 2. Перед: `kubectl get pods -A` без ошибок; решить, что будет с томами NATS, Prometheus и Grafana при замене узлов (surge, узлы по одному).
 3. `doctl kubernetes cluster upgrade malinina --version <версия>`; API кластера может быть недоступен (HA нет), работающие поды живут.
 4. После: `kubectl get nodes -o wide` (все `Ready` на новой версии), `kubectl -n argocd get applications`, `helm list -A`.
-5. Включение автообновления - отдельная запись, после BACKUP-1.
+5. Включение автообновления - отдельная запись (восстановление кластера не отрепетировано).
 
 ## Принятые ограничения
 
 | Что | Следствие | Когда пересмотреть |
 |---|---|---|
 | Control plane без HA, 3 узла без автомасштабирования | сбой control plane останавливает управление, поды живут; узлы при росте не добавятся | при росте нагрузки |
-| Автообновление выключено | обновление ручное (раздел выше) | после BACKUP-1 |
+| Автообновление выключено | обновление ручное (раздел выше) | при втором окружении или HA |
 | Нет metrics-server | нет `kubectl top` и HPA | при появлении нагрузки |
 | TLS на балансировщике | http внутри VPC (ADR-030 п. 6) | ADR-030 |
 | Начальный пароль ArgoCD | [argocd.md](argocd.md), «Начальный пароль admin» | RUNBOOK-2 |
@@ -309,7 +311,7 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 - Sealed Secrets: восстановление из копии ключа и ротация.
 - Мониторинг: срабатывание правила на пониженном пороге; вход владельца через Google и отказ чужому - проверяет владелец в браузере.
 - Requests под нагрузкой: замер 2026-12-04 снят без пользовательского и событийного трафика.
-- Переезд томов на новый кластер (VOL-2).
+- Переезд томов на новый кластер (порядок - [recovery.md](recovery.md), шаг 5; не отрепетирован).
 
 ## Diagnose
 

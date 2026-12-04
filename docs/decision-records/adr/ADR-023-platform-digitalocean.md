@@ -48,7 +48,7 @@
 
 ## Confirmation
 - `scripts/charts.test.ts`: ровно один PV на диск; размер, класс и режим доступа равны PVC.
-- `kubectl get pv`: три PV `Bound`; переезд на новый кластер не отрепетирован (VOL-2).
+- `kubectl get pv`: три PV `Bound`; переезд на новый кластер не отрепетирован (владелец 2026-12-04; порядок - `docs/runbooks/recovery.md`, шаг 5).
 - Runbook'и сверяются с консолью DO вручную (RUNBOOK-2); бюджет - review only.
 
 ## Revisit when
@@ -59,4 +59,4 @@
 
 ## Related
 - ADR-008, ADR-010, ADR-016, ADR-018, ADR-020, ADR-021, ADR-022, ADR-033.
-- Backlog VOL-2, RUNBOOK-2, DBSEC-4.
+- Backlog RUNBOOK-2, DBSEC-4.
