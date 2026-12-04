@@ -234,8 +234,11 @@ describe('tag job in ci.yml', () => {
     assert.match(workflow, /paths-ignore:\n\s+- deploy\/apps\/\*\/image\.yaml\n/);
   });
 
-  it('retries the anonymous pulls five times with waits of 5, 10, 20 and 40 seconds', () => {
-    // One pull per published image: malfbe, malfe, cpbe, cpfe.
-    assert.equal(workflow.match(/for wait in 5 10 20 40 stop; do/g)?.length, apps.length);
+  it('pulls every published image anonymously, five tries with waits of 5, 10, 20 and 40 seconds', () => {
+    // One step after all pushes, so a new private package does not stop the next app from being pushed.
+    const loop = workflow.match(/for app in ([a-z ]+); do\n\s+for wait in 5 10 20 40 stop; do/);
+    assert.ok(loop, 'the pull step loops over the apps and retries each pull');
+    assert.deepEqual(loop[1].split(' ').sort(), apps);
+    assert.equal(workflow.match(/for wait in 5 10 20 40 stop; do/g)?.length, 1);
   });
 });
