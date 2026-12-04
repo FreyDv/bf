@@ -184,27 +184,33 @@ select name, applied_at from migrations.history order by applied_at;
 ## Переход на базы mal и cp
 
 Один раз, CUTOVER-1 (решение владельца 2026-12-04, ADR-018 п. 4, ADR-021). Запись в `bfdb` - только владелец (red
-flag 1): шаги 1 и 6. Остальное - агент (`kubectl`, `nats` в кластере, ADR-005). Бизнес-данных в `bf` нет (только
-`deo` и `cdc_heartbeat`), переносить нечего: `mal` и `cp` наполняют миграции. Id кластера `bfdb` -
-`f74f65e6-0691-4550-bdad-a9fa5e108bc1`. Пароль - в окружении `psql` (`PGPASSWORD`), не в строке подключения.
+flag 1): шаги 1 и 6. Остальное - агент (`kubectl`, `nats` в кластере, ADR-005) и владелец в GitHub (шаг 3).
+Бизнес-данных в `bf` нет (только `deo` и `cdc_heartbeat`), переносить нечего: `mal` и `cp` наполняют миграции. Id
+кластера `bfdb` - `f74f65e6-0691-4550-bdad-a9fa5e108bc1`. Пароль - в окружении `psql` (`PGPASSWORD`), не в строке
+подключения.
 
-1. Владелец, до слияния PR: базы и схема `app` в каждой (первая миграция её не создаёт, ADR-019).
+1. Владелец, до слияния PR: пустые базы (сделано 2026-12-04). Схему `app` создаёт раннер миграций (ADR-019 п. 4).
 
    ```zsh
    doctl databases db create f74f65e6-0691-4550-bdad-a9fa5e108bc1 mal
    doctl databases db create f74f65e6-0691-4550-bdad-a9fa5e108bc1 cp
-   db_env sh -c 'PGPASSWORD="$DB_PASSWORD" psql "host=$DB_HOST port=$DB_PORT dbname=mal user=$DB_USERNAME sslmode=$DB_SSLMODE" -c "CREATE SCHEMA app"'
-   db_env sh -c 'PGPASSWORD="$DB_PASSWORD" psql "host=$DB_HOST port=$DB_PORT dbname=cp user=$DB_USERNAME sslmode=$DB_SSLMODE" -c "CREATE SCHEMA app"'
    ```
 
-2. Владелец: пакеты GHCR `bf-malfbe`, `bf-malfe`, `bf-cpbe`, `bf-cpfe` появляются после первой публикации из `main`;
-   их видимость - Public (Package settings), как у `bf-backend` (ADR-025): иначе шаг CI «Pull ... anonymously»
-   падает и кластер не скачивает образ.
-3. Слияние PR: root создаёт `malfbe`, `malfe`, `cpbe`, `cpfe`, `debezium-mal`, `debezium-cp`; `nats-streams` создаёт
+2. Агент, до слияния PR: старые стримы. JetStream резервирует `max_bytes` каждого стрима в пределах тома 10 GiB:
+   при `BF` (6 GiB) и `CDC` (2 GiB) новый стрим в 3 GiB не помещается, Job `nats-streams` падает, а хук для той же
+   ревизии не повторяется. Старый Debezium после этого не доставляет события; его убирает шаг 5.
+   `kubectl -n bf exec deploy/nats-box -- nats stream rm BF -f`, то же для `CDC`.
+3. Владелец: пакеты GHCR `bf-malfbe`, `bf-malfe`, `bf-cpbe`, `bf-cpfe` создаются первой публикацией из `main`
+   приватными; шаг CI «Pull the images anonymously» называет каждый такой пакет. Каждому - видимость Public
+   (runbook `github-settings.md`, «Сделать пакет образа публичным», ADR-025), затем Re-run failed jobs.
+4. Слияние PR: root создаёт `malfbe`, `malfe`, `cpbe`, `cpfe`, `debezium-mal`, `debezium-cp`; `nats-streams` создаёт
    `MAL`, `MAL_CDC`, `CP`, `CP_CDC`. Пока бот не записал SHA новых образов в `deploy/apps/<app>/image.yaml`, поды
-   новых приложений в `ImagePullBackOff`, а Debezium перезапускается без слота - это ожидаемо. После коммита бота
-   Job миграций создаёт в `mal` и `cp` таблицы, `<база>_slot` и публикацию, и Debezium подключается.
-4. Агент: старые Application и их объекты. У Application нет finalizer: удаление файла или Application объекты не
+   новых приложений в `ImagePullBackOff`, а Debezium перезапускается без слота. После коммита бота Job миграций
+   создаёт в `mal` и `cp` схему `app`, таблицы, `<база>_slot` и публикацию, и Debezium подключается. Ожидаемо до
+   шага 5: `cdc-heartbeat-stale-mal` и `-cp` горят, пока нет образов и миграций; старые Ingress `backend` и
+   `frontend` делят хост и путь с `malfbe` и `malfe`, Traefik отвечает любым из них. Поэтому шаг 5 - сразу после
+   коммита бота.
+5. Агент: старые Application и их объекты. У Application нет finalizer: удаление файла или Application объекты не
    удаляет (ADR-026 п. 11). Старый Debezium останавливается до шага 6 - активный слот не удалить.
 
    ```zsh
@@ -215,8 +221,6 @@ flag 1): шаги 1 и 6. Остальное - агент (`kubectl`, `nats` в 
      configmap/backend-db-ca configmap/debezium sealedsecret/backend-secrets sealedsecret/debezium
    ```
 
-5. Агент: старые стримы (их подписки `BF` и `bf.>` с новыми не пересекаются):
-   `kubectl -n bf exec deploy/nats-box -- nats stream rm BF -f`, то же для `CDC`.
 6. Владелец: слот и база `bf`. Слот - первым: брошенный, он держит WAL без предела; алерты `bfdb-slot-wal-*` идут по
    каждому `slot_name` и до этого шага сработают на `bf_slot`.
 

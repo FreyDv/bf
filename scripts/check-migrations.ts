@@ -7,8 +7,8 @@
 //    item 5), CONCURRENTLY nowhere else.
 // 2. drizzle-kit (when the backend has drizzle.config.ts): `generate` creates no new file, `check` passes,
 //    database/schema/<backend> equals `pnpm db:schema` (R24).
-// 3. Database: a container set up like bfdb (ADR-018: one login doadmin, not a superuser, owning the backend's database
-//    and its schema app), the migration runner applies the migrations of the base branch, then those of the pull
+// 3. Database: a container set up like bfdb (ADR-018: one login doadmin, not a superuser, owning the backend's database;
+//    the runner creates the schema app), the migration runner applies the migrations of the base branch, then those of the pull
 //    request, then runs once more and must apply nothing.
 //
 // Each backend has its own database and its own history (malfbe: mal, cpbe: cp), so each is checked on its own, and
@@ -222,7 +222,7 @@ function postgresImage(root: string): string {
 
 const PASSWORD = 'check';
 // What bfdb provides: doadmin is not a superuser (docs/runbooks/bfdb-postgres.md) and owns the database of the backend
-// and its schema app (ADR-018).
+// (ADR-018); the schema app is left to the runner, as on a new database of bfdb (ADR-019 item 4).
 const platformSql = (database: string) =>
   `CREATE ROLE doadmin LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS PASSWORD '${PASSWORD}';
 CREATE DATABASE ${database} OWNER doadmin;`;
@@ -275,7 +275,6 @@ export async function withDatabase<T>(
       await sleep(1000);
     }
     runAs(container, 'postgres', 'postgres', platformSql(database));
-    runAs(container, 'doadmin', database, 'CREATE SCHEMA app;');
     const port = publishedPort(container);
     return await use(
       `postgres://doadmin:${PASSWORD}@127.0.0.1:${port}/${database}?sslmode=disable&options=-c%20search_path%3Dpublic`,

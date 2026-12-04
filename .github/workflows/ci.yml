@@ -300,8 +300,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Per app, in this order (ADR-024): build and load from the cache `image` filled, scan the loaded layers,
-      # then push from the same cache with SBOM and provenance, then pull anonymously. A secret in a layer stops
-      # the run before anything is pushed. The tag is the commit SHA, never `latest` (ADR-024, ADR-025).
+      # then push from the same cache with SBOM and provenance; the anonymous pull of all four comes last. A secret
+      # in a layer stops the run before that app is pushed. The tag is the commit SHA, never `latest` (ADR-024, ADR-025).
       - name: Metadata malfbe
         id: meta-malfbe
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -334,17 +334,6 @@ jobs:
           cache-from: type=gha,scope=malfbe
           sbom: true
           provenance: mode=max
-      - name: Pull malfbe anonymously
-        # ADR-025: the cluster pulls without a secret, so the package must be public. A fresh Docker config has no login.
-        # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
-        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
-        run: |
-          for wait in 5 10 20 40 stop; do
-            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-malfbe:${{ github.sha }}; then exit 0; fi
-            if [ "$wait" = stop ]; then echo "bf-malfbe is not pullable anonymously"; exit 1; fi
-            echo "pull failed, retrying in ${wait}s"; sleep "$wait"
-          done
-
       - name: Metadata malfe
         id: meta-malfe
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -377,16 +366,6 @@ jobs:
           cache-from: type=gha,scope=malfe
           sbom: true
           provenance: mode=max
-      - name: Pull malfe anonymously
-        # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
-        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
-        run: |
-          for wait in 5 10 20 40 stop; do
-            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-malfe:${{ github.sha }}; then exit 0; fi
-            if [ "$wait" = stop ]; then echo "bf-malfe is not pullable anonymously"; exit 1; fi
-            echo "pull failed, retrying in ${wait}s"; sleep "$wait"
-          done
-
       - name: Metadata cpbe
         id: meta-cpbe
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -419,16 +398,6 @@ jobs:
           cache-from: type=gha,scope=cpbe
           sbom: true
           provenance: mode=max
-      - name: Pull cpbe anonymously
-        # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
-        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
-        run: |
-          for wait in 5 10 20 40 stop; do
-            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-cpbe:${{ github.sha }}; then exit 0; fi
-            if [ "$wait" = stop ]; then echo "bf-cpbe is not pullable anonymously"; exit 1; fi
-            echo "pull failed, retrying in ${wait}s"; sleep "$wait"
-          done
-
       - name: Metadata cpfe
         id: meta-cpfe
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -461,15 +430,22 @@ jobs:
           cache-from: type=gha,scope=cpfe
           sbom: true
           provenance: mode=max
-      - name: Pull cpfe anonymously
-        # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
-        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
+      - name: Pull the images anonymously
+        # ADR-025: the cluster pulls without a secret, so every package must be public. A fresh Docker config has no
+        # login. Last and for all four at once: a new package is private after its first push, and checking it right
+        # after its own push would stop the next apps from being pushed, one owner fix and re-run per app. GHCR can
+        # answer `manifest unknown` for a second after the push (run 43677067180), so each pull retries with growing
+        # waits; it stays a check, a package that is not public still fails it, and the step names every such package.
         run: |
-          for wait in 5 10 20 40 stop; do
-            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-cpfe:${{ github.sha }}; then exit 0; fi
-            if [ "$wait" = stop ]; then echo "bf-cpfe is not pullable anonymously"; exit 1; fi
-            echo "pull failed, retrying in ${wait}s"; sleep "$wait"
+          failed=""
+          for app in malfbe malfe cpbe cpfe; do
+            for wait in 5 10 20 40 stop; do
+              if DOCKER_CONFIG="$(mktemp -d)" docker pull "ghcr.io/freydv/bf-$app:${{ github.sha }}"; then break; fi
+              if [ "$wait" = stop ]; then failed="$failed bf-$app"; break; fi
+              echo "bf-$app: pull failed, retrying in ${wait}s"; sleep "$wait"
+            done
           done
+          if [ -n "$failed" ]; then echo "not pullable anonymously:$failed"; exit 1; fi
 
   tag:
     # Commits the published SHA into deploy/apps/*/image.yaml as the GitHub App bf-tag-bot (ADR-026 item 17):

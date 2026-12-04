@@ -8,6 +8,7 @@
 //    `--> statement-breakpoint`, then the history row). A `*.nTx.sql` file holds exactly one statement and runs
 //    without a transaction (ADR-019 item 18), then the history row.
 // 4. Every file of repeatable/ runs after the migrations, each in one transaction, on every run; no hash is kept.
+// 5. Before anything else it creates the schemas app and migrations if they are missing (ADR-019 item 4).
 //
 // The session's search_path is public: drizzle-kit qualifies every table outside public, so an unqualified name in a
 // migration means public, whatever DB_SCHEMA the application uses.
@@ -112,7 +113,10 @@ export function plan(
   return steps;
 }
 
-const HISTORY_DDL = [
+// The schema app holds the tables of the app (ADR-019 item 4): the runner creates it, so a new database needs nothing
+// by hand; drizzle-kit writes CREATE SCHEMA without IF NOT EXISTS, so the first migration does not.
+const SETUP_DDL = [
+  'CREATE SCHEMA IF NOT EXISTS app',
   'CREATE SCHEMA IF NOT EXISTS migrations',
   `CREATE TABLE IF NOT EXISTS migrations.history (
     name text PRIMARY KEY,
@@ -142,7 +146,7 @@ export interface RunResult {
 export async function run(client: pg.Client, dir: string, log: Log = () => {}): Promise<RunResult> {
   await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
   try {
-    for (const statement of HISTORY_DDL) await client.query(statement);
+    for (const statement of SETUP_DDL) await client.query(statement);
     const { rows } = await client.query<{ name: string; sha256: string }>(
       'SELECT name, sha256 FROM migrations.history',
     );

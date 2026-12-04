@@ -74,7 +74,7 @@
 - Минус: GitHub - единая точка отказа для сборки и образов.
 
 ## Confirmation
-- `ci.yml`: шаги `image`; в `publish` шаг `Pull ... anonymously` падает, если пакет не публичный.
+- `ci.yml`: шаги `image`; в `publish` шаг `Pull the images anonymously` падает и называет каждый не публичный пакет.
 - `pnpm image:pins check`, `pnpm image:pins:test`, `pnpm ghcr:retention:test` (шаги `ci`).
 - Ревью: в Dockerfile нет `COPY .env` и секретов в `ARG`; новое приложение - та же схема стадий и своя группа шагов в `image` и `publish`.
 

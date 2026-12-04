@@ -35,7 +35,7 @@
 
 ### Логин и база
 3. Все клиенты `bfdb` входят под `doadmin`: Job миграций, `malfbe`, `cpbe`, кроны, консюмеры NATS, Debezium, `postgres_exporter`. Других ролей нет.
-4. Базы `mal` (`malfbe`) и `cp` (`cpbe`), в каждой схема `app` - владелец `doadmin`; backend ходит только в свою базу; `defaultdb` - только база подключения `postgres_exporter` (ADR-017 п. 14), данных в ней нет. Локально `mal_dev`, `mal_test`, `cp_dev`, `cp_test` (ADR-029): разница только в `DB_NAME`. Создаёт базы и схемы владелец (red flag 1; runbook `bfdb-postgres.md`, «Переход на базы mal и cp»).
+4. Базы `mal` (`malfbe`) и `cp` (`cpbe`), в каждой схема `app` - владелец `doadmin`; backend ходит только в свою базу; `defaultdb` - только база подключения `postgres_exporter` (ADR-017 п. 14), данных в ней нет. Локально `mal_dev`, `mal_test`, `cp_dev`, `cp_test` (ADR-029): разница только в `DB_NAME`. Базы создаёт владелец (red flag 1; runbook `bfdb-postgres.md`, «Переход на базы mal и cp»), схему `app` - раннер миграций (ADR-019 п. 4).
 5. Ни `GRANT`, ни `SET ROLE`, ни прав по умолчанию.
 6. Пароль выдаёт DO; он запечатан в `malfbe-secrets`, `cpbe-secrets`, `debezium-mal`, `debezium-cp` и `bfdb-monitoring` (ADR-028). Ротация - сброс в DO, перезапечатать все пять, выкатить (runbook).
 7. Пулов DO нет, `max_connections=100`; `CONNECTION LIMIT` не задаётся.
