@@ -94,7 +94,7 @@ pnpm migrations:check | migrations:test  # migration rules and the runner on a c
 pnpm charts | charts:test                # helm lint/template of every chart and Application, sealed-secret check; chart behaviour (ADR-026)
 pnpm secrets:seal | secrets:seal:test    # each app's .env.production -> deploy/apps/<app>/secrets.yaml (ADR-028); kubeseal on PATH
 pnpm image:check lint|secrets|vulns|affected   # hadolint, Trivy, which apps need an image; needs Docker (ADR-025)
-pnpm image:pins check|bump [--dry-run]   # image digests; node tag equals .nvmrc (ADR-025)
+pnpm image:pins check|bump [--dry-run]   # image digests (Dockerfiles, compose, values); node tag equals .nvmrc (ADR-025)
 pnpm image:tag:test | pnpm:install:test | ghcr:retention:test | image:pins:test | contracts:typecheck:test   # script self-tests
 ```
 
