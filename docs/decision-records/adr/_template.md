@@ -22,10 +22,9 @@
      tally, quorum met - because a reader asking "who could overturn this?" is asking about
      the body, and a record that only names its typist cannot answer. -->
 
-<!-- An Accepted record is never edited into a different decision. When it stops being
-     true, write `Superseded by ADR-NNN (date)` in Status; the text below stays exactly as
-     it was written. There is deliberately no empty row waiting for that - a field printed
-     as "-" on every record is noise on all of them to serve the few that are superseded. -->
+<!-- One record per topic (ADR-001 item 8): when the decision changes, edit this record in
+     place in the same PR as the code, and update Date; the previous text lives in git.
+     A new record is only for a new topic. -->
 
 <!-- Keep it short. Length is a cost, not a sign of rigour: write the shortest record that
      still answers *why* for someone who was not in the room, and let a section with nothing

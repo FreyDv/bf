@@ -143,7 +143,7 @@ it unchecked.
 ## Red flags - STOP and ask the human
 
 1. Writing to a remote database (DML/DDL/migrations) - deliver a `.sql` or migration file for a human to apply.
-2. Contradicting an Accepted ADR **or BDR** - propose a superseding record first. Both streams bind.
+2. Contradicting an Accepted ADR **or BDR** - change the record first (an ADR in place, ADR-001 item 8; a BDR by a superseding record). Both streams bind.
 3. Adding a new dependency, datastore, broker or paid service without an ADR.
 4. A breaking schema or contract change.
 5. Hardcoded secrets, committed `.env` files, keys in the repo.
@@ -265,7 +265,7 @@ long run of silent tool calls**: a line before each batch, not one per file open
 - Never edit a vendored standard file or `docs/standards/vendor/**`.
 - Never write backend code that breaks a rule of `architecture-rules.md`, and never loosen the boundary check to
   make a build pass.
-- Never plan or implement against a spec with open `[NEEDS ...]` markers; never edit an Accepted record into a
-  different decision - supersede it.
+- Never plan or implement against a spec with open `[NEEDS ...]` markers; never change a decision silently: an ADR is
+  edited in place in the same PR as the code (ADR-001 item 8), a BDR is superseded.
 - Never bump a version or add a version heading to `CHANGELOG.md`; the maintainer cuts releases (R18).
 - Never claim a check passed that you did not run; "I could not verify that" is a real answer.
