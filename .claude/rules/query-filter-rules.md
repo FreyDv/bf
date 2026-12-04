@@ -1,6 +1,6 @@
 # Query filter rules (binding, loaded in every session)
 
-Every list query with a filter follows this file. Decision and rejected options: `docs/decision-records/adr/ADR-024-query-filter-contract.md`; text search, sorting and pagination: `docs/decision-records/adr/ADR-067-query-text-search-sort-and-pagination.md`.
+Every list query with a filter follows this file. Decisions behind it, text search, sorting and pagination included: `docs/decision-records/adr/ADR-014-query-filter.md`.
 Same binding level as `architecture-rules.md`: a deviation is legal only as a recorded ADR that names the rule ID (AIP-1).
 
 ## Contract
@@ -15,7 +15,7 @@ Same binding level as `architecture-rules.md`: a deviation is legal only as a re
 | `between` | tuple `[v1, v2]`, `v1 <= v2` | inside the range, both bounds included |
 | `nbetween` | tuple `[v1, v2]`, `v1 <= v2` | outside the range, both bounds excluded from the result |
 | `isnull`, `nisnull` | none, `value` is forbidden | NULL, not NULL |
-| `contains` | one string, 1..200 characters | substring, case-insensitive; the value is a literal (`%`, `_`, `\` escaped by the server); `str` only (ADR-067) |
+| `contains` | one string, 1..200 characters | substring, case-insensitive; the value is a literal (`%`, `_`, `\` escaped by the server); `str` only (ADR-014) |
 
 `gt`, `gte`, `lt`, `lte`, `between`, `nbetween` do not compile on `bool`, `uuid` and `oneOf` fields.
 
@@ -119,7 +119,7 @@ A spec used by several slices of a module moves to module level; a spec used by 
 ### Shape
 
 - **QRY-1** Every list query with a filter MUST be declared with `defineFilter`. Hand-written filter schemas MUST NOT exist.
-- **QRY-2** Operators MUST come from the contract table. A new operator is a change to ADR-024.
+- **QRY-2** Operators MUST come from the contract table. A new operator is a change to ADR-014.
 - **QRY-3** A field absent from the spec MUST NOT be filterable (allowlist). Every field declares its operators explicitly. The schema is strict: unknown keys are rejected.
 - **QRY-4** An `Op.*` set is a plain list. A module MAY declare its own set; the shared `Op.*` sets MUST NOT change for one module's sake.
 - **QRY-5** An empty node, an empty `AND` or `OR`, a `value` on `isnull` or `nisnull`, and `v1 > v2` are validation errors, returned together (ADP-8).
@@ -150,7 +150,7 @@ A spec used by several slices of a module moves to module level; a spec used by 
 - **QRY-18** Toolkit tests: type-level (a forbidden operator does not compile, `z.infer` of `toZod(S)` equals `FilterOf<S>`), NULL and quantifiers on a real Postgres (TST-2, TST-3). Every query has behavioural tests for the filters in its spec (TST-1).
 - **QRY-19** dependency-cruiser enforces QRY-7, QRY-12 and the ban on importing contracts from `domain/` (QRY-20, ENF-1).
 
-### Text search, sorting, pagination (ADR-067)
+### Text search, sorting, pagination (ADR-014)
 
 - **QRY-21** Substring search MUST use `contains` from `Op.Text`, enabled per field; `Op.String` MUST NOT gain it. The server escapes `\`, `%` and `_` and binds `'%' || value || '%'` as a parameter of `ILIKE ... ESCAPE '\'`; a pattern from the client MUST NOT reach SQL.
 - **QRY-22** The request of a list query is `{ filter?, sort?, page? }`, strict, every key optional. `toZod(S)` describes only `filter`; `sort` and `page` are sibling keys of the request DTO.

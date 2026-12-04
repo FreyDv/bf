@@ -1,4 +1,4 @@
-// Architecture boundaries (ENF-1, ADR-014). Layers are told apart by folder and by file suffix
+// Architecture boundaries (ENF-1, ADR-013). Layers are told apart by folder and by file suffix
 // (STR-6, STR-7). Loosening a rule needs an ADR naming its ID; fix the import instead.
 
 import {
@@ -16,43 +16,43 @@ const ADAPTER =
 const APPLICATION_IN_SLICE =
   '\\.(command|query|command-handler|query-handler|service|port|domain-event-handler)\\.ts$';
 
-// ADR-039 item 4: a test file is exempt from DEP-2 and, for vitest only, from DEP-3. DEP-5, DEP-8
+// ADR-015 item 15: a test file is exempt from DEP-2 and, for vitest only, from DEP-3. DEP-5, DEP-8
 // and DEP-9 still hold for it, which keeps the exemption inside its own module.
 const TEST = '\\.(e2e\\.)?test\\.ts$';
 
 const DOMAIN = `${MODULE}/domain/`;
-// ADR-049: a domain folder of any app, not only the backend modules the layer rules above read.
+// ADR-013: a domain folder of any app, not only the backend modules the layer rules above read.
 const DOMAIN_ANY = ['^apps/[^/]+/src/domain/', '^apps/[^/]+/src/.*/domain/'];
 const APPLICATION = `${MODULE}/application/`;
 const INFRASTRUCTURE = `${MODULE}/infrastructure/`;
 const DTOS = `${MODULE}/dtos/`;
 const SLICE = `${MODULE}/(commands|queries)/`;
 
-// QRY-6, QRY-7 (ADR-024, ADR-050): the filter toolkit is one package with the entries core, zod and drizzle. The
+// QRY-6, QRY-7 (ADR-014): the filter toolkit is one package with the entries core, zod and drizzle. The
 // patterns read the package name as well as the path it resolves to, so a rule holds before the package is
 // installed or built (the way the openai rule below does).
 const TOOLKIT = '^@bf/query-filter(/|$)|^packages/query-filter/';
 const TOOLKIT_ZOD = '^@bf/query-filter/zod(/|$)|^packages/query-filter/dist/zod/';
 const TOOLKIT_DRIZZLE = '^@bf/query-filter/drizzle(/|$)|^packages/query-filter/dist/drizzle/';
 const TOOLKIT_SRC = '^packages/query-filter/src/';
-// ADR-061: the connection settings and URL builder read process configuration and build a connection string, so
+// ADR-018: the connection settings and URL builder read process configuration and build a connection string, so
 // they belong to infrastructure and the composition root. The pattern reads the package name as well as the path.
 const DB_UTILS = '^@bf/db-utils(/|$)|^packages/db-utils/';
-// ADR-071: the test database helper reaches a real Postgres, so only a test file may import it (and the package
+// ADR-015: the test database helper reaches a real Postgres, so only a test file may import it (and the package
 // itself). It is a devDependency of its consumers and never part of an image. The pattern reads the name as well.
 const TEST_DB = '^@bf/test-db(/|$)|^packages/test-db/';
 const TOOLKIT_CORE = '^@bf/query-filter/core(/|$)|^packages/query-filter/dist/core/';
 const ZOD = '(^|/)node_modules/zod/|^zod(/|$)';
-// ADR-068: the suffixes .filter-spec, .filter-binding, .filter-compiler and the folder public/ are defined in
+// ADR-014: the suffixes .filter-spec, .filter-binding, .filter-compiler and the folder public/ are defined in
 // query-filter-rules.md (QRY rules, Layout of one query) and enforced here.
 const PUBLIC = `${MODULE}/public/`;
 const FILTER_SPEC = `${SRC}/.*\\.filter-spec\\.ts$`;
 const FILTER_BINDING = `${SRC}/.*\\.filter-binding\\.ts$`;
-// ADR-024 item 7, QRY-12: the compiler of a module's filter, which another module's infrastructure imports. The code
-// lives in the module's infrastructure/ (QRY-7); the file in public/ only re-exports it (ADR-068).
+// ADR-014 item 6, QRY-12: the compiler of a module's filter, which another module's infrastructure imports. The code
+// lives in the module's infrastructure/ (QRY-7); the file in public/ only re-exports it (ADR-014).
 const FILTER_COMPILER = `${SRC}/[^/]+/public/.*\\.filter-compiler\\.ts$`;
 const FILTER_COMPILER_FILE = '\\.filter-compiler\\.ts$';
-// What public/ may import (ADR-068): other public/ files, the toolkit core entry, specs and enum files.
+// What public/ may import (ADR-014): other public/ files, the toolkit core entry, specs and enum files.
 const PUBLIC_IMPORTS = [PUBLIC, TOOLKIT_CORE, FILTER_SPEC_IMPORT_TARGETS.source];
 
 const NPM = [
@@ -88,7 +88,7 @@ export default {
     {
       name: 'dep-3-domain-tests-only-vitest',
       comment:
-        'DEP-3, ADR-039 item 4.1: a test file in the domain may import vitest and no other library.',
+        'DEP-3, ADR-015 item 15: a test file in the domain may import vitest and no other library.',
       severity: 'error',
       from: { path: `${DOMAIN}.*${TEST}` },
       to: { dependencyTypes: NPM, pathNot: '(^|/)node_modules/vitest/' },
@@ -135,7 +135,7 @@ export default {
     {
       name: 'tests-are-leaves',
       comment:
-        'ADR-039 item 4.3: no file that is not a test imports one, so the test exemption cannot be reached from production code.',
+        'ADR-015 item 15: no file that is not a test imports one, so the test exemption cannot be reached from production code.',
       severity: 'error',
       from: { pathNot: TEST },
       to: { path: TEST },
@@ -143,7 +143,7 @@ export default {
     {
       name: 'dep-4-openai-only-in-infrastructure',
       comment:
-        'DEP-4, ADR-041 items 2 and 4: the openai SDK is imported only by an adapter in infrastructure/; application code reaches the provider through a port. The pattern also matches the bare name, so the rule holds before the package is installed.',
+        'DEP-4, ADR-032 items 2-5, 7: the openai SDK is imported only by an adapter in infrastructure/; application code reaches the provider through a port. The pattern also matches the bare name, so the rule holds before the package is installed.',
       severity: 'error',
       from: { pathNot: INFRASTRUCTURE },
       to: { path: '(^|/)node_modules/openai/|^openai(/|$)' },
@@ -151,7 +151,7 @@ export default {
     {
       name: 'dep-4-pino-only-in-infrastructure-and-module-wiring',
       comment:
-        'DEP-4, DEP-3, ADR-032 items 1 and 2, ADR-070: pino, nestjs-pino and pino-http are imported only by an adapter in infrastructure/ and by the wiring file of a module (<module>/<module>.module.ts); application code writes through the Logger port of @bf/kernel. The pattern also matches the bare name, so the rule holds before the package is installed.',
+        'DEP-4, DEP-3, ADR-016 items 1, 15, 16, 21: pino, nestjs-pino and pino-http are imported only by an adapter in infrastructure/ and by the wiring file of a module (<module>/<module>.module.ts); application code writes through the Logger port of @bf/kernel. The pattern also matches the bare name, so the rule holds before the package is installed.',
       severity: 'error',
       from: { pathNot: [INFRASTRUCTURE, `${SRC}/[^/]+/[^/]+\\.module\\.ts$`] },
       to: {
@@ -185,7 +185,7 @@ export default {
     },
     {
       name: 'apps-do-not-import-each-other',
-      comment: 'ADR-008, ADR-009: apps share code only through packages.',
+      comment: 'ADR-008: apps share code only through packages.',
       severity: 'error',
       from: { path: '^apps/([^/]+)/' },
       to: { path: '^apps/', pathNot: '^apps/$1/' },
@@ -193,16 +193,16 @@ export default {
     {
       name: 'contracts-only-dtos-from-backend',
       comment:
-        'ADR-035: the generated router file reads from backend only request and response DTOs and enums, so the frontend never type-checks domain or infrastructure code.',
+        'ADR-012: the generated router file reads from backend only request and response DTOs and enums, so the frontend never type-checks domain or infrastructure code.',
       severity: 'error',
       from: { path: '^packages/contracts/' },
-      // The suffixes have one home, scripts/lib/backend-contract-files.ts (ADR-057).
+      // The suffixes have one home, scripts/lib/backend-contract-files.ts (ADR-012).
       to: { path: '^apps/', pathNot: GENERATED_FILE_IMPORTS.source },
     },
     {
       name: 'domain-packages-only-kernel',
       comment:
-        'DEP-3, ENF-4, ADR-049: from a domain folder only packages/kernel/ is importable out of packages/. dep-3 sees npm types only, so a workspace package (the contracts of QRY-20, the filter toolkit of QRY-6) passes it.',
+        'DEP-3, ENF-4, ADR-013: from a domain folder only packages/kernel/ is importable out of packages/. dep-3 sees npm types only, so a workspace package (the contracts of QRY-20, the filter toolkit of QRY-6) passes it.',
       severity: 'error',
       from: { path: DOMAIN_ANY },
       to: { path: '^packages/', pathNot: '^packages/kernel/' },
@@ -210,7 +210,7 @@ export default {
     {
       name: 'kernel-is-domain-free',
       comment:
-        'ENF-4, ADR-048, ADR-049: the shared kernel holds no domain concept and depends on no other workspace package, so it imports nothing from an application or from another package. The domain may import the kernel, which is why the kernel cannot reach back.',
+        'ENF-4, ADR-013: the shared kernel holds no domain concept and depends on no other workspace package, so it imports nothing from an application or from another package. The domain may import the kernel, which is why the kernel cannot reach back.',
       severity: 'error',
       from: { path: '^packages/kernel/' },
       to: { path: ['^apps/', '^packages/(?!kernel/)'] },
@@ -218,14 +218,14 @@ export default {
     {
       name: 'kernel-npm-only-neverthrow',
       comment:
-        'ENF-4, DEP-6, ADR-049: the kernel imports from npm only neverthrow (ADR-048 item 3). A new library in the kernel needs an ADR.',
+        'ENF-4, DEP-6, ADR-013: the kernel imports from npm only neverthrow (ADR-013 item 10). A new library in the kernel needs an ADR.',
       severity: 'error',
       from: { path: '^packages/kernel/', pathNot: TEST },
       to: { dependencyTypes: NPM, pathNot: '(^|/)node_modules/neverthrow/' },
     },
     {
       name: 'kernel-tests-only-neverthrow-and-vitest',
-      comment: 'ENF-4, ADR-049: a test file in the kernel may import vitest on top of neverthrow.',
+      comment: 'ENF-4, ADR-013: a test file in the kernel may import vitest on top of neverthrow.',
       severity: 'error',
       from: { path: `^packages/kernel/.*${TEST}` },
       to: { dependencyTypes: NPM, pathNot: '(^|/)node_modules/(neverthrow|vitest)/' },
@@ -233,7 +233,7 @@ export default {
     {
       name: 'db-utils-not-in-domain-or-application',
       comment:
-        'DEP-3, DEP-4, ADR-061: @bf/db-utils (DB_* settings, connection URL) is imported neither by the domain nor by the application layer, tests included. Infrastructure and the composition root read the configuration and hand the application a port.',
+        'DEP-3, DEP-4, ADR-018: @bf/db-utils (DB_* settings, connection URL) is imported neither by the domain nor by the application layer, tests included. Infrastructure and the composition root read the configuration and hand the application a port.',
       severity: 'error',
       from: { path: [...DOMAIN_ANY, DOMAIN, APPLICATION, `${SLICE}.*${APPLICATION_IN_SLICE}`] },
       to: { path: DB_UTILS },
@@ -241,7 +241,7 @@ export default {
     {
       name: 'test-db-only-from-tests',
       comment:
-        'ENF-1, TST-3, ADR-071: @bf/test-db (the guarded connection to bf_test) is imported by test files and by its own package only, so no production file, fixture module or config reaches a database through it. A fixture that needs a schema name builds the name itself.',
+        'ENF-1, TST-3, ADR-015: @bf/test-db (the guarded connection to bf_test) is imported by test files and by its own package only, so no production file, fixture module or config reaches a database through it. A fixture that needs a schema name builds the name itself.',
       severity: 'error',
       from: { pathNot: [TEST, '^packages/test-db/'] },
       to: { path: TEST_DB },
@@ -249,7 +249,7 @@ export default {
     {
       name: 'qry-7-domain-no-toolkit',
       comment:
-        'QRY-7, ADR-050: the domain imports nothing from the filter toolkit. domain-packages-only-kernel catches the resolved path; this one catches the package name, so it also holds when the toolkit is not built.',
+        'QRY-7, ADR-014: the domain imports nothing from the filter toolkit. domain-packages-only-kernel catches the resolved path; this one catches the package name, so it also holds when the toolkit is not built.',
       severity: 'error',
       from: { path: DOMAIN_ANY },
       to: { path: TOOLKIT },
@@ -257,7 +257,7 @@ export default {
     {
       name: 'qry-7-zod-entry-only-in-adapters',
       comment:
-        'QRY-7, ADR-050: the zod entry (toZod) is imported by interface adapters only, the router and the request DTO. A filter spec, a query, a handler and an adapter of infrastructure read the core entry, which holds no Zod.',
+        'QRY-7, ADR-014: the zod entry (toZod) is imported by interface adapters only, the router and the request DTO. A filter spec, a query, a handler and an adapter of infrastructure read the core entry, which holds no Zod.',
       severity: 'error',
       from: { pathNot: [ADAPTER, TEST, TOOLKIT_SRC] },
       to: { path: TOOLKIT_ZOD },
@@ -265,7 +265,7 @@ export default {
     {
       name: 'qry-6-core-no-libraries',
       comment:
-        'QRY-6, ADR-050: the core entry of the toolkit is plain data and types, with no Zod and no Drizzle, so the application layer can read it.',
+        'QRY-6, ADR-014: the core entry of the toolkit is plain data and types, with no Zod and no Drizzle, so the application layer can read it.',
       severity: 'error',
       from: { path: `${TOOLKIT_SRC}core/`, pathNot: TEST },
       to: { dependencyTypes: NPM },
@@ -273,21 +273,21 @@ export default {
     {
       name: 'qry-6-core-tests-only-vitest',
       comment:
-        'QRY-6, ADR-050: a test file of the core entry may import vitest on top of the entry itself.',
+        'QRY-6, ADR-014: a test file of the core entry may import vitest on top of the entry itself.',
       severity: 'error',
       from: { path: `${TOOLKIT_SRC}core/.*${TEST}` },
       to: { dependencyTypes: NPM, pathNot: '(^|/)node_modules/vitest/' },
     },
     {
       name: 'qry-6-zod-entry-only-zod',
-      comment: 'QRY-6, ADR-050: the zod entry imports from npm only zod.',
+      comment: 'QRY-6, ADR-014: the zod entry imports from npm only zod.',
       severity: 'error',
       from: { path: `${TOOLKIT_SRC}zod/`, pathNot: TEST },
       to: { dependencyTypes: NPM, pathNot: '(^|/)node_modules/zod/' },
     },
     {
       name: 'qry-6-zod-tests-only-zod-and-vitest',
-      comment: 'QRY-6, ADR-050: a test file of the zod entry may import vitest on top of zod.',
+      comment: 'QRY-6, ADR-014: a test file of the zod entry may import vitest on top of zod.',
       severity: 'error',
       from: { path: `${TOOLKIT_SRC}zod/.*${TEST}` },
       to: { dependencyTypes: NPM, pathNot: '(^|/)node_modules/(zod|vitest)/' },
@@ -295,7 +295,7 @@ export default {
     {
       name: 'qry-7-drizzle-entry-only-in-infrastructure',
       comment:
-        'QRY-7, ADR-051: the drizzle entry (compile) is imported by infrastructure only, where the read adapter holds the Drizzle query. A filter compiler a module publishes in public/ for other modules (ADR-024 item 7) is not exempt here: its code lives in infrastructure/ and the file in public/ only re-exports it (ADR-068).',
+        'QRY-7, ADR-014: the drizzle entry (compile) is imported by infrastructure only, where the read adapter holds the Drizzle query. A filter compiler a module publishes in public/ for other modules (ADR-014 item 6) is not exempt here: its code lives in infrastructure/ and the file in public/ only re-exports it (ADR-014).',
       severity: 'error',
       from: {
         pathNot: [INFRASTRUCTURE, TEST, TOOLKIT_SRC, '^packages/query-filter/test/'],
@@ -305,7 +305,7 @@ export default {
     {
       name: 'qry-12-filter-compiler-only-from-infrastructure',
       comment:
-        'QRY-12, ADR-051: another module reaches a filter compiler, which public/ holds, from its infrastructure only. The spec of a module (.filter-spec) is the part every layer but the domain may read; the compiler is not.',
+        'QRY-12, ADR-014: another module reaches a filter compiler, which public/ holds, from its infrastructure only. The spec of a module (.filter-spec) is the part every layer but the domain may read; the compiler is not.',
       severity: 'error',
       from: { pathNot: [INFRASTRUCTURE, TEST] },
       to: { path: FILTER_COMPILER },
@@ -313,7 +313,7 @@ export default {
     {
       name: 'dep-2-domain-no-filter-spec',
       comment:
-        'DEP-2, QRY-7, ADR-068: a filter spec is neutral for application, adapters and infrastructure, and the domain imports none: a spec is built on the toolkit core entry, which the domain may not read.',
+        'DEP-2, QRY-7, ADR-014: a filter spec is neutral for application, adapters and infrastructure, and the domain imports none: a spec is built on the toolkit core entry, which the domain may not read.',
       severity: 'error',
       from: { path: DOMAIN },
       to: { path: FILTER_SPEC },
@@ -321,7 +321,7 @@ export default {
     {
       name: 'dep-2-domain-no-public',
       comment:
-        "DEP-2, DEP-5, ADR-068: the domain does not import a public/ folder, its own or another module's; public/ is what a module gives to others, outside the domain.",
+        "DEP-2, DEP-5, ADR-014: the domain does not import a public/ folder, its own or another module's; public/ is what a module gives to others, outside the domain.",
       severity: 'error',
       from: { path: DOMAIN },
       to: { path: PUBLIC },
@@ -329,7 +329,7 @@ export default {
     {
       name: 'qry-filter-spec-is-leaf',
       comment:
-        "QRY-1, QRY-7, ADR-068: a .filter-spec imports only the toolkit core entry, other .filter-spec files (its module, or another module's public/) and enum files that are not in domain/ (QRY-20), so the spec stays plain data every layer but the domain may read.",
+        "QRY-1, QRY-7, ADR-014: a .filter-spec imports only the toolkit core entry, other .filter-spec files (its module, or another module's public/) and enum files that are not in domain/ (QRY-20), so the spec stays plain data every layer but the domain may read.",
       severity: 'error',
       from: { path: FILTER_SPEC },
       to: { pathNot: [TOOLKIT_CORE, FILTER_SPEC_IMPORT_TARGETS.source] },
@@ -337,7 +337,7 @@ export default {
     {
       name: 'qry-filter-binding-only-in-infrastructure',
       comment:
-        "QRY-7, QRY-15, ADR-068: a .filter-binding maps fields to columns, which is Drizzle, so the file lives in infrastructure/. The check reads the file's imports: a binding always imports the drizzle entry and its spec.",
+        "QRY-7, QRY-15, ADR-014: a .filter-binding maps fields to columns, which is Drizzle, so the file lives in infrastructure/. The check reads the file's imports: a binding always imports the drizzle entry and its spec.",
       severity: 'error',
       from: { path: FILTER_BINDING, pathNot: INFRASTRUCTURE },
       to: {},
@@ -345,7 +345,7 @@ export default {
     {
       name: 'qry-public-only-contract-files',
       comment:
-        "DEP-5, QRY-12, ADR-068: public/ imports only other public/ files, the toolkit core entry, .filter-spec and enum files. The domain, the application layer and the module's infrastructure are not imported from there; the one exception is a filter compiler re-export, the next rule.",
+        "DEP-5, QRY-12, ADR-014: public/ imports only other public/ files, the toolkit core entry, .filter-spec and enum files. The domain, the application layer and the module's infrastructure are not imported from there; the one exception is a filter compiler re-export, the next rule.",
       severity: 'error',
       from: { path: PUBLIC, pathNot: [TEST, FILTER_COMPILER_FILE] },
       to: { pathNot: PUBLIC_IMPORTS },
@@ -353,7 +353,7 @@ export default {
     {
       name: 'qry-public-compiler-reexports-own-infrastructure',
       comment:
-        "QRY-7, QRY-12, ADR-068: a .filter-compiler in public/ may import, on top of what public/ may import, the .filter-compiler files of its own module's infrastructure/ (the code lives there and the file in public/ re-exports it). That it re-exports and does no more is not machine-checked.",
+        "QRY-7, QRY-12, ADR-014: a .filter-compiler in public/ may import, on top of what public/ may import, the .filter-compiler files of its own module's infrastructure/ (the code lives there and the file in public/ re-exports it). That it re-exports and does no more is not machine-checked.",
       severity: 'error',
       from: { path: `${PUBLIC}.*${FILTER_COMPILER_FILE}`, pathNot: TEST },
       to: {
@@ -363,14 +363,14 @@ export default {
     {
       name: 'contracts-dto-imports-only-contract-files',
       comment:
-        'ADR-035, ADR-057 item 6, ADR-068: what a request DTO, a response DTO or an enum file imports decides the type the frontend sees, and the generated router file reads them. They import other contract files outside domain/, the toolkit core and zod entries, zod and the enum files of packages/contracts; never the @bf/contracts index, which imports the generated file.',
+        'ADR-012, ADR-014: what a request DTO, a response DTO or an enum file imports decides the type the frontend sees, and the generated router file reads them. They import other contract files outside domain/, the toolkit core and zod entries, zod and the enum files of packages/contracts; never the @bf/contracts index, which imports the generated file.',
       severity: 'error',
       from: { path: BACKEND_DTO_FILES.source },
       to: { pathNot: [DTO_IMPORT_TARGETS.source, TOOLKIT_CORE, TOOLKIT_ZOD, ZOD] },
     },
     {
       name: 'qry-6-drizzle-entry-only-drizzle-orm',
-      comment: 'QRY-6, ADR-051: the drizzle entry imports from npm only drizzle-orm.',
+      comment: 'QRY-6, ADR-014: the drizzle entry imports from npm only drizzle-orm.',
       severity: 'error',
       from: { path: `${TOOLKIT_SRC}drizzle/`, pathNot: TEST },
       to: { dependencyTypes: NPM, pathNot: '(^|/)node_modules/drizzle-orm/' },
@@ -378,7 +378,7 @@ export default {
     {
       name: 'qry-6-drizzle-tests-only-drizzle-orm-pg-and-vitest',
       comment:
-        'QRY-6, ADR-051: a test file of the drizzle entry may import vitest and the pg driver on top of drizzle-orm.',
+        'QRY-6, ADR-014: a test file of the drizzle entry may import vitest and the pg driver on top of drizzle-orm.',
       severity: 'error',
       from: { path: `${TOOLKIT_SRC}drizzle/.*${TEST}` },
       to: {
@@ -389,7 +389,7 @@ export default {
     {
       name: 'qry-6-entries-are-independent',
       comment:
-        'QRY-6, ADR-050: the entries of the toolkit depend on core and on nothing else of the package, so what a layer imports from one entry does not drag in another.',
+        'QRY-6, ADR-014: the entries of the toolkit depend on core and on nothing else of the package, so what a layer imports from one entry does not drag in another.',
       severity: 'error',
       from: { path: `${TOOLKIT_SRC}(core|zod|drizzle)/` },
       to: {
@@ -421,7 +421,7 @@ export default {
     },
   ],
   options: {
-    // A package that exports from dist/ stays in the graph as a leaf (ADR-049): the import is seen
+    // A package that exports from dist/ stays in the graph as a leaf (ADR-013): the import is seen
     // and the rules judge it, while the build output behind it is not read.
     doNotFollow: { path: ['node_modules', '^packages/[^/]+/dist/'] },
     exclude: { path: ['^apps/[^/]+/dist/', '(^|/)\\.next/', '(^|/)coverage/'] },

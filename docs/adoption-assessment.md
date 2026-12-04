@@ -11,7 +11,7 @@
 | 3 | Capabilities & specs | absent | спек нет, `capability-map.json` пуст; кода нет |
 | 4 | Quality gates | absent | кода нет; проверка границ архитектуры ждёт стека (ENF-1) |
 | 5 | CI/CD | partial | работают гейты стандарта (`spec-guard`, `gitleaks`, `standards-update-watch`); конвейера сборки и релиза нет (CI-1) |
-| 6 | Security & supply chain | partial | сканирование секретов и агентные хуки на месте; политика зависимостей записана (ADR-005), не исполнима без стека; модели безопасности нет (SEC-1) |
+| 6 | Security & supply chain | partial | сканирование секретов и агентные хуки на месте; политика зависимостей записана (ADR-006), не исполнима без стека; модели безопасности нет (SEC-1) |
 | 7 | Dependencies & stack | absent | зависимостей и стека нет |
 | 8 | Drift & health | solid | `node scripts/self-verify.mjs` даёт drift 0; расхождений код-документы нет, потому что нет кода |
 

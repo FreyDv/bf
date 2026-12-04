@@ -1,4 +1,4 @@
-# The CA of the DigitalOcean project that signs bfdb's certificates (ADR-086): public, not a secret. The exporter
+# The CA of the DigitalOcean project that signs bfdb's certificates (ADR-017): public, not a secret. The exporter
 # checks the database with it (verify-full) and Prometheus checks the metrics endpoint. Taken on 2026-11-18 from
 # GET /v2/databases/<cluster>/ca; valid until 2036-11-03. Subject: CN=3c2fc18c-71f4-4f2f-8987-b43a7ddfa6b7 Project CA.
 apiVersion: v1

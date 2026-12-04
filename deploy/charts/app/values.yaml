@@ -1,8 +1,8 @@
-# Defaults for every application. An application supplies only values (ADR-019):
-# deploy/apps/<app>/values.yaml (plain), secrets.yaml (sealed, ADR-020), image.yaml (tag written by CI, ADR-030).
+# Defaults for every application. An application supplies only values (ADR-026):
+# deploy/apps/<app>/values.yaml (plain), secrets.yaml (sealed, ADR-028), image.yaml (tag written by CI, ADR-026).
 
 image:
-  repository: '' # required, ghcr.io/<owner>/<app> (ADR-026)
+  repository: '' # required, ghcr.io/<owner>/<app> (ADR-025)
   tag: '' # required, the commit SHA; `latest` is refused
   pullPolicy: IfNotPresent
 
@@ -21,19 +21,19 @@ env: {}
 # <release>-<name>-secrets.
 envFromSecrets: []
 
-# Values encrypted with kubeseal for exactly this name and namespace (strict scope, ADR-020);
+# Values encrypted with kubeseal for exactly this name and namespace (strict scope, ADR-028);
 # `pnpm secrets:seal` writes them. The chart builds one SealedSecret named <release>-secrets, read by the Deployment,
 # the CronJobs and the migration Job. With a database it carries all of DB_HOST, DB_PORT, DB_NAME, DB_SCHEMA,
-# DB_SSL_MODE, DB_USER and DB_PASSWORD of the one login doadmin (ADR-053; never DATABASE_URL, ADR-061).
+# DB_SSL_MODE, DB_USER and DB_PASSWORD of the one login doadmin (ADR-018; never DATABASE_URL, ADR-018).
 secret:
   encryptedData: {}
 
-# More SealedSecrets, the shape `pnpm secrets:seal` writes from apps/<app>/.env.<name>.production (ADR-060):
+# More SealedSecrets, the shape `pnpm secrets:seal` writes from apps/<app>/.env.<name>.production (ADR-028):
 #   extraSecrets: { <name>: { encryptedData: { KEY: ciphertext } } }
-# each rendered as <release>-<name>-secrets on wave -1 and attached to nothing unless listed in envFromSecrets (ADR-061).
+# each rendered as <release>-<name>-secrets on wave -1 and attached to nothing unless listed in envFromSecrets (ADR-018).
 extraSecrets: {}
 
-# The public CA certificate of the database (ADR-053 item 5): PEM text. When set, the chart renders a ConfigMap on
+# The public CA certificate of the database (ADR-018 item 8): PEM text. When set, the chart renders a ConfigMap on
 # wave -1, mounts it read-only at /etc/bf/db-ca/ca.crt in the Deployment, the CronJobs and the migration Job, and sets
 # DB_SSL_CA_FILE to that path. Required by any secret holding a DB_* key and by the migration; an application
 # without a database leaves it empty.
@@ -51,24 +51,24 @@ ingress:
   path: /
   pathType: Prefix
   annotations: {}
-  # Traefik rateLimit Middleware on this Ingress, per client IP and per controller replica (ADR-037, INGRESS-1):
+  # Traefik rateLimit Middleware on this Ingress, per client IP and per controller replica (ADR-030, INGRESS-1):
   # `average` requests per second, `burst` at once. An application sets both, with the reason, in its own values.
   rateLimit:
     enabled: false
     average: 0
     burst: 0
 
-# Ingress-only NetworkPolicy on the pods of this release, on by default (ADR-037 item 4): the application port is
+# Ingress-only NetworkPolicy on the pods of this release, on by default (ADR-030 items 19, 20): the application port is
 # reachable from the ingress controller (only when `ingress.enabled`) and from `allowFrom`, nothing else. Egress is not
 # restricted here. Without an ingress and without neighbours the pods accept no incoming connection at all.
 networkPolicy:
   enabled: true
-  ingressControllerNamespace: traefik # ADR-038
+  ingressControllerNamespace: traefik # ADR-027
   # Further peers, each a standard NetworkPolicyPeer (podSelector and/or namespaceSelector). Without a
   # namespaceSelector a peer means pods of the release namespace. A non-list or an empty peer is refused.
   allowFrom: []
 
-# Empty `path` probes the TCP port; an application that serves a health endpoint sets it (ADR-080).
+# Empty `path` probes the TCP port; an application that serves a health endpoint sets it (ADR-026).
 probes:
   path: ''
   initialDelaySeconds: 5
@@ -81,7 +81,7 @@ resources:
   limits:
     memory: 512Mi
 
-# Matches the non-root user of the node image (ADR-027). The root filesystem is read-only; /tmp is writable.
+# Matches the non-root user of the node image (ADR-025). The root filesystem is read-only; /tmp is writable.
 securityContext:
   runAsUser: 1000
   runAsGroup: 1000
@@ -91,7 +91,7 @@ securityContext:
 cronJobs: []
 
 # A hook Job that runs before the new version is synced; a failing migration stops the sync and the running
-# version stays (ADR-019). It reads `secret` (the one database login) and the plain `env` (ADR-061): the chart refuses
+# version stays (ADR-026). It reads `secret` (the one database login) and the plain `env` (ADR-018): the chart refuses
 # `enabled` without `secret` or without dbCa.pem.
 migration:
   enabled: false

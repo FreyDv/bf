@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 
 const ignores = { ignores: ['dist/**', '.next/**', 'coverage/**', 'next-env.d.ts'] };
 
-/** Type-aware base (ADR-016). The consumer passes the directory holding its tsconfig. */
+/** Type-aware base (ADR-015). The consumer passes the directory holding its tsconfig. */
 export function base({ tsconfigRootDir }) {
   return tseslint.config(
     ignores,

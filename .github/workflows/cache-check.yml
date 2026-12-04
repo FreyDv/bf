@@ -1,6 +1,6 @@
 name: cache-check
 
-# ADR-009 Confirmation, ADR-073 (CI-4). `ci` restores the Turborepo cache of earlier runs, so a task whose `inputs`
+# ADR-008 Confirmation (CI-4). `ci` restores the Turborepo cache of earlier runs, so a task whose `inputs`
 # miss a file can pass on a stale cache hit. Once a week, and on demand, every package's typecheck, lint and unit
 # tests run with `--force` and no restored cache: a failure here that `ci` did not show is a cache bug. A failed
 # scheduled run notifies the repository owner by GitHub mail. Separate from `ci.yml`, whose `image`, `publish` and
@@ -31,12 +31,12 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Install pnpm
-        # The version and hash pinned in `packageManager` of package.json (ADR-072).
+        # The version and hash pinned in `packageManager` of package.json (ADR-006).
         run: node scripts/install-pnpm.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Contracts are generated
-        # typecheck reads the generated AppRouter file (ADR-035), as in `ci`.
+        # typecheck reads the generated AppRouter file (ADR-012), as in `ci`.
         run: pnpm contracts:check
       - name: Typecheck, lint and unit tests without the cache
         run: pnpm turbo run typecheck lint test --force

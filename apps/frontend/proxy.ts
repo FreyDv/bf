@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-// A per-request nonce: headers() in next.config.ts cannot carry one, so the policy is built here (ADR-066,
-// which replaces ADR-055 items 1-2). Next.js reads the nonce from the Content-Security-Policy request header
+// A per-request nonce: headers() in next.config.ts cannot carry one, so the policy is built here (ADR-011
+// items 1, 2). Next.js reads the nonce from the Content-Security-Policy request header
 // and puts it on its own inline and framework scripts; this needs dynamic rendering, forced in app/layout.tsx.
 // Next's experimental SRI was tried first and does not work: its inline bootstrap scripts get no integrity
-// attribute (ADR-066), so 'unsafe-inline' could not be dropped with it.
+// attribute (ADR-011), so 'unsafe-inline' could not be dropped with it.
 const isProduction = process.env.NODE_ENV === 'production';
 
 function buildPolicy(nonce: string): string {
@@ -24,14 +24,14 @@ function buildPolicy(nonce: string): string {
         ...(isProduction ? [] : ["'unsafe-eval'"]),
       ],
     ],
-    // Next.js and UI libraries inject inline styles; style-src stays on 'unsafe-inline' (ADR-066, revisit trigger there).
+    // Next.js and UI libraries inject inline styles; style-src stays on 'unsafe-inline' (ADR-011, revisit trigger there).
     ['style-src', ["'self'", "'unsafe-inline'"]],
-    // Images come from the app itself. blob: and data: are added when a feature needs them (ADR-042 item 2).
+    // Images come from the app itself. blob: and data: are added when a feature needs them (ADR-033 items 2-5).
     ['img-src', ["'self'"]],
     // Fonts are served from the own origin (self-hosted), never from a font CDN.
     ['font-src', ["'self'"]],
-    // One origin serves the pages and /api (ADR-038 item 2), so fetch and WebSocket (dev HMR) stay on it.
-    // The Spaces address joins here, and media-src, when a feature uploads or plays media from the browser (ADR-042 item 2).
+    // One origin serves the pages and /api (ADR-027 items 2-4), so fetch and WebSocket (dev HMR) stay on it.
+    // The Spaces address joins here, and media-src, when a feature uploads or plays media from the browser (ADR-033 items 2-5).
     ['connect-src', ["'self'"]],
     // No <object>, <embed> or <applet>: plugins have no use here and are a classic injection vector.
     ['object-src', ["'none'"]],
@@ -39,7 +39,7 @@ function buildPolicy(nonce: string): string {
     ['base-uri', ["'self'"]],
     // A form can only post back to this origin, so an injected form cannot send input elsewhere.
     ['form-action', ["'self'"]],
-    // Nobody embeds the pages; backs up the ingress X-Frame-Options: DENY (ADR-038 item 5) in the app itself.
+    // Nobody embeds the pages; backs up the ingress X-Frame-Options: DENY (ADR-027 items 10, 11) in the app itself.
     ['frame-ancestors', ["'none'"]],
   ];
 

@@ -4,7 +4,7 @@ import type { LogFields, Logger, RequestContext } from '@bf/kernel';
 import type { LogLevel } from './log-level.js';
 import { hideSignedLinks, REDACT_CENSOR, REDACT_PATHS } from './log-redaction.js';
 
-// The fields of a record, in one place (R4: the list lives in code, ADR-043 item 7). `code` and `err` appear when the
+// The fields of a record, in one place (R4: the list lives in code, ADR-016 items 10-12). `code` and `err` appear when the
 // caller gives them; the caller's other fields follow.
 export const LOG_RECORD_FIELDS = [
   'time',
@@ -39,7 +39,7 @@ export function createPino(options: PinoOptions, destination: DestinationStream)
   return pino(
     {
       level,
-      // No pid and no hostname: the collector knows the pod (ADR-043 item 7).
+      // No pid and no hostname: the collector knows the pod (ADR-016 items 10-12).
       base: null,
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: { level: (label) => ({ level: label }) },
@@ -55,7 +55,7 @@ export function createPino(options: PinoOptions, destination: DestinationStream)
   );
 }
 
-/** The Logger port over pino (ADR-032 item 2). */
+/** The Logger port over pino (ADR-016 items 15, 16, 21). */
 export class PinoLoggerAdapter implements Logger {
   constructor(private readonly logger: PinoLogger) {}
 

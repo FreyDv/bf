@@ -1,5 +1,5 @@
 // QRY-18: NULL, the quantifiers and the limits on a real Postgres. The tables are made by the test in a schema of
-// its own and dropped afterwards (ADR-071).
+// its own and dropped afterwards (ADR-015).
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FilterOf } from '../src/core/index.js';

@@ -2,7 +2,7 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
-# Supply chain (ADR-005, R21): exact versions, 7-day release cooldown, no unreviewed install scripts.
+# Supply chain (ADR-006, R21): exact versions, 7-day release cooldown, no unreviewed install scripts.
 saveExact: true
 minimumReleaseAge: 10080
 enablePrePostScripts: false
@@ -10,7 +10,7 @@ allowBuilds:
   '@swc/core': true
   esbuild: true
   sharp: true
-  # Its postinstall installs the pre-commit hook on `pnpm install`, so a fresh clone has it (ADR-018, HOOKS-2).
+  # Its postinstall installs the pre-commit hook on `pnpm install`, so a fresh clone has it (ADR-024, HOOKS-2).
   lefthook: true
   unrs-resolver: true
 

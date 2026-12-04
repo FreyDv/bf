@@ -1,4 +1,4 @@
-# The DigitalOcean disk of the Grafana state: users, alert state, silences (ADR-083), bound in git (ADR-090, backlog VOL-1). The PVC
+# The DigitalOcean disk of the Grafana state: users, alert state, silences (ADR-017), bound in git (ADR-023, backlog VOL-1). The PVC
 # monitoring/grafana (deploy/monitoring/grafana-values.yaml, persistence) finds this PV by claimRef, so a new cluster attaches the same disk instead of creating an
 # empty one. The name is the one the CSI driver gave the PV when it created the disk; it stays, so ArgoCD adopts the live
 # object without recreating it. Size, class and access mode match the PVC (scripts/charts.test.ts checks it).

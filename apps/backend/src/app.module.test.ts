@@ -21,7 +21,7 @@ describe('AppModule', () => {
     await app.close();
   });
 
-  // ADR-038: Traefik sends /api to the backend without stripping it, so tRPC answers under /api/trpc and nowhere else.
+  // ADR-027: Traefik sends /api to the backend without stripping it, so tRPC answers under /api/trpc and nowhere else.
   it('serves tRPC under /api/trpc: an unknown procedure is a tRPC NOT_FOUND error', async () => {
     const response = await fetch(`${origin}/api/trpc/x`);
     expect(response.status).toBe(404);

@@ -9,7 +9,7 @@
 {{- end }}
 {{- /*
 Ingress only: the egress of the application is not restricted by this chart. No sync wave on purpose: wave 0, so the
-policy exists before the Deployment and the CronJob of wave 1 start (ADR-047).
+policy exists before the Deployment and the CronJob of wave 1 start (ADR-026).
 */}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

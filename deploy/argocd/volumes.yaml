@@ -1,4 +1,4 @@
-# The persistent volumes of the cluster, bound in git (ADR-090, backlog VOL-1): one PersistentVolume per DigitalOcean disk
+# The persistent volumes of the cluster, bound in git (ADR-023, backlog VOL-1): one PersistentVolume per DigitalOcean disk
 # in deploy/volumes/, each with the disk id and the claimRef of its PVC. On a new cluster the PVCs of nats, prometheus and
 # grafana then bind to the existing disks instead of DigitalOcean creating empty ones.
 #
@@ -8,7 +8,7 @@
 # ArgoCD counts an Application healthy as soon as it exists.
 #
 # No prune, no selfHeal and no resources-finalizer, as for the rest of the infrastructure: removing a file here or this
-# Application must never delete a PV. Deleting a disk on purpose is a person's work (ADR-090, Consequences).
+# Application must never delete a PV. Deleting a disk on purpose is a person's work (ADR-023, Consequences).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

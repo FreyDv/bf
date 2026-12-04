@@ -1,4 +1,4 @@
-// The tag job's script (DEPLOY-1, ADR-030) against real git repositories: a bare `origin` and clones of it.
+// The tag job's script (DEPLOY-1, ADR-026) against real git repositories: a bare `origin` and clones of it.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -195,7 +195,7 @@ describe('commit-image-tag', () => {
   });
 });
 
-// The workflow around the script (ADR-030, ADR-038 item 8): what must not drift without a test failing.
+// The workflow around the script (ADR-026 item 17): what must not drift without a test failing.
 describe('tag job in ci.yml', () => {
   const workflow = readFileSync(join(import.meta.dirname, '../.github/workflows/ci.yml'), 'utf8');
   const tag = workflow.slice(workflow.indexOf('\n  tag:\n'));

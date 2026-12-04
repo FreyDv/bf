@@ -1,0 +1,74 @@
+# ADR-027: Окружения, адреса, ingress
+
+| | |
+| --- | --- |
+| **Status** | Accepted |
+| **Date** | 2026-11-12 |
+| **Author** | агент |
+| **Decided by** | агент по поручению владельца (2026-11-12); правило «люди проверки не обходят» - владелец 2026-11-11 |
+| **Tags** | deploy, ingress, security, ci |
+
+## Context
+- Один кластер `malinina`, одна база `bfdb` (ADR-023); разработчик один.
+- TLS завершается на балансировщике DO, к узлам идёт http внутри VPC `default-tor1` (`10.118.0.0/20`) - принятый риск (ADR-030).
+- Балансировщик DO в режиме HTTP сам ставит `X-Forwarded-For`, `-Proto`, `-Port`.
+- `ingress-nginx` выведен апстримом из эксплуатации: после марта 2026 нет исправлений уязвимостей.
+- Классическая защита ветки не пускает прямой push бота; `GITHUB_TOKEN` не бывает участником обхода ruleset.
+
+## Options considered
+| Развилка | Выбрано | Отклонено и почему |
+| --- | --- | --- |
+| Окружения | одно, `production` | плюс staging: две базы и вдвое значений при одном разработчике; окружение на PR: динамические базы |
+| Адреса | один хост `malinina.ca`, `/api` - backend | `api.malinina.ca`: CORS и cookie между доменами, шире CSP |
+| Ingress | Traefik по Ingress API | `ingress-nginx`: без патчей; Gateway API на Cilium DOKS: не проверен, в чарте нет `HTTPRoute` |
+| Заголовки | базовые на ingress, CSP во frontend | всё в приложениях: `helmet` - зависимость, ответы ingress без заголовков; всё на ingress: CSP не знает inline-скрипты Next.js |
+| IP клиента | `X-Forwarded-For` балансировщика, доверие только VPC | PROXY protocol: только у регионального балансировщика, настройка с двух сторон |
+| Учётка бота | GitHub App и ruleset | `GITHUB_TOKEN`: не участник обхода; отдельная ветка или репозиторий манифестов: откат уже не `git revert` в `main` |
+
+## Decision
+### Окружение и адреса
+1. Окружение одно - `production`: namespace `bf`, Application на приложение (ADR-026), слоя окружений в `deploy/` нет; проверка до выката - локальная среда и e2e на `bf_test` (ADR-029, ADR-024).
+2. Один хост `malinina.ca`: `/` - frontend, `/api` - backend (префикс обслуживает backend, Traefik его не срезает); same-origin, без CORS.
+3. Витрина и админка делят origin, cookie и лимиты.
+4. UI ArgoCD наружу не публикуется (`kubectl port-forward`); служебный UI для браузера - поддомен своей записью (Grafana `log.malinina.ca`, ADR-017).
+### Ingress
+5. Контроллер - Traefik по Ingress API: Application `deploy/argocd/traefik.yaml`, chart `traefik` 42.3.1 (v3.7.17), namespace `traefik`, 2 реплики; версия меняется по ADR-006.
+6. Чарт `app` по умолчанию `ingress.className: traefik`.
+7. Service Traefik - балансировщик DO `REGIONAL`: сертификат по имени `malinina-ca`, протокол `http`, TLS-порт 443, редирект http -> https, hostname `malinina.ca`.
+8. Entrypoint `websecure` принимает http от балансировщика, свой TLS выключен.
+9. Срок и продление сертификата `malinina-ca` (до 2027-02-09) - CERT-1.
+### Заголовки
+10. Middleware `security-headers` (Traefik `headers`) на entrypoint `web` и `websecure`: HSTS `stsSeconds: 31536000` с `forceSTSHeader: true`, без `includeSubDomains` и `preload`; `nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`; `X-Frame-Options: DENY`.
+11. CSP задаёт frontend (ADR-011); в backend нет `helmet`.
+### IP клиента и лимиты
+12. PROXY protocol не включается; Traefik доверяет `X-Forwarded-*` только из `10.118.0.0/20` (`forwardedHeaders.trustedIPs` на обоих entrypoint).
+13. Лимит частоты - Middleware `rateLimit` чарта `app` на Ingress (`ingress.rateLimit`, значения с причиной в `deploy/apps/<app>/values.yaml`); клиент - крайняя правая запись `X-Forwarded-For` (`ipStrategy.depth: 1`).
+### Бот для коммита тега
+14. Бот - GitHub App `bf-tag-bot`: только Contents read and write, только репозиторий `FreyDv/bf`, без webhook; токен - `actions/create-github-app-token` v3.3.0, закреплён по SHA.
+15. Секреты Actions бота: `BOT_CLIENT_ID`, `BOT_APP_PRIVATE_KEY`; копия ключа - в менеджере паролей владельца.
+16. `main` защищает ruleset `main`: PR обязателен, проверки `ci`, `image`, `spec-guard`, `secret scan`, force-push и удаление запрещены (ADR-003); единственный участник обхода - этот App; люди обхода не получают; классической защиты нет.
+
+## Consequences
+- Плюс: поддерживаемый контроллер; заголовки в одном месте; same-origin без CORS.
+- Плюс: обход защиты `main` есть только у бота.
+- Минус: заголовки entrypoint получают только ответы с маршрутом; ответ без маршрута идёт без них (принято владельцем 2026-11-14).
+- Минус: HSTS без `includeSubDomains`: поддомены не защищены.
+- Минус: лимит считается на реплику: клиент получает до двух лимитов.
+- Минус: утечка закрытого ключа App даёт запись в `main`.
+
+## Confirmation
+- `pnpm charts:test` (`scripts/charts.test.ts`: «traefik Application», «app chart: ingress», «app chart: rate limit»).
+- Ruleset и бот: команды раздела Diagnose в `docs/runbooks/github-settings.md`.
+- Заголовки и IP клиента на кластере: `docs/runbooks/malinina-kubernetes.md`, разделы «Миграция ingress» и «Лимит частоты и IP клиента».
+
+## Revisit when
+- Появляется второе окружение (staging или preview).
+- Админке нужны свои cookie, лимиты или заголовки: отдельный origin.
+- Gateway API на Cilium DOKS проверен и работает.
+- Появляется второй разработчик: бот и ruleset вместе с ADR-026.
+- Traefik теряет поддержку или уязвимость не исправляется в разумный срок.
+- CERT-1 показал, что продление не автоматическое.
+
+## Related
+- ADR-003, ADR-006, ADR-011, ADR-017, ADR-023, ADR-024, ADR-026, ADR-029, ADR-030.
+- `docs/runbooks/malinina-kubernetes.md`, `docs/runbooks/github-settings.md`; backlog CERT-1.

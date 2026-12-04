@@ -27,7 +27,7 @@ type OperatorsOf<F> = F extends { readonly operators: readonly (infer O)[] }
   ? Extract<O, Operator>
   : never;
 
-/** A one-to-many relation takes exactly one of `some`, `none`, `every` (ADR-024 item 6). */
+/** A one-to-many relation takes exactly one of `some`, `none`, `every` (ADR-014 items 4, 5). */
 export type RelationManyFilter<N> = { some: N } | { none: N } | { every: N };
 
 type FieldFilter<F> =

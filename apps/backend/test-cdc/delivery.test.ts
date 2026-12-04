@@ -1,7 +1,7 @@
-// The delivery of CDC end to end (ADR-089 item 12, backlog TEST-5): the migrations of the repository on bf_test,
+// The delivery of CDC end to end (ADR-021 item 25, backlog TEST-5): the migrations of the repository on bf_test,
 // Debezium Server of compose.yaml with the settings file of the cluster (deploy/debezium), NATS of compose.yaml.
 // An outbox row reaches its stream under the subject of the row with the event id as Nats-Msg-Id; a change of another
-// published table reaches CDC as bf.<schema>.<table>; no outbox row reaches CDC. Runs as doadmin (ADR-089 item 9).
+// published table reaches CDC as bf.<schema>.<table>; no outbox row reaches CDC. Runs as doadmin (ADR-021 item 12).
 //
 //   pnpm local:up && pnpm cdc:test     the DB_* settings name bf_test (AGENTS.md); NATS_URL defaults to localhost
 import assert from 'node:assert/strict';
@@ -47,7 +47,7 @@ async function eventually(what: string, find: () => Promise<StoredMessage | unde
 }
 
 // node:test returns promises from describe and it; the runner awaits them itself.
-void describe('CDC delivery through Debezium (ADR-089 item 12)', () => {
+void describe('CDC delivery through Debezium (ADR-021 item 25)', () => {
   const db = new pg.Client({ connectionString: url });
   let nats: NatsLite;
   let createdCdc = false;

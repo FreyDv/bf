@@ -1,19 +1,19 @@
 # NATS JetStream (ADR-022, backlog NATS-1). Applied by hand once:
 #   kubectl apply -n argocd -f deploy/argocd/nats.yaml
 # ArgoCD does not watch this repository until the owner applies root.yaml (ARGOCD-2); after that the root Application
-# syncs this file (ADR-046). Until then this file is the whole source: the chart comes from the public Helm
+# syncs this file (ADR-026). Until then this file is the whole source: the chart comes from the public Helm
 # repository and the values are inline. Steps for the owner: docs/runbooks/malinina-kubernetes.md.
 #
-# Chart 2.15.2 (appVersion 2.15.2) was published 2026-10-29. ADR-005 needs 7 full days, so it was usable from
+# Chart 2.15.2 (appVersion 2.15.2) was published 2026-10-29. ADR-006 needs 7 full days, so it was usable from
 # 2026-11-05; on 2026-11-12 it is 14 days old. The server image below is the chart's own appVersion, and the other two
 # images (config reloader, nats-box) are the exact tags that chart version ships, so a chart bump moves all three
-# together. The ADR-034 exception does not cover this chart. `pnpm charts` renders exactly this chart with exactly
+# together. The ADR-006 exception does not cover this chart. `pnpm charts` renders exactly this chart with exactly
 # these values (scripts/charts-check.ts).
 #
-# Namespace `bf`, not a separate one: the log collector of ADR-043 watches `bf`, and ADR-038 has one environment.
-# ClusterIP only, no authentication by owner decision (ADR-082), see the runbook. Who may reach the client
-# port is the NetworkPolicy in `extraResources` below (NATS-4, ADR-081).
-# The streams are not created here: deploy/argocd/nats-streams.yaml applies them from git (NATS-5, ADR-089 item 5).
+# Namespace `bf`, not a separate one: the log collector of ADR-016 watches `bf`, and ADR-027 has one environment.
+# ClusterIP only, no authentication by owner decision (ADR-030), see the runbook. Who may reach the client
+# port is the NetworkPolicy in `extraResources` below (NATS-4, ADR-022).
+# The streams are not created here: deploy/argocd/nats-streams.yaml applies them from git (NATS-5, ADR-021 item 16).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -91,7 +91,7 @@ spec:
                   seccompProfile:
                     type: RuntimeDefault
         # The metrics exporter, a sidecar of the server pod on port 7777 (container port named `prom-metrics`), scraped by the
-        # Prometheus of the `monitoring` namespace (ADR-083, MON-1). The NetworkPolicy below lets in that namespace alone.
+        # Prometheus of the `monitoring` namespace (ADR-017, MON-1). The NetworkPolicy below lets in that namespace alone.
         # The exporter reads the monitor port 8222 inside the pod, so that port stays closed to everyone else.
         promExporter:
           enabled: true
@@ -105,10 +105,10 @@ spec:
               allowPrivilegeEscalation: false
               capabilities:
                 drop: [ALL]
-        # The chart has no networkPolicy value, so the policy goes through extraResources (ADR-081). Ingress only:
-        # egress stays open (ADR-082), and an Egress type here would cut DNS. The selector names the component, because
+        # The chart has no networkPolicy value, so the policy goes through extraResources (ADR-022). Ingress only:
+        # egress stays open (ADR-030), and an Egress type here would cut DNS. The selector names the component, because
         # name and instance alone also match nats-box and the helm test pod. 4222 has a rule for the apps and 7777
-        # (the exporter, ADR-083) one for the namespace `monitoring` alone; the monitor port 8222 (also on Service
+        # (the exporter, ADR-017) one for the namespace `monitoring` alone; the monitor port 8222 (also on Service
         # nats-headless) and 6222 stay closed to other pods; kubelet probes are host traffic, which Cilium admits. prune
         # is false on this Application, so deleting the policy from these values leaves it in the cluster until someone
         # deletes it by hand.
@@ -132,7 +132,7 @@ spec:
                       port: 4222
                   from:
                     # A release that needs NATS adds its name to this list (a worker release later). Debezium
-                    # (CDC-2) must run in `bf` with this label: the label is a contract of ADR-081.
+                    # (CDC-2) must run in `bf` with this label: the label is a contract of ADR-022.
                     - podSelector:
                         matchExpressions:
                           - key: app.kubernetes.io/name
@@ -145,7 +145,7 @@ spec:
                         matchLabels:
                           app.kubernetes.io/name: nats
                           app.kubernetes.io/component: nats-box
-                # The metrics scrape (ADR-083): any pod of the namespace `monitoring`, none of `bf` or elsewhere. The namespace
+                # The metrics scrape (ADR-017): any pod of the namespace `monitoring`, none of `bf` or elsewhere. The namespace
                 # label is the one Kubernetes sets itself, so no pod can claim it.
                 - ports:
                     - protocol: TCP
@@ -162,7 +162,7 @@ spec:
       # A chart change never deletes a broker object by itself; removing one is a person's decision.
       prune: false
     syncOptions:
-      # The namespace is shared with the apps (ADR-038), so the Application creates it only if it is missing.
+      # The namespace is shared with the apps (ADR-027), so the Application creates it only if it is missing.
       - CreateNamespace=true
       - ServerSideApply=true
   # The API server fills these into the StatefulSet's volumeClaimTemplates after apply; the chart does not render

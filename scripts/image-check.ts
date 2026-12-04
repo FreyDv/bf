@@ -1,6 +1,6 @@
-// Image checks of CI (ADR-029) and the choice of what to build (ADR-028), as one runnable file so that the
+// Image checks of CI (ADR-025) and the choice of what to build (ADR-025), as one runnable file so that the
 // pinned tool images have one home (R4). hadolint and Trivy run as Docker images pinned by digest, not as
-// downloaded binaries (ADR-036); Docker is the only local requirement.
+// downloaded binaries (ADR-024); Docker is the only local requirement.
 //
 //   node scripts/image-check.ts lint [Dockerfile...]   hadolint; an error blocks (default: apps/*/Dockerfile)
 //   node scripts/image-check.ts secrets <image>        Trivy secret scan of the layers; a finding blocks
@@ -11,8 +11,8 @@ import { appendFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { touchesBackendContract } from './lib/backend-contract-files.ts';
 
-// Bump deliberately: a version older than the 7-day cooldown (ADR-005); `pnpm image:pins bump` writes its digest
-// once the image is past the cooldown (ADR-076).
+// Bump deliberately: a version older than the 7-day cooldown (ADR-006); `pnpm image:pins bump` writes its digest
+// once the image is past the cooldown (ADR-025).
 const HADOLINT =
   'hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d';
 const TRIVY =
@@ -83,7 +83,7 @@ function secrets(image: string): number {
   try {
     report = JSON.parse(result.stdout);
   } catch {
-    // A scanner that did not run proves nothing, so it blocks as well (ADR-029 item 2).
+    // A scanner that did not run proves nothing, so it blocks as well (ADR-025 item 18).
     console.error(`image-check secrets: Trivy gave no report for ${image}\n${result.stderr}`);
     return 1;
   }
@@ -141,7 +141,7 @@ function vulns(image: string): number {
       ),
     );
   } catch {
-    // ADR-029 item 3: vulnerabilities never block, so a scanner that could not run is a warning, not a failure.
+    // ADR-025 item 18: vulnerabilities never block, so a scanner that could not run is a warning, not a failure.
     console.log(
       `::warning::Trivy vulnerability scan gave no report for ${image}\n${result.stderr}`,
     );
@@ -189,7 +189,7 @@ function affected(): number {
       };
       const paths = new Set(listing.packages.items.map((item) => item.path));
       selected = all.filter((app) => paths.has(`apps/${app}`));
-      // The frontend image type-checks the backend files its contracts import (CONTRACT-2, ADR-057).
+      // The frontend image type-checks the backend files its contracts import (CONTRACT-2, ADR-012).
       if (touchesBackendContract(changed) && all.includes('frontend')) {
         selected = [...new Set([...selected, 'frontend'])];
       }

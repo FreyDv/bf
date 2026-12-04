@@ -1,8 +1,8 @@
-# Local environment (ADR-033). Defaults are for this machine only (ports bind to 127.0.0.1).
-# One login, as on the managed database (ADR-053, ADR-033): `doadmin` (no superuser; CREATEROLE, CREATEDB, REPLICATION,
+# Local environment (ADR-029). Defaults are for this machine only (ports bind to 127.0.0.1).
+# One login, as on the managed database (ADR-018, ADR-029): `doadmin` (no superuser; CREATEROLE, CREATEDB, REPLICATION,
 # BYPASSRLS) owns bf_dev and bf_test and is used by the app, the migrations, the tests and Debezium; the superuser
 # `postgres` only initialises the cluster.
-# Postgres 18.6 is the version running on DO, taken without the cooldown under ADR-034; the other tags pass the 7-day cooldown (ADR-005).
+# Postgres 18.6 is the version running on DO, taken without the cooldown under ADR-006; the other tags pass the 7-day cooldown (ADR-006).
 #
 # Fixed on purpose (LOCAL-2): the database names bf_dev and bf_test and the doadmin password bf_local_only live in
 # deploy/local/postgres/init/ and are read by Debezium below and by the tests (AGENTS.md, Commands), so neither is taken from the environment. The init files run only on an empty volume: after changing them, `pnpm local:reset`
@@ -75,7 +75,7 @@ services:
       timeout: 3s
       retries: 12
 
-  # The streams BF and CDC from the files the cluster's Job applies (deploy/nats-streams, ADR-089 item 5): created, or
+  # The streams BF and CDC from the files the cluster's Job applies (deploy/nats-streams, ADR-021 item 16): created, or
   # brought to the files, once NATS is healthy; then the container exits. A profile of its own, because `up --wait`
   # reads an exited container as a failure: `pnpm local:up` runs it with `docker compose run --rm nats-streams`.
   nats-streams:
@@ -94,7 +94,7 @@ services:
     restart: 'no'
 
   # The settings file of the cluster (deploy/debezium) with the local connection from the environment; it logs
-  # in as doadmin, the one login (ADR-089 item 9). Needs the migrations of the database (`pnpm db:migrate`: slot,
+  # in as doadmin, the one login (ADR-021 item 12). Needs the migrations of the database (`pnpm db:migrate`: slot,
   # publication, offsets table) and the streams BF and CDC; start with `pnpm local:cdc`.
   debezium:
     profiles: [cdc]

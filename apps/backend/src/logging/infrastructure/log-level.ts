@@ -1,4 +1,4 @@
-// The pino levels. The production value is OBS-2's (ADR-043 item 8); this only reads it.
+// The pino levels. The production value is OBS-2's (ADR-016 item 9); this only reads it.
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 

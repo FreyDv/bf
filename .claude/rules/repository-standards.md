@@ -30,7 +30,7 @@ These are the ones a session breaks most easily:
    exist - land it at its taxonomy home.
 7. **Vendored standard files are read-only**: anything the manifest marks `copy` and `docs/standards/vendor/**`.
    A deliberate change is a manifest `exceptions` entry with a reason, not a silent edit.
-8. **Supply chain** (R21, ADR-005): exact pins, a committed lockfile, a 7-day cooldown; workflow actions pinned by
+8. **Supply chain** (R21, ADR-006): exact pins, a committed lockfile, a 7-day cooldown; workflow actions pinned by
    digest; never `latest`.
 9. **Integration** (R23, ADR-003): base every branch on `main`, update by rebase, land by squash-merge; never
    force-push a shared branch.

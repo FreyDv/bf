@@ -1,5 +1,5 @@
 {{- if gt (int .Values.replicas) 1 }}
-{{- fail "replicas: a slot has one reader (ADR-023), so at most 1" }}
+{{- fail "replicas: a slot has one reader (ADR-021), so at most 1" }}
 {{- end }}
 {{- $db := .Values.database }}
 apiVersion: apps/v1
@@ -10,7 +10,7 @@ metadata:
     app.kubernetes.io/name: debezium
 spec:
   replicas: {{ .Values.replicas }}
-  # The old pod stops before the new one starts: two readers of one slot fail (ADR-023).
+  # The old pod stops before the new one starts: two readers of one slot fail (ADR-021).
   strategy:
     type: Recreate
   selector:
@@ -21,7 +21,7 @@ spec:
       labels:
         app.kubernetes.io/name: debezium
       annotations:
-        # A change of the settings file, the CA or the password restarts the pod (ADR-023).
+        # A change of the settings file, the CA or the password restarts the pod (ADR-021).
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         checksum/secret: {{ .Files.Get "secret.yaml" | sha256sum }}
     spec:
@@ -51,7 +51,7 @@ spec:
               value: verify-full
             - name: DEBEZIUM_SOURCE_DATABASE_SSLROOTCERT
               value: /debezium/ca/ca.crt
-            # <database>_slot, as the migration names them (ADR-093 item 1).
+            # <database>_slot, as the migration names them (ADR-021 item 2).
             - name: DEBEZIUM_SOURCE_SLOT_NAME
               value: {{ printf "%s_slot" $db.name | quote }}
             - name: DEBEZIUM_SOURCE_PUBLICATION_NAME

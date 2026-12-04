@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.e2e.test.ts', 'test/**/*.e2e.test.ts'],
     exclude: ['**/node_modules/**', '**/dist/**'],
-    // One schema per test file (@bf/test-db, ADR-071), so files may run side by side.
+    // One schema per test file (@bf/test-db, ADR-015), so files may run side by side.
     testTimeout: 20_000,
     hookTimeout: 20_000,
   },

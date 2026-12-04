@@ -1,4 +1,4 @@
-// Test database access shared by every package (ADR-071, ADR-039 item 5, TST-3). A test never reaches a database
+// Test database access shared by every package (ADR-015 items 16-19, TST-3). A test never reaches a database
 // before the guard has passed twice: the configured DB_NAME must name a test database, and so must the database the
 // server reports once connected. The helper returns a pg Pool; a consumer wraps Drizzle around it itself.
 //
@@ -24,7 +24,7 @@ export interface Queryable {
   query(text: string): Promise<{ rows: { name?: unknown }[] }>;
 }
 
-/** TST-3, second step: the database the server reports (ADR-051 item 6), checked before any other statement. */
+/** TST-3, second step: the database the server reports (ADR-014 item 33), checked before any other statement. */
 export async function assertConnectedToTestDatabase(connection: Queryable): Promise<void> {
   const { rows } = await connection.query('select current_database() as name');
   const name = rows[0]?.name;
@@ -119,9 +119,9 @@ export async function openTestSchema(options: TestSchemaOptions): Promise<TestDa
 }
 
 /**
- * Mode 2, the shared schema of `bf_test` (ADR-039 item 5.1): the schema `DB_SCHEMA` names, already filled by the
- * app's real migrations before the run (`pnpm test:e2e` applies them, ADR-071). Creates and drops nothing: the test
- * removes the rows it made (TST-3), and files run one after another (ADR-039 item 5.2, the e2e preset of
+ * Mode 2, the shared schema of `bf_test` (ADR-015 item 18): the schema `DB_SCHEMA` names, already filled by the
+ * app's real migrations before the run (`pnpm test:e2e` applies them, ADR-015). Creates and drops nothing: the test
+ * removes the rows it made (TST-3), and files run one after another (ADR-015 item 10, the e2e preset of
  * `@bf/config/vitest`). This is the contract of the mode; its first user comes with the first migration.
  */
 export async function openSharedTestDatabase(

@@ -1,4 +1,4 @@
-// Retention of the images in GHCR (GHCR-1, ADR-074, ADR-026 item 7). For every app with deploy/apps/<app>/image.yaml
+// Retention of the images in GHCR (GHCR-1, ADR-025 items 21, 22). For every app with deploy/apps/<app>/image.yaml
 // the package ghcr.io/<owner>/bf-<app> keeps:
 //   - the tag image.yaml names now, and the last KEEP_SHAS distinct tags image.yaml named in its git history (what a
 //     rollback by revert can return to, docs/runbooks/argocd.md);
@@ -143,7 +143,7 @@ const INDEX_TYPES = [
   'application/vnd.docker.distribution.manifest.v2+json',
 ].join(', ');
 
-/** The digests an index points at; read anonymously, the packages are public (ADR-026 item 2). */
+/** The digests an index points at; read anonymously, the packages are public (ADR-025 item 1). */
 async function indexChildren(
   image: string,
   digests: readonly string[],

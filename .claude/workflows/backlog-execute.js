@@ -40,7 +40,7 @@ const RULES = `Hard rules for this run:
 - Work only on branch ${branch}. Never push, never open or merge a PR, never switch branches, never rewrite history.
 - Commits: Conventional Commits, one logical change each, ASCII hyphen only, NO AI or tool attribution, never --no-verify.
 - Never write to a remote database or the DO account beyond the cluster; deliver a file instead. The cluster itself
-  is not production (ADR-059): kubectl, helm, argocd, kubeseal are allowed, desired state still goes through deploy/. No new dependency unless
+  is not production (ADR-005): kubectl, helm, argocd, kubeseal are allowed, desired state still goes through deploy/. No new dependency unless
   a decision above names it and its ADR is part of this change.
 - Do not write specs/**/spec.md or docs/discovery/** - the orchestrator owns those (elicitation guard).
 - Never edit docs/standards/vendor/** or a vendored file; never loosen .dependency-cruiser.mjs.

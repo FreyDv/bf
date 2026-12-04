@@ -1,9 +1,9 @@
-// Image pins by digest (IMG-1, ADR-076, ADR-027 item 1, ADR-036): the node base of every app Dockerfile and the
+// Image pins by digest (IMG-1, ADR-025 item 7, ADR-024): the node base of every app Dockerfile and the
 // hadolint and Trivy images of scripts/image-check.ts are written `<repo>:<tag>@sha256:<digest>`.
 //
 //   node scripts/image-pins.ts check            no network: the node tag equals .nvmrc, one digest for all of them
 //   node scripts/image-pins.ts bump [--dry-run] for each pin, the digest the registry serves for the same tag now;
-//                                               it is written only once the image is at least 7 days old (ADR-005).
+//                                               it is written only once the image is at least 7 days old (ADR-006).
 //                                               --dry-run exits 1 when a bump is due, 0 when none is.
 //
 // A tag changes by hand (a new .nvmrc, a new hadolint or Trivy release); `bump` then fills its digest. Docker Hub is

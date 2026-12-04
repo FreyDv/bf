@@ -63,7 +63,7 @@ and whether they are done; which rows and records it unblocks or changes; which 
 contradict or need to supersede; which other specs or files must move with it (spec-impact style).` },
   { key: 'external', prompt: `Lens: outside facts. Only if ${id} involves an external product, service, library, chart,
 version or price: find current stable versions with release dates (the repo needs a 7-day cooldown and exact pins,
-ADR-005), prices relevant to the cloud budget, known limits and the official docs for the options the owner will
+ADR-006), prices relevant to the cloud budget, known limits and the official docs for the options the owner will
 weigh. Use web search. If ${id} has no external element, return relevant=false at once with empty arrays.` },
 ]
 
@@ -108,7 +108,7 @@ const BRIEF = {
     },
     plan: { type: 'array', items: { type: 'object', properties: { step: { type: 'string' }, files: { type: 'array', items: { type: 'string' } } }, required: ['step'] } },
     gatedWrites: { type: 'array', items: { type: 'string' }, description: 'paths under specs/**/spec.md or docs/discovery/** this item writes' },
-    liveActions: { type: 'array', items: { type: 'string' }, description: 'anything touching the cluster (allowed, ADR-059), the DO account or a remote DB (owner only)' },
+    liveActions: { type: 'array', items: { type: 'string' }, description: 'anything touching the cluster (allowed, ADR-005), the DO account or a remote DB (owner only)' },
     newDependencies: { type: 'array', items: { type: 'string' } },
     backend: { type: 'boolean', description: 'true if apps/backend or packages used by it change' },
     verification: { type: 'array', items: { type: 'string' }, description: 'commands that prove the DoD' },

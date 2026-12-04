@@ -1,4 +1,4 @@
-// Proves which files select the contract typecheck (ADR-057) and that the step acts only on a pull request that
+// Proves which files select the contract typecheck (ADR-012) and that the step acts only on a pull request that
 // changes one of them. Fixtures are throwaway git repositories; nothing here runs Turborepo.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -72,7 +72,7 @@ describe('which files are backend contract files', () => {
   });
 });
 
-// ADR-058: the cache sees a DTO edit through `inputs` in these two files; they are JSON and cannot import the module.
+// ADR-012: the cache sees a DTO edit through `inputs` in these two files; they are JSON and cannot import the module.
 describe('turbo inputs of the tasks that compile backend contract files', () => {
   const root = '$TURBO_ROOT$/';
   const globs = BACKEND_CONTRACT_TURBO_GLOBS.map((glob) => glob.slice(root.length));
@@ -94,7 +94,7 @@ describe('turbo inputs of the tasks that compile backend contract files', () => 
       ));
   }
 
-  // ADR-065: `next build` checks the frontend types too, so a DTO edit must miss its cache; contracts has no build.
+  // ADR-012: `next build` checks the frontend types too, so a DTO edit must miss its cache; contracts has no build.
   const tasksOf: Record<string, string[]> = {
     'packages/contracts': ['lint', 'typecheck'],
     'apps/frontend': ['build', 'lint', 'typecheck'],
@@ -114,7 +114,7 @@ describe('turbo inputs of the tasks that compile backend contract files', () => 
     });
   }
 
-  it('keeps the dependencies of the tasks in the root file, where ADR-009 has the graph', () => {
+  it('keeps the dependencies of the tasks in the root file, where ADR-008 has the graph', () => {
     const rootConfig = JSON.parse(readFileSync(join(repositoryRoot, 'turbo.json'), 'utf8'));
     assert.deepEqual(rootConfig.tasks.typecheck, { dependsOn: ['^build'] });
     assert.deepEqual(rootConfig.tasks.lint, { dependsOn: ['^build'] });

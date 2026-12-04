@@ -5,7 +5,7 @@ metadata:
   labels:
     {{- include "app.labels" . | nindent 4 }}
   annotations:
-    # After the migration Job (wave 0): a failed migration leaves the running version in place (ADR-047).
+    # After the migration Job (wave 0): a failed migration leaves the running version in place (ADR-026).
     argocd.argoproj.io/sync-wave: "1"
 spec:
   replicas: {{ .Values.replicas }}
@@ -18,8 +18,8 @@ spec:
         {{- include "app.selectorLabels" . | nindent 8 }}
       {{- if or .Values.secret.encryptedData .Values.dbCa.pem }}
       annotations:
-        # A new secret or CA restarts the pods: environment is read once at start (ADR-019). Only what the Deployment
-        # itself gets is hashed: an extra secret it does not read restarts nothing (ADR-061).
+        # A new secret or CA restarts the pods: environment is read once at start (ADR-026). Only what the Deployment
+        # itself gets is hashed: an extra secret it does not read restarts nothing (ADR-018).
         {{- if .Values.secret.encryptedData }}
         checksum/secret: {{ toYaml .Values.secret.encryptedData | sha256sum }}
         {{- end }}

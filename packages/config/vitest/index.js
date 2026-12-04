@@ -1,7 +1,7 @@
 import swc from 'unplugin-swc';
 import { defineConfig, mergeConfig } from 'vitest/config';
 
-// esbuild cannot emit decorator metadata, which Nest needs (ADR-016), so SWC compiles tests.
+// esbuild cannot emit decorator metadata, which Nest needs (ADR-015), so SWC compiles tests.
 const swcPlugin = () =>
   swc.vite({
     module: { type: 'es6' },
@@ -14,7 +14,7 @@ const swcPlugin = () =>
 
 /**
  * Unit preset for a Nest app: `src/**\/*.test.ts` without `*.e2e.test.ts`, which needs Postgres and runs under
- * `test:e2e` (nestVitestE2e, ADR-039 item 1.1, ADR-071).
+ * `test:e2e` (nestVitestE2e, ADR-015 item 8).
  */
 export function nestVitest(overrides = {}) {
   return mergeConfig(
@@ -31,7 +31,7 @@ export function nestVitest(overrides = {}) {
 
 /**
  * End-to-end preset for a Nest app: only `*.e2e.test.ts`, files one after another because they share the schema of
- * `bf_test` (ADR-039 item 5.2), and timeouts that fit a database round trip (ADR-071).
+ * `bf_test` (ADR-015 item 10), and timeouts that fit a database round trip (ADR-015).
  */
 export function nestVitestE2e(overrides = {}) {
   return mergeConfig(

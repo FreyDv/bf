@@ -1,6 +1,6 @@
-// compile(binding, filter): the SQL fragment of a filter (ADR-024, ADR-050 item 7). Built with the `sql` template
+// compile(binding, filter): the SQL fragment of a filter (ADR-014 item 28). Built with the `sql` template
 // and `exists()`/`notExists()`: a value is always a parameter (QRY-15), a column and a table come only from the
-// binding, and `sql.raw` is not used (`sql.identifier` only for the names of an aliased table, ADR-069). Scope is the caller's: `and(scope, compile(...))` (QRY-17).
+// binding, and `sql.raw` is not used (`sql.identifier` only for the names of an aliased table, ADR-014). Scope is the caller's: `and(scope, compile(...))` (QRY-17).
 import { type Column, type SQL, Table, exists, notExists, sql } from 'drizzle-orm';
 import {
   type FilterLimits,
@@ -154,7 +154,7 @@ const compileNode = (binding: FilterBinding, value: unknown, path: Path): SQL =>
 };
 
 // The `sql` template renders an aliased table (`alias()` of drizzle-orm) as its alias alone, which names no table
-// in a `from`. An alias is therefore written as `from <schema>.<original> <alias>` (ADR-069); every name comes from
+// in a `from`. An alias is therefore written as `from <schema>.<original> <alias>` (ADR-014); every name comes from
 // the table of the binding and goes through `sql.identifier`. A plain table renders as before.
 // `Table.Symbol` is internal to drizzle-orm and missing from its typings; the four keys are what the dialect's own
 // renderer reads (0.45.4, sql/sql.js), so the shape is stated here once.
@@ -203,7 +203,7 @@ const compileQuantifier = (relation: RelationBinding, entry: unknown, path: Path
 
 /**
  * The SQL of a filter, to be put under `where` as `and(scope, compile(...))`. Throws on a filter that breaks a
- * limit of QRY-16 (checked again here, ADR-050 item 6) or does not fit the spec, which `toZod` would have
+ * limit of QRY-16 (checked again here, ADR-014 item 21) or does not fit the spec, which `toZod` would have
  * rejected: reaching this point with one is a programming error (ERR-3), not a business outcome.
  */
 export function compile<S extends FilterSpec>(

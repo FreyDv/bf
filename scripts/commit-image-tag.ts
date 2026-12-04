@@ -1,4 +1,4 @@
-// The tag job of the ci workflow (DEPLOY-1, ADR-030, ADR-038 item 8): writes the commit SHA that `publish` just pushed
+// The tag job of the ci workflow (DEPLOY-1, ADR-026 item 17): writes the commit SHA that `publish` just pushed
 // into deploy/apps/<app>/image.yaml of every app and commits it to `main` as the GitHub App bf-tag-bot. ArgoCD polls
 // Git, so that commit is the rollout; a revert of it is the rollback (docs/runbooks/argocd.md).
 //

@@ -1,17 +1,17 @@
 name: ci
 
-# ADR-018, ADR-036. Three jobs with separate rights:
+# ADR-024. Three jobs with separate rights:
 #   ci       the required check: tsc -> prettier -> eslint -> boundaries -> unit -> e2e -> migrations, then the chart.
 #            e2e runs only once a package defines `test:e2e`; migrations only when a pull request touches them.
-#   image    hadolint, then a build without push and a scan of the layers, on pull requests and `main` (ADR-028, ADR-029).
-#   publish  push to `main` only, needs the two above, the only job that may write packages (ADR-026).
+#   image    hadolint, then a build without push and a scan of the layers, on pull requests and `main` (ADR-025).
+#   publish  push to `main` only, needs the two above, the only job that may write packages (ADR-025).
 # Triggers are `push` to `main` and `pull_request`, never `pull_request_target`. Folds in the former `boundaries`
-# workflow (ENF-1, ADR-014).
+# workflow (ENF-1, ADR-013).
 on:
   push:
     branches: [main]
-    # The bot commits the image tag here (ADR-030). A GitHub App token starts workflows, so without this a tag commit
-    # would build, publish and commit a new tag forever (ADR-019, ADR-038). ArgoCD polls Git and needs no run.
+    # The bot commits the image tag here (ADR-026). A GitHub App token starts workflows, so without this a tag commit
+    # would build, publish and commit a new tag forever (ADR-026, ADR-027). ArgoCD polls Git and needs no run.
     paths-ignore:
       - deploy/apps/*/image.yaml
   pull_request:
@@ -41,13 +41,13 @@ jobs:
           package-manager-cache: false
       - name: Install pnpm
         # Node 26 does not bundle corepack: the script installs the version and checks the hash pinned in
-        # `packageManager` of package.json (CI-3, ADR-072).
+        # `packageManager` of package.json (CI-3, ADR-006).
         run: node scripts/install-pnpm.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          # Local Turborepo cache only; no remote cache service (ADR-009).
+          # Local Turborepo cache only; no remote cache service (ADR-008).
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
@@ -62,7 +62,7 @@ jobs:
           fi
 
       - name: Contracts are generated
-        # ADR-035: the committed `AppRouter` type must equal what the routers produce; before typecheck, which reads it.
+        # ADR-012: the committed `AppRouter` type must equal what the routers produce; before typecheck, which reads it.
         run: pnpm contracts:check
 
       # Pull requests check what they touch; a push to `main` checks everything.
@@ -73,11 +73,11 @@ jobs:
       - name: ESLint
         run: pnpm turbo run lint ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       - name: Contracts of a DTO-only change
-        # ADR-057: `--affected` does not reach frontend from backend DTO files; a push to `main` runs everything.
+        # ADR-012: `--affected` does not reach frontend from backend DTO files; a push to `main` runs everything.
         if: github.event_name == 'pull_request'
         run: pnpm contracts:typecheck
       - name: Architecture boundaries
-        # From the root, outside Turborepo (ADR-009): a violation cannot hide behind a cache hit.
+        # From the root, outside Turborepo (ADR-008): a violation cannot hide behind a cache hit.
         run: pnpm deps
       - name: Boundary rules fire on violations
         run: pnpm deps:test
@@ -87,19 +87,19 @@ jobs:
         # The check itself on fixtures, against a real Postgres container; Docker is on the runner.
         run: pnpm migrations:test
       - name: Secret sealing script
-        # Fake kubeseal; the case with the real kubeseal skips here, it is not installed on the runner (ADR-060).
+        # Fake kubeseal; the case with the real kubeseal skips here, it is not installed on the runner (ADR-028).
         run: pnpm secrets:seal:test
       - name: Image tag script
-        # The tag job's script against real git repositories (DEPLOY-1, ADR-030); helm is faked, git is real.
+        # The tag job's script against real git repositories (DEPLOY-1, ADR-026); helm is faked, git is real.
         run: pnpm image:tag:test
       - name: pnpm install script
-        # The hash check refuses a tarball that differs from the pin (CI-3, ADR-072); npm is faked.
+        # The hash check refuses a tarball that differs from the pin (CI-3, ADR-006); npm is faked.
         run: pnpm pnpm:install:test
       - name: GHCR retention plan
-        # What the weekly cleanup keeps: the tag of image.yaml, rollback tags, kept index children (GHCR-1, ADR-074).
+        # What the weekly cleanup keeps: the tag of image.yaml, rollback tags, kept index children (GHCR-1, ADR-025).
         run: pnpm ghcr:retention:test
       - name: Image pins
-        # The node tag of the Dockerfiles equals .nvmrc and one digest pins it everywhere (IMG-1, ADR-076); no network.
+        # The node tag of the Dockerfiles equals .nvmrc and one digest pins it everywhere (IMG-1, ADR-025); no network.
         run: pnpm image:pins check && pnpm image:pins:test
       - name: Unit tests
         run: pnpm turbo run test ${{ github.event_name == 'pull_request' && '--affected' || '' }}
@@ -110,14 +110,14 @@ jobs:
           count=$(pnpm turbo run test:e2e ${{ github.event_name == 'pull_request' && '--affected' || '' }} --dry=json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).tasks.filter((t) => t.task === 'test:e2e' && t.command !== '<NONEXISTENT>').length")
           echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: Postgres and NATS
-        # From compose.yaml, the local environment (ADR-033, ADR-036): no `cdc` profile, `--wait` holds until the
+        # From compose.yaml, the local environment (ADR-029, ADR-024): no `cdc` profile, `--wait` holds until the
         # health checks pass. The database is bf_test, so the TST-3 guard of the tests lets them run.
         if: steps.e2e.outputs.count != '0'
         run: pnpm local:up
       - name: End-to-end tests
         if: steps.e2e.outputs.count != '0'
         env:
-          # doadmin, the one login of the app, the migrations and the tests (ADR-053, ADR-033): it owns bf_test and may
+          # doadmin, the one login of the app, the migrations and the tests (ADR-018, ADR-029): it owns bf_test and may
           # create the per-file schemas of @bf/test-db; the password is the dummy of deploy/local/postgres/init.
           DB_HOST: 127.0.0.1
           DB_PORT: '5432'
@@ -129,8 +129,8 @@ jobs:
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm turbo run test:e2e --concurrency=1 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       - name: CDC delivery
-        # ADR-089 item 12 (TEST-5): the migrations on bf_test, Debezium of compose.yaml with the settings file of the
-        # cluster, an outbox row to its stream and a table change to CDC. doadmin, as on the cluster (ADR-089 item 9).
+        # ADR-021 item 25 (TEST-5): the migrations on bf_test, Debezium of compose.yaml with the settings file of the
+        # cluster, an outbox row to its stream and a table change to CDC. doadmin, as on the cluster (ADR-021 item 12).
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: '5432'
@@ -142,13 +142,13 @@ jobs:
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm local:up && pnpm cdc:test
       - name: Migrations
-        # Only a pull request, and the script itself skips when no migration file changed (ADR-018).
+        # Only a pull request, and the script itself skips when no migration file changed (ADR-024).
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: origin/${{ github.base_ref }}
         run: pnpm migrations:check
       - name: Helm chart
-        # Only when the deploy files changed on a pull request (ADR-019); Helm is preinstalled on the runner.
+        # Only when the deploy files changed on a pull request (ADR-026); Helm is preinstalled on the runner.
         if: github.event_name != 'pull_request' || steps.deploy.outputs.changed == 'true'
         run: |
           pnpm charts
@@ -174,10 +174,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Which images
         id: apps
-        # A pull request builds the apps it affects; `main` builds all of them (ADR-028, ADR-036).
+        # A pull request builds the apps it affects; `main` builds all of them (ADR-025, ADR-024).
         run: node scripts/image-check.ts affected
       - name: Dockerfile lint
-        # hadolint, every Dockerfile, on pull requests and `main`; an error blocks (ADR-029).
+        # hadolint, every Dockerfile, on pull requests and `main`; an error blocks (ADR-025).
         run: node scripts/image-check.ts lint
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -222,14 +222,14 @@ jobs:
         run: node scripts/image-check.ts vulns bf-frontend:ci
 
   publish:
-    # Only a push to `main`, and only after the code checks and the image checks passed (ADR-026, ADR-028).
+    # Only a push to `main`, and only after the code checks and the image checks passed (ADR-025).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [ci, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: write # the only job with this right (ADR-026)
+      packages: write # the only job with this right (ADR-025)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -243,9 +243,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Per app, in this order (ADR-036): build and load from the cache `image` filled, scan the loaded layers,
+      # Per app, in this order (ADR-024): build and load from the cache `image` filled, scan the loaded layers,
       # then push from the same cache with SBOM and provenance, then pull anonymously. A secret in a layer stops
-      # the run before anything is pushed. The tag is the commit SHA, never `latest` (ADR-018, ADR-026).
+      # the run before anything is pushed. The tag is the commit SHA, never `latest` (ADR-024, ADR-025).
       - name: Metadata backend
         id: meta-backend
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -279,9 +279,9 @@ jobs:
           sbom: true
           provenance: mode=max
       - name: Pull backend anonymously
-        # ADR-026: the cluster pulls without a secret, so the package must be public. A fresh Docker config has no login.
+        # ADR-025: the cluster pulls without a secret, so the package must be public. A fresh Docker config has no login.
         # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
-        # with growing waits; it stays a check, a package that is not public still fails it (ADR-026).
+        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
         run: |
           for wait in 5 10 20 40 stop; do
             if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-backend:${{ github.sha }}; then exit 0; fi
@@ -323,7 +323,7 @@ jobs:
           provenance: mode=max
       - name: Pull frontend anonymously
         # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
-        # with growing waits; it stays a check, a package that is not public still fails it (ADR-026).
+        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
         run: |
           for wait in 5 10 20 40 stop; do
             if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-frontend:${{ github.sha }}; then exit 0; fi
@@ -332,7 +332,7 @@ jobs:
           done
 
   tag:
-    # Commits the published SHA into deploy/apps/*/image.yaml as the GitHub App bf-tag-bot (ADR-030, ADR-038 item 8):
+    # Commits the published SHA into deploy/apps/*/image.yaml as the GitHub App bf-tag-bot (ADR-026 item 17):
     # that commit is the rollout, ArgoCD polls Git. It needs `publish`, so it runs only when the images were
     # pushed and pulled; when publish fails no tag is written and the running version stays.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

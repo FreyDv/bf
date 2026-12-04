@@ -1,4 +1,4 @@
-// `pnpm db:schema [--check]` (ADR-092 item 6, R24): database/schema/<name>.sql is `drizzle-kit export --sql` of each
+// `pnpm db:schema [--check]` (ADR-019 items 12, 13, R24): database/schema/<name>.sql is `drizzle-kit export --sql` of each
 // persistence model, headed by `-- pair: <the .ts file>`; the .ts file names the .sql back, and
 // scripts/schema-pair.mjs checks the pair. With --check nothing is written: a file that differs, is missing or has no
 // model fails the run (the migration check calls it).

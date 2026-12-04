@@ -1,15 +1,15 @@
-# postgres_exporter in front of the managed database bfdb (ADR-083 item 10, ADR-086): the statistics only a query
+# postgres_exporter in front of the managed database bfdb (ADR-017 items 13, 14): the statistics only a query
 # sees - connections by state against the limit, transactions and rows per second, the cache hit ratio, the size of
 # each database, locks, deadlocks, temporary files, the oldest open transaction, and the replication slots with the
 # WAL they hold (the alert on retained WAL, CDC-3). Prometheus scrapes it (job `postgres-exporter` in
 # deploy/monitoring/prometheus-values.yaml). The root Application (root.yaml) reads this directory of `main`, so
 # merging this file creates the Application.
 #
-# Chart 8.2.5 (appVersion v0.20.1) was published 2026-11-10 and passed the 7 full days of ADR-005 on 2026-11-17; it is
-# the newest version. No digest is pinned for a third-party chart (ADR-076 covers only our own Dockerfiles).
+# Chart 8.2.5 (appVersion v0.20.1) was published 2026-11-10 and passed the 7 full days of ADR-006 on 2026-11-17; it is
+# the newest version. No digest is pinned for a third-party chart (ADR-025 covers only our own Dockerfiles).
 # `pnpm charts` renders exactly this chart with exactly these values (scripts/charts-check.ts).
 #
-# It logs in as doadmin, the one login of bfdb (ADR-053, ADR-086), over the
+# It logs in as doadmin, the one login of bfdb (ADR-018, ADR-017), over the
 # private host with `verify-full` against the CA of the DigitalOcean project. The password (Secret bfdb-monitoring) and
 # the CA (ConfigMap bfdb-ca) come from deploy/monitoring/bfdb/, a source of the Application prometheus, which needs
 # both too; this pod waits until they exist.
@@ -46,7 +46,7 @@ spec:
             passwordSecret:
               name: bfdb-monitoring
               key: DATA_SOURCE_PASS
-            # The certificate names the private host (runbook bfdb-postgres.md), so the name is checked too (ADR-053).
+            # The certificate names the private host (runbook bfdb-postgres.md), so the name is checked too (ADR-018).
             sslmode: verify-full
             extraParams: sslrootcert=/etc/bfdb-ca/ca.crt
           # _dodb is DigitalOcean's own database: doadmin may not connect to it, and its size is not ours to watch.

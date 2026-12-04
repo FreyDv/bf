@@ -1,6 +1,6 @@
--- Run by the migration runner after every run, in one transaction (ADR-088 item 5, ADR-092 item 4). The publication
--- <database>_slot (ADR-093 item 1) holds every table of the schema app and public.cdc_heartbeat (ADR-089 item 2);
--- every table of app except deo has REPLICA IDENTITY FULL (ADR-089 item 3). Each is changed only where it differs, so
+-- Run by the migration runner after every run, in one transaction (ADR-019 items 14-17, 20, 21). The publication
+-- <database>_slot (ADR-021 item 2) holds every table of the schema app and public.cdc_heartbeat (ADR-021 item 3);
+-- every table of app except deo has REPLICA IDENTITY FULL (ADR-021 item 4). Each is changed only where it differs, so
 -- a run with nothing new changes nothing.
 DO $$
 DECLARE

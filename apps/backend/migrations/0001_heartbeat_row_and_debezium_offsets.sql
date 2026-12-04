@@ -1,7 +1,7 @@
--- The one heartbeat row Debezium updates every minute (ADR-089 item 8, ADR-093 item 3).
+-- The one heartbeat row Debezium updates every minute (ADR-021 items 8, 20).
 INSERT INTO public.cdc_heartbeat (id, ts) VALUES (1, now());
 --> statement-breakpoint
--- Debezium's offsets (ADR-089 item 10, ADR-093 item 4): the DDL is Debezium's own default for JdbcOffsetBackingStore,
+-- Debezium's offsets (ADR-021 item 9): the DDL is Debezium's own default for JdbcOffsetBackingStore,
 -- so Debezium finds the table and creates nothing. The schema stays outside the publication.
 CREATE SCHEMA debezium;
 --> statement-breakpoint

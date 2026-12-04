@@ -1,4 +1,4 @@
-# The nats CLI of the image the nats chart ships for nats-box (deploy/argocd/nats.yaml), pinned by digest (ADR-005).
+# The nats CLI of the image the nats chart ships for nats-box (deploy/argocd/nats.yaml), pinned by digest (ADR-006).
 image:
   repository: natsio/nats-box
   tag: 0.20.0

@@ -1,4 +1,4 @@
-# ArgoCD managing itself (ADR-019 item 1, ADR-046, backlog ARGOCD-1). Applied by hand once with root.yaml (ARGOCD-2);
+# ArgoCD managing itself (ADR-026 item 6, backlog ARGOCD-1). Applied by hand once with root.yaml (ARGOCD-2);
 # after that the root Application keeps it in line with this file.
 #
 # Two sources: the chart from the public Helm repository at the pinned version, and this repository as `$values`, so
@@ -10,7 +10,7 @@
 # CRDs are not in the chart's output (crds.install is false in the values file) and are not synced: they are applied by
 # hand, and before every chart bump (runbook docs/runbooks/argocd.md).
 #
-# Chart 10.11.6 (app v3.5.6) is the version the cluster runs; ADR-005's window is long passed. Upgrade = change
+# Chart 10.11.6 (app v3.5.6) is the version the cluster runs; ADR-006's window is long passed. Upgrade = change
 # targetRevision here and apply the CRD step; rollback = git revert. Helm upgrade, rollback and uninstall of the
 # `argocd` release are forbidden from ARGOCD-2 on: the Helm record stays, but ArgoCD owns the objects.
 apiVersion: argoproj.io/v1alpha1

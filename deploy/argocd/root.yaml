@@ -1,4 +1,4 @@
-# Root Application (ADR-019 item 1, ADR-046, backlog ARGOCD-1): ArgoCD reads this directory of the public repository
+# Root Application (ADR-026 item 6, backlog ARGOCD-1): ArgoCD reads this directory of the public repository
 # over plain HTTPS (no credentials, runbook docs/runbooks/argocd.md) and applies every Application in it, so adding a
 # file here deploys it. Applied by hand once (ARGOCD-2), together with argo-cd.yaml:
 #   kubectl apply -n argocd -f deploy/argocd/root.yaml -f deploy/argocd/argo-cd.yaml
@@ -6,7 +6,7 @@
 # Excluded from the sync:
 # - argocd-values.yaml is a values file, not a Kubernetes object; argo-cd.yaml reads it as a value file.
 # Every other file is an Application, so merging a new one deploys it. traefik.yaml was excluded until TRAEFIK-2
-# (it held a certificate placeholder, ADR-046); it now names the certificate and is synced like the others.
+# (it held a certificate placeholder, ADR-026); it now names the certificate and is synced like the others.
 #
 # No prune and no selfHeal, and no resources-finalizer: deleting this Application must never delete what it deployed,
 # and a mistake in a file here must not remove an object by itself (the same rule as the Applications below it).

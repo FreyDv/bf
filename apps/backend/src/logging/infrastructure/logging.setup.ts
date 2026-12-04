@@ -8,7 +8,7 @@ import { AsyncLocalRequestContext } from './request-context.adapter.js';
 import { requestContextMiddleware } from './request-context.middleware.js';
 
 // Called from configureApp. Both middlewares go on the Express app with `app.use`, before what Nest and nestjs-trpc
-// mount (ADR-070): nestjs-trpc mounts in onModuleInit, which runs after Nest registers its own middleware, so the
+// mount (ADR-016): nestjs-trpc mounts in onModuleInit, which runs after Nest registers its own middleware, so the
 // middleware of nestjs-pino never sees a tRPC call. Opening the context and the access log here covers every route.
 // A test through /api/trpc proves the order.
 export function configureLogging(app: INestApplication): void {

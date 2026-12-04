@@ -11,7 +11,7 @@ metadata:
   labels:
     {{- include "app.labels" $ | nindent 4 }}
   annotations:
-    # After the migration Job, like the Deployment (ADR-047).
+    # After the migration Job, like the Deployment (ADR-026).
     argocd.argoproj.io/sync-wave: "1"
 spec:
   schedule: {{ required "cronJobs[].schedule is required" .schedule | quote }}

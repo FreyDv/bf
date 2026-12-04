@@ -1,4 +1,4 @@
-// A tree in one table, for the relations that need an alias (ADR-069): `categories(id, parent_id -> categories.id)`.
+// A tree in one table, for the relations that need an alias (ADR-014): `categories(id, parent_id -> categories.id)`.
 // `parent` and `children` are relations to the table of the node itself, `parent.parent` is the same table on a
 // second level of one path. Each level has an alias of its own. The foreign key is indexed (QRY-11).
 import { eq } from 'drizzle-orm';

@@ -1,5 +1,5 @@
 // The few calls of the JetStream API the delivery test needs, over the NATS text protocol on node:net: there is no
-// NATS client among the dependencies, and a new dependency needs a decision record (ADR-005). Request and reply only;
+// NATS client among the dependencies, and a new dependency needs a decision record (ADR-006). Request and reply only;
 // not a client for the application.
 import { randomUUID } from 'node:crypto';
 import { connect as tcp, type Socket } from 'node:net';

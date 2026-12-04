@@ -1,13 +1,13 @@
-# blackbox_exporter (ADR-083, backlog MON-1): asks malinina.ca:443 for its certificate once a minute on behalf of
+# blackbox_exporter (ADR-017, backlog MON-1): asks malinina.ca:443 for its certificate once a minute on behalf of
 # Prometheus (job `blackbox-tls` in deploy/monitoring/prometheus-values.yaml), so the alert on the certificate of the
 # balancer has a number to read (probe_ssl_earliest_cert_expiry). The root Application (root.yaml) reads this directory
 # of `main`, so merging this file creates the Application.
 #
-# Chart 11.21.2 (appVersion v0.29.1) was published 2026-11-10 and passed the 7 full days of ADR-005 on 2026-11-17; it is
-# the newest version past the window (11.21.3 is from 2026-11-12). No digest is pinned for a third-party chart (ADR-076 covers only our own
+# Chart 11.21.2 (appVersion v0.29.1) was published 2026-11-10 and passed the 7 full days of ADR-006 on 2026-11-17; it is
+# the newest version past the window (11.21.3 is from 2026-11-12). No digest is pinned for a third-party chart (ADR-025 covers only our own
 # Dockerfiles). `pnpm charts` renders exactly this chart with exactly these values (scripts/charts-check.ts).
 #
-# ClusterIP only, in `monitoring` with the rest of the stack (ADR-083); it answers whoever asks, so there is no Ingress
+# ClusterIP only, in `monitoring` with the rest of the stack (ADR-017); it answers whoever asks, so there is no Ingress
 # and it is reachable by `kubectl port-forward` alone. The chart already runs it non-root with a read-only root, no
 # capabilities and no service account token.
 apiVersion: argoproj.io/v1alpha1
