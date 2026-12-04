@@ -83,10 +83,6 @@ jobs:
         run: pnpm deps:test
       - name: Contract typecheck selection
         run: pnpm contracts:typecheck:test
-      - name: Bootstrap of bfdb
-        # database/bootstrap and its passwords on a real Postgres set up like DigitalOcean: twice in a row, the state of
-        # bfdb after the old role files, a refusal without rights, no password in any output (ADR-091, ADR-094); Docker.
-        run: pnpm db:bootstrap:test
       - name: Migration check works
         # The check itself on fixtures, against a real Postgres container; Docker is on the runner.
         run: pnpm migrations:test
@@ -115,22 +111,20 @@ jobs:
           echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: Postgres and NATS
         # From compose.yaml, the local environment (ADR-033, ADR-036): no `cdc` profile, `--wait` holds until the
-        # health checks pass, then the same bootstrap as on bfdb runs on bf_dev and bf_test (ADR-091 item 5, ADR-094
-        # item 11). The database is bf_test, so the TST-3 guard of the tests lets them run.
+        # health checks pass. The database is bf_test, so the TST-3 guard of the tests lets them run.
         if: steps.e2e.outputs.count != '0'
         run: pnpm local:up
       - name: End-to-end tests
         if: steps.e2e.outputs.count != '0'
         env:
-          # bf_migrator, as the migration step does (ADR-094 item 12): @bf/test-db makes every connection act as bf, which
-          # owns the objects and may create the per-file schemas; the password is the dummy of scripts/local-bootstrap.ts.
-          # Tests of the app's behaviour run as bf_backend with the first module (SCHEMA-2).
+          # doadmin, the one login of the app, the migrations and the tests (ADR-053, ADR-033): it owns bf_test and may
+          # create the per-file schemas of @bf/test-db; the password is the dummy of deploy/local/postgres/init.
           DB_HOST: 127.0.0.1
           DB_PORT: '5432'
           DB_NAME: bf_test
           DB_SCHEMA: app
           DB_SSL_MODE: disable
-          DB_USER: bf_migrator
+          DB_USER: doadmin
           DB_PASSWORD: bf_local_only
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm turbo run test:e2e --concurrency=1 ${{ github.event_name == 'pull_request' && '--affected' || '' }}

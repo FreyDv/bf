@@ -6,5 +6,3 @@
 **/dist
 **/.next
 .git
-# Unit tests of the scripts the Job runs stay out of the image (and out of its secret scan).
-apps/backend/scripts/**/*.test.ts

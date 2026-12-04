@@ -68,7 +68,7 @@ DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_SSL_MODE DB_USER DB_PASSWORD
 {{- end }}
 {{- end -}}
 
-{{/* Deployment and CronJob: the secret of role `app`, then the named Secrets. Never the migrator secret. */}}
+{{/* Deployment and CronJob: the app's secret (with a database, the one login doadmin), then the named Secrets. */}}
 {{- define "app.envFrom" -}}
 {{- if .Values.secret.encryptedData }}
 - secretRef:
@@ -80,11 +80,11 @@ DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_SSL_MODE DB_USER DB_PASSWORD
 {{- end }}
 {{- end -}}
 
-{{/* Migration Job: only the secret of role `migrator`, nothing of the Deployment (ADR-053 item 4, ADR-061). */}}
+{{/* Migration Job: the same secret as the Deployment, one database login for both; never envFromSecrets (ADR-061). */}}
 {{- define "app.migrationEnvFrom" -}}
-{{- if (.Values.extraSecrets.migrator).encryptedData }}
+{{- if .Values.secret.encryptedData }}
 - secretRef:
-    name: {{ include "app.extraSecretName" (dict "root" . "name" "migrator") }}
+    name: {{ include "app.secretName" . }}
 {{- end }}
 {{- end -}}
 
@@ -121,17 +121,14 @@ DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_SSL_MODE DB_USER DB_PASSWORD
 
 {{/*
 Refuses what cannot work, by key names only (never values). A secret that holds any DB_* key must hold all seven of
-"app.dbKeys"; with the migration on, the `app` secret and extraSecrets.migrator are database secrets by definition.
+"app.dbKeys"; with the migration on, `secret` is a database secret by definition.
 A database secret and the migration both need the CA (ADR-053 item 5, ADR-061).
 */}}
 {{- define "app.validate" -}}
 {{- $migration := .Values.migration.enabled -}}
 {{- if $migration -}}
 {{- if not .Values.secret.encryptedData -}}
-{{- fail "migration.enabled requires secret.encryptedData: the secret of role app for the Deployment (ADR-061)" -}}
-{{- end -}}
-{{- if not (.Values.extraSecrets.migrator).encryptedData -}}
-{{- fail "migration.enabled requires extraSecrets.migrator.encryptedData: the secret of role migrator for the migration Job (ADR-061)" -}}
+{{- fail "migration.enabled requires secret.encryptedData: the database secret of the Deployment and the migration Job (ADR-061)" -}}
 {{- end -}}
 {{- end -}}
 {{- $entries := list (dict "label" "secret.encryptedData" "data" (.Values.secret.encryptedData | default dict) "forced" $migration) -}}
@@ -140,7 +137,7 @@ A database secret and the migration both need the CA (ADR-053 item 5, ADR-061).
 {{- if kindIs "map" $extra -}}
 {{- $data = $extra.encryptedData | default dict -}}
 {{- end -}}
-{{- $entries = append $entries (dict "label" (printf "extraSecrets.%s.encryptedData" $name) "data" $data "forced" (and $migration (eq $name "migrator"))) -}}
+{{- $entries = append $entries (dict "label" (printf "extraSecrets.%s.encryptedData" $name) "data" $data "forced" false) -}}
 {{- end -}}
 {{- $needCa := $migration -}}
 {{- range $entry := $entries -}}

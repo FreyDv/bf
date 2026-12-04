@@ -9,8 +9,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "start": "node dist/main.js",
-    "secrets:seal": "node ../../scripts/seal-secret.ts",
-    "db:bootstrap": "node scripts/db/bootstrap.ts"
+    "secrets:seal": "node ../../scripts/seal-secret.ts"
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {

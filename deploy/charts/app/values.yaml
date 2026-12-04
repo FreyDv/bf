@@ -17,22 +17,20 @@ args: []
 env: {}
 
 # Names of existing Secrets mounted whole as environment into the Deployment and the CronJobs (never the migration
-# Job), in addition to the one built from `secret`. An extraSecrets entry other than `migrator` is reached this way,
-# by its name <release>-<name>-secrets.
+# Job), in addition to the one built from `secret`. An extraSecrets entry is reached this way, by its name
+# <release>-<name>-secrets.
 envFromSecrets: []
 
 # Values encrypted with kubeseal for exactly this name and namespace (strict scope, ADR-020);
-# `pnpm secrets:seal` writes them. The chart builds one SealedSecret named <release>-secrets, read by the Deployment
-# and the CronJobs. With a database it carries all of DB_HOST, DB_PORT, DB_NAME, DB_SCHEMA, DB_SSL_MODE, DB_USER and
-# DB_PASSWORD of the role `app` (never DATABASE_URL, ADR-061).
+# `pnpm secrets:seal` writes them. The chart builds one SealedSecret named <release>-secrets, read by the Deployment,
+# the CronJobs and the migration Job. With a database it carries all of DB_HOST, DB_PORT, DB_NAME, DB_SCHEMA,
+# DB_SSL_MODE, DB_USER and DB_PASSWORD of the one login doadmin (ADR-053; never DATABASE_URL, ADR-061).
 secret:
   encryptedData: {}
 
 # More SealedSecrets, the shape `pnpm secrets:seal` writes from apps/<app>/.env.<name>.production (ADR-060):
 #   extraSecrets: { <name>: { encryptedData: { KEY: ciphertext } } }
-# each rendered as <release>-<name>-secrets on wave -1. `migrator` is the only name the chart attaches itself: the
-# migration Job reads it and nothing else, and the Deployment never does. It carries the seven DB_* names of the role
-# `migrator`. Any other entry is rendered and attached to nothing unless listed in envFromSecrets (ADR-061).
+# each rendered as <release>-<name>-secrets on wave -1 and attached to nothing unless listed in envFromSecrets (ADR-061).
 extraSecrets: {}
 
 # The public CA certificate of the database (ADR-053 item 5): PEM text. When set, the chart renders a ConfigMap on
@@ -93,8 +91,8 @@ securityContext:
 cronJobs: []
 
 # A hook Job that runs before the new version is synced; a failing migration stops the sync and the running
-# version stays (ADR-019). It reads only extraSecrets.migrator and the plain `env` (ADR-053 item 4, ADR-061): the chart
-# refuses `enabled` without that secret, without `secret` (role `app`) or without dbCa.pem.
+# version stays (ADR-019). It reads `secret` (the one database login) and the plain `env` (ADR-061): the chart refuses
+# `enabled` without `secret` or without dbCa.pem.
 migration:
   enabled: false
   command: []

@@ -30,10 +30,6 @@ WORKDIR /app
 COPY --from=build --chown=node:node /prod/backend/package.json ./package.json
 COPY --from=build --chown=node:node /prod/backend/node_modules ./node_modules
 COPY --from=build --chown=node:node /prod/backend/dist ./dist
-# The code the migration Job runs with node directly, no build step (ADR-094 item 1): Node 26 strips the types. The
-# bootstrap SQL sits next to scripts/, where the script looks for it; the migrations join it with CDC-1 PR2.
-COPY --from=build --chown=node:node /repo/apps/backend/scripts ./scripts
-COPY --from=prune --chown=node:node /repo/database/bootstrap ./database/bootstrap
 USER node
 # `node` directly, not `pnpm start`: SIGTERM must reach the process (ADR-027). No HEALTHCHECK: probes are in the chart (ADR-019).
 CMD ["node", "dist/main.js"]

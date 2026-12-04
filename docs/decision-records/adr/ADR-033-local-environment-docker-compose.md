@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-11-11 |
 | **Author** | владелец |
-| **Decided by** | владелец |
+| **Decided by** | владелец; владелец 2026-12-03: один кред для всех, без ролей |
 | **Tags** | stack, local, infra |
 
 ## Context
@@ -27,7 +27,11 @@
 
 1. Локальные сервисы описывает `compose.yaml` в корне; файлы сервисов - в `deploy/local/`.
 2. Сервисы: Postgres (`wal_level=logical`, `max_replication_slots=20`, базы `bf_dev` и `bf_test`, имя тестовой помечает её, TST-3), NATS с JetStream и файловым хранилищем, Debezium Server под профилем `cdc`.
-3. Роль приложения и Debezium - `doadmin`, как на DO: без суперпользователя, с CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS и тем же членством в группах; владелец обеих баз; суперпользователь `postgres` только создаёт кластер и роли (`deploy/local/postgres/init/`).
+3. **Один логин `doadmin`, как на DO** (ADR-053 п. 1, 7):
+   - атрибуты: LOGIN, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS, не суперпользователь, то же членство в группах; пароль `bf_local_only` (не секрет);
+   - владелец `bf_dev` и `bf_test` и схемы `app` в обеих; суперпользователь `postgres` только создаёт кластер, роль, базы и схему (`deploy/local/postgres/init/`, один раз на пустом томе, после правки - `pnpm local:reset`);
+   - под ним работают приложение, Debezium, `pnpm test:e2e` (CI: `DB_USER: doadmin`) и `pnpm migrations:check` (контейнер с тем же `doadmin` и схемой `app`);
+   - `pnpm local:up` = `docker compose up -d --wait`, без шагов после старта.
    Параметры сервера (WAL, память, `synchronous_commit`, таймауты) заданы флагами `compose.yaml` по снимку `docs/runbooks/bfdb-postgres.md`.
 4. Порты Postgres и NATS привязаны к `127.0.0.1`; значения по умолчанию только для этой машины, переопределяются через `.env`.
 5. Debezium читает слот и публикацию `bf_slot` (по умолчанию в `bf_dev`), коннектор `pgoutput`, `publication.autocreate.mode=disabled`, выход - `nats-jetstream` в стрим `BF` (subject `bf.>`); слот, публикация и стрим создаются до запуска (ADR-022, ADR-023).
@@ -48,7 +52,7 @@
 
 ## Confirmation
 
-Ручная проверка 2026-11-11 на `postgres:18.6`: версия, `wal_level`, роль `doadmin` без суперпользователя, цепочка Debezium под этой ролью. Автоматической проверки нет.
+Ручная проверка 2026-11-11 на `postgres:18.6`: версия, `wal_level`, роль `doadmin` без суперпользователя, цепочка Debezium под этой ролью. Машинно: `pnpm test:e2e` и `pnpm migrations:check` под `doadmin` в CI (п. 3).
 
 ## Revisit when
 
@@ -58,4 +62,4 @@
 
 ## Related
 
-ADR-005, ADR-034, ADR-013, ADR-021, ADR-022, ADR-023; TST-2, TST-3.
+ADR-005, ADR-034, ADR-013, ADR-021, ADR-022, ADR-023, ADR-053 (п. 7), ADR-061 (п. 3), ADR-071, ADR-089 (п. 5 в части стрима), ADR-092 (п. 7); TST-2, TST-3.
