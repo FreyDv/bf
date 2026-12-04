@@ -25,7 +25,7 @@ Serves: владелец-оператор и агент, действующий 
 | Расширения | `plpgsql`, `aiven_extras 1.1.22` (схема `aiven_extras`, владелец `postgres`); доступны ещё 73 (`pgcrypto`, `pg_trgm`, `vector`, `pg_stat_statements`, `pg_cron`, `postgis` и др.) |
 | Реплики | нет |
 | Доверенные источники | `k8s` (кластер `malinina`) и один `ip_addr` (адрес владельца, «Доступ с ноутбука») |
-| Бэкапы | ежедневно в 18:01 UTC (`backup_hour=18`); срок хранения и PITR не проверены (BACKUP-1) |
+| Бэкапы | ежедневно в 18:01 UTC (`backup_hour=18`), 7 дней (`doctl databases backups <id>` - 8 строк, 2026-12-04); PITR в пределах 7 дней (WAL каждые 5 минут); диск шифруется LUKS (документация DO); восстановление не репетировалось (владелец 2026-12-04) |
 | Окно обслуживания | суббота 08:49:31 UTC; было `pending=true`, содержимое неизвестно |
 
 ### Роли
@@ -189,9 +189,9 @@ select name, applied_at from migrations.history order by applied_at;
 - Поведение слота и Debezium при потерянной `off`-транзакции (ADR-018 п. 24).
 - Срабатывание алертов WAL слота: порог 5 GiB не достигался.
 - `shared_preload_libraries` (запрос не вернул параметр).
-- Срок хранения бэкапов и PITR (BACKUP-1).
-- Что содержит ожидающее обслуживание: `doctl databases maintenance-window get f74f65e6-0691-4550-bdad-a9fa5e108bc1`
-  (поля сверить с `--help`), результат записать сюда (RUNBOOK-2).
+- Восстановление из бэкапа и PITR: не репетировались (владелец 2026-12-04).
+- Что содержит ожидающее обслуживание: `doctl databases maintenance-window get f74f65e6-0691-4550-bdad-a9fa5e108bc1` на
+  2026-12-04 - суббота 08:49 UTC, `pending: true`, содержимое `doctl` не показывает.
 - Лимит подключений тарифа и поведение при превышении.
 
 ## Доступ с ноутбука
@@ -218,6 +218,7 @@ select name, applied_at from migrations.history order by applied_at;
 ## Rollback
 
 - Схема - только новая миграция (ADR-019 п. 1).
-- Данные - восстановление из бэкапа DO; срок хранения и PITR не проверены, **до проверки (BACKUP-1) на бэкапы полагаться
-  нельзя**.
+- Данные - новый кластер из бэкапа или на момент времени в пределах 7 дней:
+  `doctl databases fork <имя> --restore-from-cluster-id f74f65e6-0691-4550-bdad-a9fa5e108bc1 --restore-from-timestamp '<YYYY-MM-DD HH:MM:SS +0000 UTC>' --wait`,
+  затем перенацелить секреты приложений; не репетировалось.
 - Потеря кластера `malinina` базу не затрагивает: перенацелить правило `k8s` на новый кластер - [recovery.md](recovery.md).
