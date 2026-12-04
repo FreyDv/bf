@@ -221,14 +221,6 @@ flag 1): шаги 1 и 6. Остальное - агент (`kubectl`, `nats` в 
      configmap/backend-db-ca configmap/debezium sealedsecret/backend-secrets sealedsecret/debezium
    ```
 
-   Так же - `malfbe`: первое имя backend пирожных, 2026-12-04 переименован в `malbe` (решение владельца).
-
-   ```zsh
-   kubectl -n argocd delete application malfbe
-   kubectl -n bf delete deploy/malfbe svc/malfbe ingress/malfbe middleware.traefik.io/malfbe-rate-limit \
-     networkpolicy/malfbe sa/malfbe job/malfbe-migrate configmap/malfbe-db-ca sealedsecret/malfbe-secrets --ignore-not-found
-   ```
-
 6. Владелец: слот и база `bf`. Слот - первым: брошенный, он держит WAL без предела; алерты `bfdb-slot-wal-*` идут по
    каждому `slot_name` и до этого шага сработают на `bf_slot`.
 
@@ -241,7 +233,7 @@ flag 1): шаги 1 и 6. Остальное - агент (`kubectl`, `nats` в 
    `https://malinina.ca/api/health`, `https://cp.malinina.ca/healthz`, `https://cp.malinina.ca/api/health` - 200;
    `select slot_name, active from pg_replication_slots` - `mal_slot` и `cp_slot` активны, `bf_slot` нет;
    `nats stream ls` - ровно `MAL`, `MAL_CDC`, `CP`, `CP_CDC`; алерты `cdc-heartbeat-stale-mal` и `-cp` в норме.
-   Затем владелец удаляет пакеты GHCR `bf-backend`, `bf-frontend` и `bf-malfbe`; CUTOVER-1 уходит в архив.
+   Затем владелец удаляет пакеты GHCR `bf-backend` и `bf-frontend`; CUTOVER-1 уходит в архив.
 
 ## Паритет с локальной средой
 
