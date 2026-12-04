@@ -1,6 +1,6 @@
 # Runbook: ArgoCD
 
-Serves: владелец-оператор и агент, действующий за него. Установка ArgoCD с нуля, доступ к UI, пароль `admin`,
+Serves: владелец-оператор и агент, действующий за него. Установка ArgoCD с нуля, вход через Google,
 самоуправление из `deploy/argocd/`, выкат приложений и разбор сбоев. Решения - ADR-026 (деплой), ADR-027 (адреса, бот),
 ADR-028 (секреты).
 
@@ -10,7 +10,7 @@ ADR-028 (секреты).
 - ArgoCD управляет собой и всеми Application из `deploy/argocd/` (ADR-026 п. 6-13): `root`, `argo-cd`, `sealed-secrets`,
   `traefik`, `volumes`, `nats`, `nats-streams`, `debezium`, `prometheus`, `grafana`, `blackbox-exporter`,
   `postgres-exporter`, `backend`, `frontend`.
-- UI только через port-forward. Пароль `admin` ещё начальный: `argocd-initial-admin-secret` на месте (RUNBOOK-2).
+- UI - `https://argocd.malinina.ca`, вход Google, `admin` выключен (раздел «Вход»).
 - Снимок кластера - [malinina-kubernetes.md](malinina-kubernetes.md).
 
 ## Установка с нуля (bootstrap)
@@ -30,33 +30,25 @@ CRD ставятся отдельно (ADR-026 п. 9).
    `createSecret=true` только здесь: chart создаёт `argocd-secret`; в файле значений `false`, чтобы самосинк не затирал
    хэш пароля (ADR-026 п. 9).
 6. Проверка: `helm -n argocd status argocd` - `deployed`; `kubectl -n argocd get pods` - все `Running`.
-7. Пароль `admin` - раздел ниже; затем самоуправление - «Первое применение».
+7. Почта владельца в RBAC - раздел «Вход»; затем самоуправление - «Первое применение».
 
-## Доступ к UI
+## Вход
 
-UI наружу не публикуется (ADR-027 п. 4).
+Решение владельца 2026-12-04 (ADR-027 п. 4): UI на `https://argocd.malinina.ca`, вход только Google (OIDC без Dex,
+клиент `argocd` в Google Cloud, секрет - SealedSecret `argocd-google-oidc` в `deploy/argocd/argocd-values.yaml`), `admin`
+выключен. Роль `admin` - одна почта владельца; адреса в репозитории нет (ADR-030), он в ключе `policy.owner.csv` ConfigMap
+`argocd-rbac-cm`, который самосинк не трогает. Другой Google-аккаунт входит и не видит ничего (`policy.default` пуст).
 
-1. `kubectl -n argocd port-forward svc/argocd-server 8080:443`.
-2. `https://localhost:8080`: сертификат самоподписанный (`O=Argo CD`), предупреждение браузера ожидаемо.
-3. Вход: `admin`, пароль из менеджера паролей (после смены).
+1. Почта владельца - один раз на кластер (после установки с нуля - тоже):
+   `kubectl -n argocd patch cm argocd-rbac-cm --type merge -p '{"data":{"policy.owner.csv":"g, <почта>, role:admin"}}'`.
+2. `https://argocd.malinina.ca` -> «Log in via Google».
+3. Проверка: `kubectl -n argocd get cm argocd-rbac-cm -o jsonpath='{.data.policy\.owner\.csv}'` - строка на месте;
+   `kubectl -n argocd get secret argocd-initial-admin-secret` - `NotFound` (начальный пароль не нужен: `admin` выключен).
 
-`port-forward` держать открытым только на время работы; в фоне и по расписанию не запускать.
-
-## Начальный пароль admin
-
-Решение владельца: пароль `admin` сменить и хранить в менеджере паролей, `argocd-initial-admin-secret` удалить; `admin`
-остаётся включённым (владелец один; SSO, RBAC и локальные аккаунты не заводятся). Значение пароля не попадает ни в
-репозиторий, ни в чат.
-
-1. Начальный пароль в буфер: `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d | pbcopy`.
-2. Вход в UI, User Info -> Update Password: текущий - из буфера; новый сгенерировать в менеджере паролей и сохранить там
-   **до** подтверждения смены.
-3. Очистить буфер: `pbcopy < /dev/null`.
-4. Войти новым паролем. Только после успешного входа: `kubectl -n argocd delete secret argocd-initial-admin-secret`.
-5. Проверка: `kubectl -n argocd get secret argocd-initial-admin-secret` - `NotFound`; дату смены записать в RUNBOOK-2.
-
-Пароль потерян после удаления начального секрета: записать bcrypt-хэш в `argocd-secret` по документации ArgoCD той же
-версии (сброс пароля admin) `[не проверено]`.
+Крайний случай (Google недоступен): `kubectl -n argocd patch cm argocd-cm --type merge -p '{"data":{"admin.enabled":"true"}}'`,
+`kubectl -n argocd rollout restart deploy/argocd-server`; пароль `admin` - `argocd-initial-admin-secret` или сброс хэша в
+`argocd-secret` по документации ArgoCD той же версии `[не проверено]`; вход через `kubectl -n argocd port-forward
+svc/argocd-server 8080:80`, `http://localhost:8080`. Затем вернуть `false` (или дождаться синка `argo-cd`).
 
 ## Подключение репозитория
 
@@ -88,7 +80,7 @@ UI наружу не публикуется (ADR-027 п. 4).
 3. Минуты через три: `kubectl -n argocd get applications` - все Application каталога `Synced` и `Healthy`.
 4. Второго ArgoCD нет: `kubectl -n argocd get deploy,sts` - те же имена (`argocd-server`, `argocd-repo-server`,
    `argocd-application-controller`, ...), нет новых с префиксом `argo-cd-`; поды `Running`; `helm -n argocd status argocd` - `deployed`.
-5. `argocd-secret` на месте, вход `admin` прежним паролем работает; у `argo-cd` нет расхождений
+5. `argocd-secret` на месте, вход Google работает; у `argo-cd` нет расхождений
    (`kubectl -n argocd describe application argo-cd`), особенно по Job `argocd-redis-secret-init` и `argocd-notifications-secret`.
 6. `argo-cd` в `OutOfSync` или `Degraded`: ничего не править руками; откат - `kubectl -n argocd delete application argo-cd root`
    (без finalizer объекты остаются), сообщить агенту.
@@ -208,8 +200,9 @@ NetworkPolicy; `1` - Deployment, CronJob.
 |---|---|---|
 | `helm install` зависает в `pending-install` | CRD `applicationsets` слишком большой для Helm 4 | шаги 3-5 установки |
 | синк `argo-cd` падает на CRD после смены версии chart | CRD вне Helm не обновлены | шаг 4 установки, повторить синк (`helm upgrade` запрещён) |
-| UI не открывается через `port-forward` | неверное имя сервиса или порт | `kubectl -n argocd get svc` |
-| вход `admin` не проходит после смены | начальный секрет удалён до проверки нового пароля | сброс пароля (раздел «Начальный пароль admin») |
+| Google-вход: `redirect_uri_mismatch` | в клиенте Google нет `https://argocd.malinina.ca/auth/callback` | добавить URI в Google Cloud |
+| вход прошёл, приложений не видно | нет `policy.owner.csv` или другая почта | шаг 1 раздела «Вход» |
+| `argocd.malinina.ca` отвечает 404 | нет Ingress или Traefik не видит его | `kubectl -n argocd get ingress`, логи Traefik |
 
 ## Rollback
 
@@ -219,7 +212,7 @@ NetworkPolicy; `1` - Deployment, CronJob.
 
 ## Не проверено
 
-- Сброс пароля `admin` после удаления начального секрета; смена пароля через User Info в 10.11.6.
+- Крайний случай: включение `admin` и сброс его пароля.
 - Откат `git revert` коммита тега; два слияния подряд (очередь `deploy-tag`, повтор push).
 - Хуки chart `argo-cd` при смене его версии.
 

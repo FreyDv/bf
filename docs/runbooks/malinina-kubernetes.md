@@ -27,7 +27,7 @@ Serves: владелец-оператор и агент, действующий 
 
 | Namespace | Содержимое | Application |
 |---|---|---|
-| `argocd` | ArgoCD (Helm-релиз `argocd`, chart `argo-cd` 10.11.6), только `AppProject default`; UI через port-forward ([argocd.md](argocd.md)) | `root`, `argo-cd` |
+| `argocd` | ArgoCD (Helm-релиз `argocd`, chart `argo-cd` 10.11.6), только `AppProject default`; UI `argocd.malinina.ca`, вход Google ([argocd.md](argocd.md)) | `root`, `argo-cd` |
 | `traefik` | Traefik, 2 пода, Service `traefik` держит балансировщик | `traefik` |
 | `kube-system` | компоненты DO (Cilium, CoreDNS, Hubble, CSI, konnectivity, агенты); контроллер Sealed Secrets | `sealed-secrets` |
 | `bf` | `backend`, `frontend` (чарт `app`), `debezium` (1 реплика), NATS (`nats-0`, `nats-box`), Job `nats-streams` и `backend-migrate` | `backend`, `frontend`, `debezium`, `nats`, `nats-streams` |
@@ -301,7 +301,6 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 | Автообновление выключено | обновление ручное (раздел выше) | при втором окружении или HA |
 | Нет metrics-server | нет `kubectl top` и HPA | при появлении нагрузки |
 | TLS на балансировщике | http внутри VPC (ADR-030 п. 6) | ADR-030 |
-| Начальный пароль ArgoCD | [argocd.md](argocd.md), «Начальный пароль admin» | RUNBOOK-2 |
 
 ## Не проверено
 

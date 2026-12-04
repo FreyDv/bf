@@ -8,6 +8,19 @@ server:
   - name: ARGOCD_API_SERVER_REPLICAS
     value: "2"
   replicas: 2
+  # The UI on its own subdomain through Traefik, behind Google sign-in (ADR-027 item 4, ADR-026): TLS ends on the
+  # balancer with the wildcard certificate *.malinina.ca, so the server speaks plain http (server.insecure below) and the
+  # Ingress has no TLS of its own. A separate subdomain keeps the ArgoCD session cookie out of the site's origin.
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostname: argocd.malinina.ca
+    path: /
+    pathType: Prefix
+    tls: false
+    annotations:
+      # <namespace>-<name>@kubernetescrd: the Middleware under extraObjects below.
+      traefik.ingress.kubernetes.io/router.middlewares: argocd-argocd-rate-limit@kubernetescrd
 # The CRD `applicationsets` (about 1.4 MB) is too big for Helm 4, so the CRDs are applied by hand with server-side
 # apply (runbook, step 2 of the bootstrap) and stay outside the chart and outside the sync.
 crds:
@@ -28,8 +41,69 @@ configs:
         end
       end
       return hs
+    url: https://argocd.malinina.ca
+    # Public UI: no local password to guess. Sign-in is Google only; break-glass (Google down) - runbook argocd.md,
+    # "Вход": admin.enabled back to true by kubectl and a port-forward.
+    admin.enabled: false
+    # Google as the OIDC provider directly, no Dex. The client id is public; the secret is in the SealedSecret
+    # argocd-google-oidc below (the `$<secret>:<key>` form needs the label app.kubernetes.io/part-of: argocd).
+    oidc.config: |
+      name: Google
+      issuer: https://accounts.google.com
+      clientID: 675673266985-c7s7bjd9jh7a4birsplc1eus9fjghake.apps.googleusercontent.com
+      clientSecret: $argocd-google-oidc:clientSecret
+      requestedScopes: [openid, profile, email]
+  params:
+    # TLS ends on the balancer (ADR-027); without this the server redirects http to https and Traefik loops.
+    server.insecure: true
+  rbac:
+    # Nobody gets a role by default: a Google account that signs in sees nothing. The owner's address is the one admin,
+    # and it is not written here (public repository, ADR-030): the key policy.owner.csv is added to argocd-rbac-cm in the
+    # cluster by the owner (runbook argocd.md, "Вход"); ArgoCD appends every policy.<name>.csv to policy.csv, and the
+    # self-sync (server-side apply) leaves a key it does not own in place.
+    policy.default: ''
+    policy.csv: ''
+    # Match the email claim as a group, so the policy line can name the address.
+    scopes: '[email]'
   secret:
     # argocd-secret holds the admin password hash set in RUNBOOK-2 and the server signing key. A self-sync that rendered
     # it would overwrite both, so the chart does not render it. The bootstrap install sets createSecret=true on the
     # command line, so a cluster built from nothing still gets the Secret.
     createSecret: false
+
+extraObjects:
+  # The client secret of the Google OAuth client "argocd", sealed for argocd-google-oidc in argocd (strict scope, ADR-028).
+  - apiVersion: bitnami.com/v1alpha1
+    kind: SealedSecret
+    metadata:
+      name: argocd-google-oidc
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      encryptedData:
+        clientSecret: AgDDn9H+MOIiOIU9xAoDc22zNrtr0hbrV3VOhwV02B6hu806Aen8rnhqf4gbewrGR2hQqqg8P5FPMLoAdBSP6LvyNZfSONk1TQo+ZYGuNMmluOg+5G3i7vUmxPuxWf4wtBYR0JnDIKdK4z3gpJVbRt70DGudqyDs0GT/ijNiqP/+o35sRvB71Yju+KNJ42DnE4OtQEh7MnH5ZSFXg5dQY7L3rp/BEyqeIQ7LHVeHO5uyG5GtrMhV6J8s80hM1grKZidrHk9SsYP+moj5aJ283n4nC4XJcLzGNax265I05zjDcxm9JRksYfBc/KsfwlxjKAHl/AXko3MBB3Is3GDV67qrZzPlK8ofJb00gP+gXGFBTsNOKK4cv6X9dTfQpEcZsA/iavG2H13YYJw0SdBe5oDjJZqDMcKkUlH8qR8z7C04hRtFJpG/2vuDxg0pnDxD2UZyVqvvf644vXDJxkVHqa+nAA8GduxEcT9D8rXVwYgALIqGl5gmLI+6BJYIGka34DDsFArpLYUxWoGHKGPMVoaViPqoXjlux00z0MM461Wb44ldoxd7xZlq+dxAeY6x6yHKP28qNv9WvEQQu/htmSgUzUIMpQVcwat/9OMnckOZQFYwTZCtaUEcibaVt+wF1Ox14sNBrJFsX0AW/Cx74F+46yegptPMuiMOFMxM5U6o80Cbjyi/23OasNA6vbYaDnpI4aEWV7ayLR1DweHnb0A08Itv8OjVvksRCscaCL4zbNwDLg==
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/part-of: argocd
+          name: argocd-google-oidc
+          namespace: argocd
+  # Per client IP and per Traefik pod, as for Grafana (ADR-030): a few people clicking through the UI stay far below it,
+  # a password or token scan does not.
+  - apiVersion: traefik.io/v1alpha1
+    kind: Middleware
+    metadata:
+      name: argocd-rate-limit
+      namespace: argocd
+      annotations:
+        # Before the Ingress that names it: a router pointing at a missing middleware answers with an error.
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      rateLimit:
+        average: 20
+        burst: 60
+        period: 1s
+        sourceCriterion:
+          ipStrategy:
+            depth: 1
