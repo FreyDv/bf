@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### The streams BF and CDC come from git (NATS-5, 2026-12-04)
+
+For the owner: the two NATS streams are now files in the repository (`deploy/nats-streams/streams/`), with the limits you approved: BF keeps 7 days or 6 GiB, CDC 3 days or 2 GiB, the oldest messages go first. A Job creates them, or brings them to the files, on every sync; locally `pnpm local:up` does the same. `bf.>` now belongs to CDC alone; BF gets the aggregates' subjects as each aggregate publishes its first event. No more `nats stream add` by hand.
+
 ### The backend reaches bfdb, migrations run on every rollout, Debezium's password sealed (DEPLOY-2, 2026-12-04)
 
 For the owner: the switch to one login is finished on bfdb (DigitalOcean handed the deleted logins' objects to `doadmin`; checked). The backend now has its seven database settings sealed in git, the database's CA, and a migration Job that runs before each new version: the first sync creates the outbox, the heartbeat table, Debezium's offsets table, the slot `bf_slot` and its publication on bfdb. If a migration fails, the running version stays. Debezium's password is sealed too; Debezium itself stays off until the streams exist (NATS-5, CDC-3).

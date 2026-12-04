@@ -1,0 +1,53 @@
+# A Sync hook: runs on every sync of this Application, that is on every change of the stream files; a failure marks
+# the sync failed (ADR-089 item 5, NATS-5).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nats-streams
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    checksum/streams: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        # The label the NetworkPolicy of nats admits (deploy/argocd/nats.yaml, ADR-081).
+        app.kubernetes.io/name: nats-streams
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nats-streams
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}@{{ .Values.image.digest }}"
+          command: [sh, /streams/apply-streams.sh, /streams]
+          env:
+            - name: NATS_URL
+              value: {{ .Values.url | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: streams
+              mountPath: /streams
+              readOnly: true
+      volumes:
+        - name: streams
+          configMap:
+            name: nats-streams

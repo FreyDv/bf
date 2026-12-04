@@ -667,7 +667,7 @@ describe('nats Application (ADR-022, backlog NATS-1)', () => {
       assert.doesNotMatch(from, /namespaceSelector|ipBlock|podSelector: ?\{\}/);
       assert.match(
         from,
-        /- podSelector:\n\s+matchExpressions:\n\s+- key: app\.kubernetes\.io\/name\n\s+operator: In\n\s+values:\n\s+- backend\n\s+- debezium\n/,
+        /- podSelector:\n\s+matchExpressions:\n\s+- key: app\.kubernetes\.io\/name\n\s+operator: In\n\s+values:\n\s+- backend\n\s+- debezium\n\s+- nats-streams\n/,
       );
       assert.match(
         from,
@@ -1424,6 +1424,7 @@ describe('ArgoCD self-management (ADR-019, ADR-046, backlog ARGOCD-1)', () => {
       'debezium.yaml',
       'frontend.yaml',
       'grafana.yaml',
+      'nats-streams.yaml',
       'nats.yaml',
       'postgres-exporter.yaml',
       'prometheus.yaml',
@@ -1885,5 +1886,51 @@ describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
     assert.deepEqual(envFromNames(find(output, 'Deployment')), ['web-secrets']);
     assert.deepEqual(envFromNames(find(output, 'Job')), ['web-secrets']);
     assert.doesNotMatch(output, /DATABASE_URL|dummy-key|app-db_/i);
+  });
+});
+
+// The streams of ADR-089 item 5 (NATS-5): the files are the only source, the Job applies them on every sync.
+describe('nats-streams chart (ADR-089 item 5, backlog NATS-5)', () => {
+  const dir = `${deploy}/nats-streams`;
+  const output = execFileSync('helm', ['template', 'nats-streams', dir, '--namespace', 'bf'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const stream = (name: string) =>
+    JSON.parse(readFileSync(`${dir}/streams/${name}.json`, 'utf8')) as Record<string, unknown>;
+
+  it('is a ConfigMap and a Sync-hook Job under the label the NATS policy admits, with a pinned nats-box', () => {
+    assert.deepEqual(kinds(output), ['ConfigMap', 'Job']);
+    const job = find(output, 'Job');
+    assert.match(job, /argocd\.argoproj\.io\/hook: Sync\n/);
+    assert.match(job, /app\.kubernetes\.io\/name: nats-streams\n/);
+    assert.match(job, /image: "natsio\/nats-box:[\d.]+@sha256:[0-9a-f]{64}"/);
+    assert.match(job, /runAsNonRoot: true/);
+  });
+
+  it('carries the script and every stream file in the ConfigMap', () => {
+    const configMap = find(output, 'ConfigMap');
+    for (const key of ['apply-streams.sh', 'BF.json', 'CDC.json']) {
+      assert.match(configMap, new RegExp(`^  ${key.replace('.', '\\.')}: \\|$`, 'm'));
+    }
+  });
+
+  it('keeps the limits the owner approved: BF 7 days and 6 GiB, CDC 3 days and 2 GiB, discard old, 2 min of duplicates', () => {
+    const day = 86_400_000_000_000;
+    assert.deepEqual(
+      ['BF', 'CDC'].map((name) => {
+        const s = stream(name);
+        return [s.name, s.max_age, s.max_bytes, s.discard, s.duplicate_window, s.num_replicas];
+      }),
+      [
+        ['BF', 7 * day, 6 * 2 ** 30, 'old', 120_000_000_000, 1],
+        ['CDC', 3 * day, 2 * 2 ** 30, 'old', 120_000_000_000, 1],
+      ],
+    );
+  });
+
+  it('gives bf.> to CDC alone, so the two streams never share a subject', () => {
+    assert.deepEqual(stream('CDC').subjects, ['bf.>']);
+    assert.ok((stream('BF').subjects as string[]).every((subject) => !subject.startsWith('bf.')));
   });
 });

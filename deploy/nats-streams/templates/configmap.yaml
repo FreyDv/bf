@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nats-streams
+  annotations:
+    # Before the Job (a Sync hook on wave 0) mounts it.
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  apply-streams.sh: |
+{{ .Files.Get "apply-streams.sh" | indent 4 }}
+{{- range $path, $_ := .Files.Glob "streams/*.json" }}
+  {{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
