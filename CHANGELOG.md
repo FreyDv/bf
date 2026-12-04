@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### Docs checked against the running system and shortened (2026-12-04)
+
+For the owner: the runbooks, `AGENTS.md`, the READMEs, `ARCHITECTURE.md`, `PRINCIPLES.md`, `CONTRIBUTING.md`, `SECURITY.md` and the backlog were checked against the repository, the cluster (read only) and GitHub settings, and rewritten to what is true today: about 26,000 words down to about 16,600. Dated check logs, finished one-off procedures and restated decisions are gone (the ADRs hold the decisions); about forty false statements were corrected, among them Debezium shown as not deployed, three database secrets where the rotation listed two, and a connection recipe that put the password on the command line. Procedures nobody has run yet are marked `[не проверено]`. No backlog row was closed: DEPLOY-2 still owes one check, and SCHEMA-2 is narrowed to what is left.
+
 ### Decision records: one record per topic, new numbering (2026-12-04)
 
 For the owner: as you asked, the 90 ADRs are merged into 33, one per topic, each stating only what binds today, checked against the repository and written as short facts (about 66,000 words down to about 25,000). The numbering starts again at ADR-001; `docs/decision-records/adr/README.md` lists which old records each new one replaces, and every reference in code, charts, workflows, runbooks, the backlog and this changelog now points to the new numbers and items. ADR numbers in commits and pull requests before this date refer to the old series. Where the repository differs from a decision, the decision was kept as written and the difference is listed in the pull request.

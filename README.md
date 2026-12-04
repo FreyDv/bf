@@ -4,7 +4,8 @@
 
 ## Состояние
 
-Продуктового кода пока нет: ни одной спеки возможности. Есть стек, каркас монорепо и проверки архитектуры. Стек выбран записями [ADR-007..033](docs/decision-records/adr/README.md); что ещё осталось до первой функции - в [`docs/backlog.md`](docs/backlog.md).
+- Стек выбран ([ADR-007..033](docs/decision-records/adr/README.md)); backend и frontend выкатываются в кластер на `malinina.ca`, с Postgres, NATS и CDC через Debezium.
+- Продуктового кода нет: ни одной спеки возможности. Что дальше - [`docs/backlog.md`](docs/backlog.md).
 
 ## Что внутри
 
@@ -12,11 +13,12 @@
 |------|---------|
 | `apps/backend` | модульный монолит на NestJS, API через tRPC |
 | `apps/frontend` | Next.js |
-| `packages/config` | общие конфигурации TypeScript, ESLint, Prettier, Vitest |
+| `packages/` | общий код: `config`, `contracts`, `kernel`, `query-filter`, `db-utils`, `test-db` |
+| `deploy/` | Helm-чарты и приложения ArgoCD |
 | `specs/` | спеки возможностей: поведение системы |
-| `docs/` | продукт, архитектура, решения, бэклог, база знаний |
+| `docs/` | продукт, архитектура, решения, бэклог, runbooks, база знаний - [`docs/README.md`](docs/README.md) |
 
-Устройство и границы: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Почему так: [`docs/decision-records/`](docs/decision-records/).
+Устройство: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Почему так: [`docs/decision-records/`](docs/decision-records/).
 
 ## Начать работу
 
@@ -27,13 +29,13 @@ pnpm build && pnpm lint && pnpm typecheck && pnpm test
 pnpm deps        # границы архитектуры
 ```
 
-Все команды и соглашения (коммиты, ветки, зависимости): [`AGENTS.md`](AGENTS.md). Сначала читать его - и людям, и агентам.
+Все команды и соглашения - в [`AGENTS.md`](AGENTS.md); его читают первым и люди, и агенты.
 
 ## Правила
 
-Репозиторий ведётся по двум стандартам, оба обязательны:
+Оба стандарта обязательны:
 
 - [repositorystandards.com](https://repositorystandards.com): спеки по возможностям, записи решений, бэклог. Проверка: `node scripts/self-verify.mjs`.
-- Domain-Driven Hexagon: правила архитектуры backend, загружаются в каждую сессию агента: [`.claude/rules/architecture-rules.md`](.claude/rules/architecture-rules.md).
+- Domain-Driven Hexagon: правила backend, грузятся в каждую сессию агента - [`.claude/rules/architecture-rules.md`](.claude/rules/architecture-rules.md).
 
-Вся база знаний по ним: [`docs/standards/`](docs/standards/README.md).
+База знаний по ним: [`docs/standards/`](docs/standards/README.md).

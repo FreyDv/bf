@@ -36,7 +36,7 @@ spec:
     namespace: argocd
   syncPolicy:
     automated:
-      # No prune and no selfHeal until the first sync is checked (ARGOCD-2): removing an object of ArgoCD itself, or
+      # No prune and no selfHeal (ADR-026 item 11): removing an object of ArgoCD itself, or
       # undoing a hand fix on it, is a person's decision. No resources-finalizer, so deleting this Application leaves
       # ArgoCD running.
       prune: false
