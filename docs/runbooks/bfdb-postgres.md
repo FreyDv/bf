@@ -137,6 +137,8 @@ backups` (только чтение) и SELECT-запросы к `pg_catalog` ч
 
 **Выполнено 2026-12-04.** SQL шага 1 не выполнился: URI из `doctl databases connection` не прошёл проверку пароля. Шаг 2 удалил всех трёх пользователей. DO при удалении сам передал их объекты `doadmin`. Проверка шага 4 под `doadmin`: владелец `bf` - `doadmin`, ACL `{doadmin=CTc/doadmin}`; схема `app` - `doadmin`, `{doadmin=UC/doadmin}`; `public` - `pg_database_owner`, то есть владелец базы; `pg_default_acl` - 0; ролей `migrator`, `app`, `monitor` нет. Файл `apps/backend/.env.migrator.production` удалён.
 
+**Первый выкат миграций 2026-12-04 (DEPLOY-2)**, проверка чтением под `doadmin`: в `migrations.history` три файла (`0000`, `0001`, `0002_slot.nTx`); публикация `bf_slot` (не `ALL TABLES`) держит `app.deo` и `public.cdc_heartbeat`; слот `bf_slot` (`pgoutput`) неактивен до включения Debezium (CDC-3); таблицы `app.deo`, `public.cdc_heartbeat`, `debezium.debezium_offsets`. Экспортёр видит слот (`pg_replication_slots_pg_wal_lsn_diff{slot_name="bf_slot"}`).
+
 Подключение для ручных запросов - функция `db_env` владельца: пароль из связки ключей macOS, переменные `DB_*` только у одной команды. `doctl databases connection` для этого не годится.
 
 Секрет БД после перехода - один: `apps/backend/.env.production` (семь полей `DB_*`, ADR-061: приватный хост, порт 25060, `bf`, схема `app`, `verify-full`, `doadmin`), права файла 600, в `.gitignore`; его читают backend и Job миграций (`pnpm secrets:seal`, ADR-060). Пароль `doadmin` - из API (раздел ниже). `CONNECTION LIMIT` не задаётся (ADR-053 п. 8).
