@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### CDC delivery tested in CI (TEST-5, ADR-089 item 12, 2026-12-04)
+
+For the owner: every CI run now proves the path from the database to NATS. It applies the migrations to the test database, starts Debezium with the cluster's settings file, writes an outbox row and a row of another table, and checks that the first arrives in its stream under its own subject with the event id for deduplication, the second arrives in `CDC`, and no outbox row leaks into `CDC`. If the routing breaks, the test fails (checked). Locally: `pnpm local:up && pnpm cdc:test`.
+
 ### Debezium Server in git, off until the database and the streams exist (CDC-2, ADR-023, ADR-089, 2026-12-04)
 
 For the owner: Debezium now has its chart in `deploy/debezium` and an ArgoCD Application, and the local `pnpm local:cdc` runs the very same settings file. It was tried locally end to end: an outbox row reached the stream `BF` under its subject with its payload, a heartbeat reached `CDC`, outbox rows stayed out of `CDC`. On the cluster it stays at zero replicas until the migration Job has created the slot (DEPLOY-2), the streams `BF` and `CDC` exist (NATS-5) and you have sealed its password (one command in `docs/runbooks/bfdb-postgres.md`); CDC-3 turns it on. Two things differ from ADR-089 and are written in that runbook: the message id header arrives in JSON quotes, and Debezium's own heartbeat goes to `bf.debezium.bf`.

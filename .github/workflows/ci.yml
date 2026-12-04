@@ -128,6 +128,19 @@ jobs:
           DB_PASSWORD: bf_local_only
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm turbo run test:e2e --concurrency=1 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+      - name: CDC delivery
+        # ADR-089 item 12 (TEST-5): the migrations on bf_test, Debezium of compose.yaml with the settings file of the
+        # cluster, an outbox row to its stream and a table change to CDC. doadmin, as on the cluster (ADR-089 item 9).
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5432'
+          DB_NAME: bf_test
+          DB_SCHEMA: app
+          DB_SSL_MODE: disable
+          DB_USER: doadmin
+          DB_PASSWORD: bf_local_only
+          NATS_URL: nats://127.0.0.1:4222
+        run: pnpm local:up && pnpm cdc:test
       - name: Migrations
         # Only a pull request, and the script itself skips when no migration file changed (ADR-018).
         if: github.event_name == 'pull_request'

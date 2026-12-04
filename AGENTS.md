@@ -98,6 +98,7 @@ pnpm db:migrate                         # the runner apps/backend/scripts/migrat
 pnpm db:schema                          # database/schema/<name>.sql from drizzle-kit export with its `-- pair:` (R24, ADR-092 item 6); `node scripts/schema-pair.mjs --block` checks the pair
 pnpm migrations:check                   # history rules, drizzle-kit generate and check, database/schema, then the runner on a clean Postgres: main, this branch, once more applying nothing; skips when nothing changed (ADR-092 item 7); needs Docker
 pnpm migrations:test                    # the migration check and the runner on fixtures; needs Docker
+pnpm cdc:test                           # CDC delivery (ADR-089 item 12): migrations on bf_test, Debezium of compose with deploy/debezium's settings, outbox to its stream and a table to CDC; after `pnpm local:up`, with the DB_* of bf_test as for test:e2e
 pnpm secrets:seal                       # from the root: each app's `.env.production` -> deploy/apps/<app>/secrets.yaml (kubeseal on PATH; ADR-060); fails when an app has none
 pnpm secrets:seal:test                  # the script on fake and (when on PATH) real kubeseal; no value may reach argv, output or a file
 pnpm image:check lint|secrets|vulns|affected   # hadolint and Trivy as pinned Docker images, and which apps need an image (ADR-036); needs Docker

@@ -102,6 +102,12 @@ services:
       DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD: bf_local_only
     volumes:
       - ./deploy/debezium/application.properties:/debezium/config/application.properties:ro
+    # Ready once the engine runs; `--wait` (the CDC delivery test) holds until then.
+    healthcheck:
+      test: ['CMD', 'curl', '-sf', 'http://127.0.0.1:8080/q/health/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 24
 
 volumes:
   pgdata:
