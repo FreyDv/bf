@@ -11,7 +11,7 @@
 ## Context
 - Несколько приложений в монорепо (ADR-008); владелец хочет одни шаги локально, в PR и на `main`.
 - В удалённую БД пишет только человек или механизм деплоя (красный флаг 1).
-- `compose.yaml` (ADR-029) уже держит версии и флаги Postgres и NATS и базу `bf_test` (TST-3).
+- `compose.yaml` (ADR-029) уже держит версии и флаги Postgres и NATS и тестовые базы `mal_test`, `cp_test` (TST-3).
 - Право записи пакетов нужно только публикации образов (ADR-025).
 
 ## Options considered
@@ -42,9 +42,9 @@
 13. Отмена идущего run - только у PR; run на `main` не отменяется.
 
 ### Тестовая среда
-14. e2e: `pnpm local:up` (без профиля `cdc`, `--wait`), база `bf_test`; шаг идёт, только если `turbo run test:e2e --dry=json` видит задачу с командой.
+14. e2e: `pnpm local:up` (без профиля `cdc`, `--wait`), базы `mal_test`, `cp_test`; шаг идёт, только если `turbo run test:e2e --dry=json` видит задачу с командой.
 15. `test:e2e` в `turbo.json`: без кэша, `dependsOn: ^build`, `passThroughEnv` - `DB_*` (ADR-018) и `NATS_URL`; запуск `--concurrency=1`.
-16. Значения CI локальные: `127.0.0.1`, `5432`, `bf_test`, `app`, `disable`, `doadmin`, `bf_local_only` (ADR-029).
+16. Значения CI локальные: `127.0.0.1`, `5432`, `mal_test` (у `cpbe` - `cp_test`), `app`, `disable`, `doadmin`, `bf_local_only` (ADR-029).
 
 ### Миграции в CI
 17. `pnpm migrations:check` - только на PR и только если PR трогал миграции, модели хранения, `drizzle.config.ts` или `database/schema/`; что проверяется - ADR-019.

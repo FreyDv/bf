@@ -43,9 +43,9 @@
 9. NATS: `promExporter` (sidecar, 7777 `prom-metrics`); NetworkPolicy `nats` пускает на 7777 только namespace `monitoring`, 8222 закрыт.
 10. kube-state-metrics: `collectors` - `pods`, `nodes`, `deployments`, `daemonsets`, `statefulsets`, `persistentvolumeclaims`; по умолчанию его ClusterRole читала бы каждый Secret кластера.
 11. node-exporter слушает адрес узла в VPC (`listenOnAllInterfaces: false`): он в host network.
-12. Сертификат: blackbox_exporter, модуль `tls_expiry` (`prober: tcp`, `tls: true`, без HTTP), цель `malinina.ca:443`, раз в минуту, метрика `probe_ssl_earliest_cert_expiry`. Service Traefik несёт `do-loadbalancer-hostname: malinina.ca`, иначе проба изнутри кластера видит не сертификат балансировщика.
+12. Сертификат: blackbox_exporter, модуль `tls_expiry` (`prober: tcp`, `tls: true`, без HTTP), цели `malinina.ca:443` и `cp.malinina.ca:443` (один сертификат, два имени), раз в минуту, метрика `probe_ssl_earliest_cert_expiry`. Service Traefik несёт `do-loadbalancer-hostname: malinina.ca`, иначе проба изнутри кластера видит не сертификат балансировщика.
 13. `bfdb` - оба источника: `postgres_exporter` (соединения, транзакции, кэш, размеры, блокировки, долгие транзакции, слоты и WAL) и эндпоинт DO, задание `bfdb-do` (CPU, память, диск сервера; `https`, basic auth из файлов, CA проекта, раз в минуту).
-14. `postgres_exporter`: логин `doadmin` (ADR-018, отдельной роли нет), приватный хост, база `bf`, `verify-full` с CA (ConfigMap `bfdb-ca`); исключены `_dodb`, `template0`, `template1` и коллектор `wal` (`pg_ls_waldir` недоступен `doadmin`); без RBAC и токена, не root, корень только на чтение.
+14. `postgres_exporter`: логин `doadmin` (ADR-018, отдельной роли нет), приватный хост, база подключения `defaultdb` (есть всегда, в отличие от `mal` и `cp`; `pg_stat_database` - по всем базам сервера), `verify-full` с CA (ConfigMap `bfdb-ca`); исключены `_dodb`, `template0`, `template1` и коллектор `wal` (`pg_ls_waldir` недоступен `doadmin`); без RBAC и токена, не root, корень только на чтение.
 
 ### Алерты
 15. Движок - алертинг Grafana для метрик и логов (LogQL); правила, contact point и политика - файлы provisioning в `grafana-values.yaml`. Alertmanager нет.

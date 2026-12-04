@@ -43,11 +43,11 @@ Serves: владелец-оператор и агент, действующий 
 ### Создать ключ приложения
 
 1. Панель DO -> Spaces Object Storage -> Access Keys -> Create Access Key -> Limited access.
-2. Имя по смыслу: потребитель и бакет (`backend-media`, `loki-chunks`).
+2. Имя по смыслу: потребитель и бакет (`malfbe-media`, `loki-chunks`).
 3. Права: **один** бакет, Read/Write/Delete - и для медиа (presigned PUT, показ, удаление), и для Loki (компактор
    удаляет чанки по сроку; меньшие права ломают срок хранения).
 4. Секрет сразу в менеджер паролей одной записью с идентификатором ключа; не на диск, не в чат.
-5. Запечатать (ADR-028): backend - в `apps/backend/.env.production` или `apps/backend/.env.<name>.production`, затем
+5. Запечатать (ADR-028): backend - в `apps/<backend>/.env.production` или `apps/<backend>/.env.<name>.production`, затем
    `pnpm secrets:seal`; Loki (сторонний чарт) - файл `.env*` вне git, затем
    `node scripts/seal-secret.ts --env <файл> --name <секрет> --namespace monitoring --out <путь>`. Имена секретов и ключей
    задают OBS-2 (Loki) и спека курсов (медиа). Открытое значение в репозиторий не попадает.
@@ -133,7 +133,7 @@ Serves: владелец-оператор и агент, действующий 
 
 - Не используются (BACKUP-1, 2026-12-04): шифрование SSE-C (бакетного шифрования у Spaces нет; ключ клиента ушёл бы в каждый запрос); версионирование (после включения не выключается, данных ещё нет - решает спека курсов SPEC-2); Object Lock (в Spaces не заявлен).
 - Срок хранения медиа - спека курсов (SPEC-2).
-- Адрес Spaces в `connect-src` и `media-src` CSP - правка `apps/frontend/proxy.ts` вместе с функцией (ADR-011 п. 9).
+- Адрес Spaces в `connect-src` и `media-src` CSP - правка `proxy.ts` frontend-приложения (`apps/malfe`, `apps/cpfe`; после выноса каркаса - общего пакета) вместе с функцией (ADR-011 п. 9).
 
 ## Diagnose
 

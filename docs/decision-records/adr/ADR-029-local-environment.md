@@ -22,9 +22,9 @@
 
 ## Decision
 1. Локальные сервисы описывает `compose.yaml` в корне (`name: bf`); файлы сервисов - в `deploy/local/`.
-2. Сервисы: Postgres (`wal_level=logical`, `max_replication_slots=20`, базы `bf_dev` и `bf_test`; имя помечает тестовую, TST-3), NATS с JetStream на томе, `nats-streams` (профиль `streams`), Debezium Server (профиль `cdc`).
+2. Сервисы: Postgres (`wal_level=logical`, `max_replication_slots=20`, базы `mal_dev`, `mal_test`, `cp_dev`, `cp_test`; имя помечает тестовую, TST-3), NATS с JetStream на томе, `nats-streams` (профиль `streams`), Debezium Server (профиль `cdc`).
 3. Один логин `doadmin`, как на `bfdb` (ADR-018): не суперпользователь, LOGIN, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS, то же членство в группах; пароль `bf_local_only` - не секрет.
-4. `doadmin` владеет `bf_dev`, `bf_test` и схемой `app` в обеих; суперпользователь `postgres` только выполняет `deploy/local/postgres/init/` на пустом томе, после правки init - `pnpm local:reset`.
+4. `doadmin` владеет всеми четырьмя базами и схемой `app` в каждой; суперпользователь `postgres` только выполняет `deploy/local/postgres/init/` на пустом томе, после правки init - `pnpm local:reset`.
 5. Под `doadmin` работают приложение, Debezium, `pnpm test:e2e` и `pnpm migrations:check`.
 6. Параметры сервера (WAL, память, `synchronous_commit=off`, таймауты) - флаги `compose.yaml` по снимку `docs/runbooks/bfdb-postgres.md`.
 7. Порты Postgres и NATS привязаны к `127.0.0.1` и переопределяются через `.env`; имена баз и пароль `doadmin` фиксированы.
@@ -40,7 +40,7 @@
 - Минус: init выполняется только на пустом томе; правка требует `local:reset` и теряет данные.
 
 ## Confirmation
-- CI: `pnpm test:e2e`, `pnpm cdc:test` и `pnpm migrations:check` под `doadmin` на этом `compose.yaml` (ADR-024); `scripts/check-migrations.ts` берёт образ Postgres из `compose.yaml`.
+- CI: `pnpm test:e2e`, `pnpm cdc:test:<backend>` и `pnpm migrations:check` под `doadmin` на этом `compose.yaml` (ADR-024); `scripts/check-migrations.ts` берёт образ Postgres из `compose.yaml`.
 - Параметры и роль сверены с `bfdb` запросами к `pg_settings` и `pg_roles` (`docs/runbooks/bfdb-postgres.md`); повторная сверка - вручную.
 
 ## Revisit when

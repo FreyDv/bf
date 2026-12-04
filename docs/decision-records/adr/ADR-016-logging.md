@@ -31,7 +31,7 @@
 
 ## Decision
 ### Стек и хранение
-1. Логгер - pino через nestjs-pino, только в `apps/backend`; логи - JSON в stdout. `pino-http` - прямая зависимость (peer nestjs-pino).
+1. Логгер - pino через nestjs-pino, только в backend-приложениях (`malfbe`, `cpbe`; с выносом каркаса - в его пакете, ADR-008 п. 7); логи - JSON в stdout. `pino-http` - прямая зависимость (peer nestjs-pino).
 2. Loki в namespace `monitoring`, single-binary, одна реплика; чанки в своём бакете Spaces со своим ключом в Sealed Secret (ADR-033, ADR-028); PVC только под WAL и compactor. Поиск - Grafana (ADR-017).
 3. Сборщик - Grafana Alloy, только для логов (метрики Prometheus тянет сам, ADR-017).
 4. Собираются namespace `bf`, `traefik`, `argocd`; `kube-system` - нет.
@@ -70,7 +70,7 @@
 ## Confirmation
 - `pnpm deps` и `pnpm deps:test` (`scripts/boundaries.test.ts`, фикстуры п. 21), шаг `Architecture boundaries` в CI.
 - `packages/kernel/src/result.test.ts`, `packages/kernel/src/testing/in-memory-logger.test.ts`.
-- `apps/backend/src/logging/infrastructure/*.test.ts`: `correlationId` после `await`, скрытие на двух уровнях и подписи ссылок, перечень полей, `LOG_LEVEL`, UUID из заголовка, вызов `/api/trpc` в контексте и без строки запроса, строки nestjs-trpc - JSON.
+- `apps/<backend>/src/logging/infrastructure/*.test.ts`: `correlationId` после `await`, скрытие на двух уровнях и подписи ссылок, перечень полей, `LOG_LEVEL`, UUID из заголовка, вызов `/api/trpc` в контексте и без строки запроса, строки nestjs-trpc - JSON.
 - `pnpm charts:test`: access-логи Traefik выключены.
 - Ревью `pre-pr-review` на PR OBS-2: пп. 2-9; владелец раз в месяц сверяет счёт DO с п. 7.
 

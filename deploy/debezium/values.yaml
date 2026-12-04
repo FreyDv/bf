@@ -1,9 +1,10 @@
-# Debezium Server on the cluster (ADR-021). One environment (ADR-027), so these are the values of the
-# cluster; compose.yaml runs the same settings file locally.
+# Debezium Server on the cluster (ADR-021): the values every release shares. One release per database on bfdb, each
+# with its own file on top of this one: values-mal.yaml (Application debezium-mal) and values-cp.yaml (debezium-cp).
+# One environment (ADR-027), so these are the values of the cluster; compose.yaml runs the same settings file locally.
 
-# On since CDC-3 (2026-12-04): the slot, the publication and the offsets table are on bfdb (the migration Job,
-# DEPLOY-2) and the streams BF and CDC are in NATS (NATS-5). 0 stops it; the slot then keeps WAL (alerts at 5 and
-# 15 GiB). Never more than 1: one slot has one reader.
+# The slot, the publication and the offsets table come from the migration Job of the database's backend (DEPLOY-2),
+# the streams <PREFIX> and <PREFIX>_CDC from deploy/nats-streams (NATS-5). 0 stops it; the slot then keeps WAL (alerts
+# at 5 and 15 GiB). Never more than 1: one slot has one reader.
 replicas: 1
 
 image:
@@ -13,12 +14,16 @@ image:
   digest: sha256:f66869737e4dad136f75c5a5ada2211491e9c8296af98a3d56b79a6d56c386d7
 
 # bfdb over its private host, as doadmin, the one login (ADR-018, ADR-021 item 12); the certificate names the private
-# host, so verify-full holds (runbook bfdb-postgres.md).
+# host, so verify-full holds (runbook bfdb-postgres.md). The database name comes from the release's file; the slot and
+# the publication are <name>_slot (ADR-021 item 2).
 database:
   host: private-bfdb-do-user-48015624-0.i.db.ondigitalocean.com
   port: 25060
-  name: bf
+  name: ''
   user: doadmin
+
+# The first word of every subject this release writes to CDC (ADR-021 items 19, 20); set by the release's file.
+topicPrefix: ''
 
 # The CA of the DigitalOcean project that signs bfdb's certificates: public, not a secret. The same certificate as
 # deploy/monitoring/bfdb/bfdb-ca.yaml (GET /v2/databases/<cluster>/ca, valid until 2036-11-03).
@@ -50,7 +55,8 @@ dbCa:
     9FCtMofgMsyjuk3DfLzcMlsurA+8qdLX54tLsBWZvUhSOiLFTbILtw==
     -----END CERTIFICATE-----
 
-# Measured 2026-12-04: a JVM reading one slot, at most 155m CPU (p95 87m) and 354Mi; the limit keeps twice that.
+# Per release. Measured 2026-12-04: a JVM reading one slot, at most 155m CPU (p95 87m) and 354Mi; the limit keeps twice
+# that.
 resources:
   requests:
     cpu: 100m

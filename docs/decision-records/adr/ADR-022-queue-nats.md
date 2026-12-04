@@ -33,11 +33,11 @@
 
 ### Кто подключается
 8. `NetworkPolicy` `nats` в `extraResources`: `podSelector` `app.kubernetes.io/name: nats`, `instance: nats`, `component: nats`; `policyTypes: [Ingress]`, без `egress`.
-9. 4222/TCP: поды `bf` с `app.kubernetes.io/name` из [`backend`, `debezium`, `nats-streams`] и `nats-box`; пустого источника нет.
+9. 4222/TCP: поды `bf` с `app.kubernetes.io/name` из [`malfbe`, `cpbe`, `debezium`, `nats-streams`] и `nats-box`; пустого источника нет.
 10. 7777/TCP (exporter метрик): только namespace `monitoring` (`kubernetes.io/metadata.name`, ADR-017).
 11. 8222 и 6222 другим подам закрыты; пробы kubelet идут с узла и проходят.
-12. Job миграций и CronJob релиза `backend` несут его метку и допущены.
-13. Метка `app.kubernetes.io/name=debezium` в `bf` - договор: без неё Debezium не подключится.
+12. Job миграций и CronJob релизов `malfbe` и `cpbe` несут метку своего релиза и допущены.
+13. Метка `app.kubernetes.io/name=debezium` в `bf` - договор: без неё Debezium не подключится; её несут оба релиза, `debezium-mal` и `debezium-cp` (ADR-021 п. 14).
 14. Новый клиент добавляет имя своего релиза в список п. 9 в `deploy/argocd/nats.yaml`.
 15. Удалённая из values политика остаётся в кластере (`prune: false`): `kubectl -n bf delete networkpolicy nats` руками.
 16. Политика не проверяет клиента внутри допущенных подов (ADR-030).
@@ -51,7 +51,7 @@
 ## Confirmation
 - `scripts/charts.test.ts` (`pnpm charts:test`), блоки `nats Application` и `NetworkPolicy`; `pnpm charts` рендерит чарт с этими values.
 - Кластер: «Проверка доступа (NetworkPolicy)» в `docs/runbooks/malinina-kubernetes.md`.
-- e2e и `pnpm cdc:test` - против настоящего NATS из `compose.yaml` (ADR-024, ADR-029).
+- e2e и `pnpm cdc:test:<backend>` - против настоящего NATS из `compose.yaml` (ADR-024, ADR-029).
 
 ## Revisit when
 - Требование доступности, которое один под не держит, или сообщения потеряны вместе с томом.

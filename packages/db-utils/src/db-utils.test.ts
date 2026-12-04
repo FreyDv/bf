@@ -5,7 +5,7 @@ import type { DbConfig } from './index.js';
 const env = {
   DB_HOST: '127.0.0.1',
   DB_PORT: '5432',
-  DB_NAME: 'bf_test',
+  DB_NAME: 'mal_test',
   DB_SCHEMA: 'public',
   DB_SSL_MODE: 'disable',
   DB_USER: 'someone',
@@ -27,7 +27,7 @@ describe('readDbConfig', () => {
     expect(readDbConfig(env)).toEqual({
       host: '127.0.0.1',
       port: 5432,
-      name: 'bf_test',
+      name: 'mal_test',
       schema: 'public',
       sslMode: 'disable',
       user: 'someone',
@@ -117,7 +117,7 @@ const config = (patch: Partial<DbConfig> = {}): DbConfig => ({
 describe('buildConnectionUrl', () => {
   it('builds the URL with the ssl mode and the schema as search_path', () => {
     expect(buildConnectionUrl(config())).toBe(
-      'postgres://someone:secret-value@127.0.0.1:5432/bf_test?sslmode=disable&options=-c%20search_path%3Dpublic',
+      'postgres://someone:secret-value@127.0.0.1:5432/mal_test?sslmode=disable&options=-c%20search_path%3Dpublic',
     );
   });
 
@@ -141,7 +141,7 @@ describe('buildConnectionUrl', () => {
     expect(decodeURIComponent(url.password)).toBe(password);
     expect(url.hostname).toBe('127.0.0.1');
     expect(url.port).toBe('5432');
-    expect(url.pathname).toBe('/bf_test');
+    expect(url.pathname).toBe('/mal_test');
     expect(url.hash).toBe('');
     expect([...url.searchParams.keys()]).toEqual(['sslmode', 'options']);
   });

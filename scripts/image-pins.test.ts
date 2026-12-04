@@ -25,8 +25,8 @@ const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 function repo(nodeTag: string, backendDigest: string, frontendDigest = backendDigest): string {
   const root = mkdtempSync(join(scratch, 'repo-'));
   for (const [app, d] of [
-    ['backend', backendDigest],
-    ['frontend', frontendDigest],
+    ['malfbe', backendDigest],
+    ['malfe', frontendDigest],
   ] as const) {
     mkdirSync(join(root, 'apps', app), { recursive: true });
     writeFileSync(
@@ -62,10 +62,10 @@ describe('the check', () => {
     assert.deepEqual(
       pins.map((p) => `${p.file} ${p.repo}:${p.tag}`),
       [
-        'apps/backend/Dockerfile node:26.13.0-slim',
-        'apps/backend/Dockerfile node:26.13.0-slim',
-        'apps/frontend/Dockerfile node:26.13.0-slim',
-        'apps/frontend/Dockerfile node:26.13.0-slim',
+        'apps/malfbe/Dockerfile node:26.13.0-slim',
+        'apps/malfbe/Dockerfile node:26.13.0-slim',
+        'apps/malfe/Dockerfile node:26.13.0-slim',
+        'apps/malfe/Dockerfile node:26.13.0-slim',
         'scripts/image-check.ts hadolint/hadolint:v2.15.1',
         'scripts/image-check.ts aquasec/trivy:0.76.1',
         'compose.yaml natsio/nats-box:0.20.0',

@@ -10,11 +10,11 @@ import { buildConnectionUrl, readDbConfig, type DbConfig, type Env } from '@bf/d
 
 const TEST_NAME = /(^|[^a-z0-9])test($|[^a-z0-9])/i;
 
-/** TST-3: throws unless the name has `test` as a word of its own (`bf_test`, `test`, `qa-test-2`). */
+/** TST-3: throws unless the name has `test` as a word of its own (`mal_test`, `cp_test`, `test`, `qa-test-2`). */
 export function assertTestDatabase(name: string): void {
   if (!TEST_NAME.test(name)) {
     throw new Error(
-      `TST-3: refusing to run against database "${name}": its name must mark it as a test database (for example bf_test)`,
+      `TST-3: refusing to run against database "${name}": its name must mark it as a test database (for example mal_test)`,
     );
   }
 }
@@ -119,7 +119,7 @@ export async function openTestSchema(options: TestSchemaOptions): Promise<TestDa
 }
 
 /**
- * Mode 2, the shared schema of `bf_test` (ADR-015 item 18): the schema `DB_SCHEMA` names, already filled by the
+ * Mode 2, the shared schema of the test database (`mal_test`, `cp_test`) (ADR-015 item 18): the schema `DB_SCHEMA` names, already filled by the
  * app's real migrations before the run (the runner applies them, ADR-015 item 19; wired with SCHEMA-2). Creates and drops nothing: the test
  * removes the rows it made (TST-3), and files run one after another (ADR-015 item 10, the e2e preset of
  * `@bf/config/vitest`). This is the contract of the mode; its first user comes with the first migration.

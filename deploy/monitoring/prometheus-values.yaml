@@ -276,6 +276,7 @@ scrapeConfigs:
     static_configs:
       - targets:
           - malinina.ca:443
+          - cp.malinina.ca:443
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

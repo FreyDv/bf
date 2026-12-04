@@ -8,8 +8,11 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { migrate } from '../apps/backend/scripts/migrate.ts';
-import { CONTRACT, plan, statements, withDatabase } from './check-migrations.ts';
+import { migrate } from '../apps/malfbe/scripts/migrate.ts';
+import { contract, plan, statements, withDatabase } from './check-migrations.ts';
+
+// The fixtures are histories of one backend; the other has no change and is skipped.
+const CONTRACT = contract('malfbe');
 
 const here = import.meta.dirname;
 const fixtures = join(here, 'fixtures/migrations');
@@ -183,6 +186,23 @@ describe('plan: a migration that cannot run in a transaction (ADR-019 item 18)',
   });
 });
 
+describe('one history per backend (malfbe: mal, cpbe: cp)', () => {
+  it('watches the files of its own backend and names its own database', () => {
+    const cp = contract('cpbe');
+    assert.equal(cp.database, 'cp');
+    assert.equal(CONTRACT.database, 'mal');
+    for (const path of [
+      'apps/cpbe/migrations/0003_x.sql',
+      'apps/cpbe/drizzle.config.ts',
+      'database/schema/cpbe/deo.sql',
+      'apps/cpbe/src/routes/infrastructure/route.persistence-model.ts',
+    ]) {
+      assert.ok(cp.watched.test(path), path);
+      assert.equal(CONTRACT.watched.test(path), false, path);
+    }
+  });
+});
+
 describe('check-migrations: without a database', () => {
   it('skips when the pull request touches neither the migrations nor the schema', () => {
     const root = make('no-change', (repo) =>
@@ -252,7 +272,7 @@ describe('the runner on a clean Postgres (ADR-019 items 14-17, 20, 21)', databas
   };
 
   it('stops on an applied file that was edited, and names it', async () => {
-    await withDatabase('postgres:18.6', async (url) => {
+    await withDatabase('postgres:18.6', CONTRACT.database, async (url) => {
       const at = dir({ '0000_a.sql': 'CREATE TABLE a (x int);' });
       await migrate(url, at);
       writeFileSync(join(at, '0000_a.sql'), 'CREATE TABLE a (x bigint);');
@@ -264,7 +284,7 @@ describe('the runner on a clean Postgres (ADR-019 items 14-17, 20, 21)', databas
   });
 
   it('lets a second runner wait for the first, so a file is applied once', async () => {
-    await withDatabase('postgres:18.6', async (url) => {
+    await withDatabase('postgres:18.6', CONTRACT.database, async (url) => {
       const at = dir({ '0000_slow.sql': 'SELECT pg_sleep(1);\nCREATE TABLE slow (x int);' });
       const runs = await Promise.all([migrate(url, at), migrate(url, at)]);
       assert.deepEqual(runs.map((r) => r.applied.length).sort(), [0, 1]);
@@ -272,7 +292,7 @@ describe('the runner on a clean Postgres (ADR-019 items 14-17, 20, 21)', databas
   });
 
   it('runs a .nTx.sql file outside a transaction and rolls back a failing plain file whole', async () => {
-    await withDatabase('postgres:18.6', async (url) => {
+    await withDatabase('postgres:18.6', CONTRACT.database, async (url) => {
       const at = dir({
         '0000_t.sql': 'CREATE TABLE t (x int);',
         '0001_t_x.nTx.sql': 'CREATE INDEX CONCURRENTLY t_x ON t (x);',

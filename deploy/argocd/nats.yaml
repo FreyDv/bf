@@ -131,14 +131,16 @@ spec:
                     - protocol: TCP
                       port: 4222
                   from:
-                    # A release that needs NATS adds its name to this list (a worker release later). Debezium
-                    # (CDC-2) must run in `bf` with this label: the label is a contract of ADR-022.
+                    # A release that needs NATS adds its name to this list (a worker release later). Both Debezium
+                    # releases (debezium-mal, debezium-cp) run in `bf` with the name label `debezium`: the label is a
+                    # contract of ADR-022.
                     - podSelector:
                         matchExpressions:
                           - key: app.kubernetes.io/name
                             operator: In
                             values:
-                              - backend
+                              - malfbe
+                              - cpbe
                               - debezium
                               - nats-streams
                     - podSelector:

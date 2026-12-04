@@ -132,12 +132,12 @@ describe('the tag history of image.yaml', () => {
 
   it('lists distinct tags, newest first', () => {
     git('init', '-q', '-b', 'main');
-    mkdirSync(join(root, 'deploy/apps/backend'), { recursive: true });
+    mkdirSync(join(root, 'deploy/apps/malfbe'), { recursive: true });
     for (const tag of [sha(1), sha(2), sha(1), sha(3)]) {
-      writeFileSync(join(root, 'deploy/apps/backend/image.yaml'), `image:\n  tag: ${tag}\n`);
+      writeFileSync(join(root, 'deploy/apps/malfbe/image.yaml'), `image:\n  tag: ${tag}\n`);
       git('add', '-A');
       git('commit', '-q', '--allow-empty', '-m', tag);
     }
-    assert.deepEqual(tagHistory(root, 'backend'), [sha(3), sha(1), sha(2)]);
+    assert.deepEqual(tagHistory(root, 'malfbe'), [sha(3), sha(1), sha(2)]);
   });
 });

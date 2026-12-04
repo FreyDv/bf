@@ -11,8 +11,9 @@
 ## Context
 - Frontend (ADR-010) и backend (ADR-009) на TypeScript; ChatGPT подключается через MCP и tRPC-клиентом не является.
 - `nestjs-trpc` сам тип `AppRouter` не отдаёт: его пишет нативный CLI `nestjs-trpc generate` разбором `**/*.router.ts`.
-- Сгенерированный `packages/contracts/src/generated/server.ts` импортирует DTO backend по относительному пути; backend не зависимость contracts и frontend в графе Turborepo.
-- Поэтому `turbo --affected` на правку одного DTO выбирает только `@bf/backend`, а хеш задач contracts и frontend без `inputs` правку не видит: зелёное из кеша.
+- Два продукта (ADR-008): у каждого frontend свой backend и свой тип роутера (`malfe` - `malfbe`, `cpfe` - `cpbe`).
+- Сгенерированный файл роутера в `packages/contracts/src/generated/` импортирует DTO backend по относительному пути; backend не зависимость contracts и frontend в графе Turborepo.
+- Поэтому `turbo --affected` на правку одного DTO выбирает только свой backend, а хеш задач contracts и frontend без `inputs` правку не видит: зелёное из кеша.
 - DTO компилируют две конфигурации: backend (`nest.json`) с `verbatimModuleSyntax: false`, contracts и frontend (`base.json`) с `true`.
 
 ## Options considered
@@ -36,26 +37,26 @@
 5. Публичных интеграций на tRPC не строим.
 
 ### Тип `AppRouter`
-6. `pnpm contracts:generate` (`scripts/contracts-generate.ts`) строит `packages/contracts/src/generated/server.ts` через `nestjs-trpc generate --import-extension js`; без роутеров пишет пустой роутер.
+6. `pnpm contracts:generate` (`scripts/contracts-generate.ts`) строит по файлу на backend - `packages/contracts/src/generated/<backend>/server.ts` (`malfbe`, `cpbe`) - через `nestjs-trpc generate --import-extension js`; без роутеров пишет пустой роутер.
 7. Файл в git; `pnpm contracts:check` падает, если файл устарел: шаг CI `Contracts are generated`, pre-commit `contracts are generated`.
-8. `@bf/contracts` - только типы: `AppRouter`, `RouterInputs`, `RouterOutputs`, клиентские enum (QRY-20); frontend берёт их через `import type`.
+8. `@bf/contracts` - только типы: `AppRouter`, `RouterInputs`, `RouterOutputs`, клиентские enum (QRY-20); frontend берёт через `import type` только тип своего backend.
 9. Сгенерированный файл импортирует из backend только `*.request.dto.ts`, `*.response.dto.ts`, `*.enum.ts` (правило `contracts-only-dtos-from-backend`); что импортирует сам DTO - ADR-014.
 
 ### Файлы контракта backend
-10. Файлы контракта - `apps/backend/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts`; шаблон один - `scripts/lib/backend-contract-files.ts` (R4), его читают `image-check.ts`, `contracts-typecheck.ts`, `.dependency-cruiser.mjs`.
-11. `packages/contracts/turbo.json` (`typecheck`, `lint`) и `apps/frontend/turbo.json` (`build`, `typecheck`, `lint`): `extends: ["//"]`, `inputs` = `$TURBO_DEFAULT$` + `BACKEND_CONTRACT_TURBO_GLOBS`; `dependsOn` только в корневом `turbo.json`.
-12. CI на PR: шаг `Contracts of a DTO-only change` (`pnpm contracts:typecheck`) при правке файла контракта запускает `turbo run typecheck lint --filter=@bf/contracts --filter=@bf/frontend`, без `--force`; на `main` идут все задачи.
+10. Файлы контракта - `apps/<backend>/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts`; шаблон один - `scripts/lib/backend-contract-files.ts` (R4), его читают `image-check.ts`, `contracts-typecheck.ts`, `.dependency-cruiser.mjs`.
+11. `packages/contracts/turbo.json` (`typecheck`, `lint`) и `apps/<frontend>/turbo.json` (`build`, `typecheck`, `lint`): `extends: ["//"]`, `inputs` = `$TURBO_DEFAULT$` + `BACKEND_CONTRACT_TURBO_GLOBS`; `dependsOn` только в корневом `turbo.json`.
+12. CI на PR: шаг `Contracts of a DTO-only change` (`pnpm contracts:typecheck`) при правке файла контракта запускает `turbo run typecheck lint --filter=@bf/contracts` и frontend-приложений, без `--force`; на `main` идут все задачи.
 13. Pre-commit: шаг `contracts of a DTO change` с той же командой, после eslint, перед `boundaries`.
 14. `affectedUsingTaskInputs` не включён: выбор (п. 12, 13) и хеш (п. 11) - два механизма одного факта.
 15. DTO пишется под `verbatimModuleSyntax: true`: `import type` и `export type` для типов; backend эту ошибку не покажет.
-16. `@bf/query-filter` (`workspace:*`, не сторонняя зависимость по ADR-006) входит в `dependencies` `@bf/contracts` и `apps/backend` с первым DTO на `toZod` (CONTRACT-4).
+16. `@bf/query-filter` (`workspace:*`, не сторонняя зависимость по ADR-006) входит в `dependencies` `@bf/contracts` и своего backend с первым DTO на `toZod` (CONTRACT-4).
 
 ## Consequences
 - Плюс: типы FE-BE без генерации клиента; изменение API видно в диффе `server.ts`.
 - Плюс: правка DTO проверяется в contracts и frontend при коммите и на PR; кеш не отдаёт устаревшее зелёное.
 - Минус: `@bf/contracts` зависит от исходников backend (ограничено п. 9); нативный бинарь `nestjs-trpc` нужен CI и разработчикам.
 - Минус: клиент не на TS получает контракт только через MCP или отдельный адаптер; риск отставания `nestjs-trpc` от Nest.
-- Минус: суффиксы повторены в glob `lefthook.yml`, тестом не связаны; DTO прямо в `apps/backend/src/` glob не видит.
+- Минус: суффиксы повторены в glob `lefthook.yml`, тестом не связаны; DTO прямо в `apps/<backend>/src/` glob не видит.
 - Минус: `inputs` видят только файлы с суффиксами; обычный файл, импортированный DTO, в хеш не входит.
 - Минус: `test` contracts и frontend на правке только DTO не выбирается; любая правка DTO пересобирает frontend локально.
 

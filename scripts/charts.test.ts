@@ -299,8 +299,8 @@ describe('app chart: rate limit (ADR-030, ADR-027 items 12, 13, backlog INGRESS-
     assert.match(ingress, new RegExp(`${MIDDLEWARES}: apps-web-rate-limit@kubernetescrd`));
   });
 
-  for (const app of ['backend', 'frontend']) {
-    it(`limits ${app}, the public application on malinina.ca`, () => {
+  for (const app of ['malfbe', 'malfe', 'cpbe', 'cpfe']) {
+    it(`limits ${app}, a public application on malinina.ca or cp.malinina.ca`, () => {
       const output = render(appFiles(app));
       assert.match(find(output, 'Middleware'), /average: [1-9]\d*\n\s+burst: [1-9]\d*\n/);
       assert.match(
@@ -332,8 +332,10 @@ describe('app chart: probes (ADR-026, backlog PROBE-1)', () => {
   });
 
   for (const [app, path] of [
-    ['backend', '/api/health'],
-    ['frontend', '/healthz'],
+    ['malfbe', '/api/health'],
+    ['malfe', '/healthz'],
+    ['cpbe', '/api/health'],
+    ['cpfe', '/healthz'],
   ]) {
     it(`gives ${app} HTTP probes on ${path}, on the named port that is 3000`, () => {
       const output = render(appFiles(app));
@@ -661,13 +663,13 @@ describe('nats Application (ADR-022, backlog NATS-1)', () => {
       assert.doesNotMatch(scrape, /podSelector|ipBlock/);
     });
 
-    it('admits exactly the backend and Debezium by label, and nats-box, to 4222, with no empty peer', () => {
+    it('admits exactly the backends and Debezium by label, and nats-box, to 4222, with no empty peer', () => {
       const from = rules[0].slice(rules[0].indexOf('from:'));
       assert.equal(from.match(/- podSelector:/g)?.length, 2, 'two peers');
       assert.doesNotMatch(from, /namespaceSelector|ipBlock|podSelector: ?\{\}/);
       assert.match(
         from,
-        /- podSelector:\n\s+matchExpressions:\n\s+- key: app\.kubernetes\.io\/name\n\s+operator: In\n\s+values:\n\s+- backend\n\s+- debezium\n\s+- nats-streams\n/,
+        /- podSelector:\n\s+matchExpressions:\n\s+- key: app\.kubernetes\.io\/name\n\s+operator: In\n\s+values:\n\s+- malfbe\n\s+- cpbe\n\s+- debezium\n\s+- nats-streams\n/,
       );
       assert.match(
         from,
@@ -967,7 +969,7 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
         config.indexOf('- job_name: kube-state-metrics'),
       );
       assert.match(job, /module:\n\s+- tls_expiry/);
-      assert.match(job, /- malinina\.ca:443/);
+      assert.match(job, /- malinina\.ca:443\n\s+- cp\.malinina\.ca:443\n/);
       assert.match(job, /scrape_interval: 1m/);
       assert.match(job, /replacement: blackbox-exporter\.monitoring\.svc:9115/);
     });
@@ -980,7 +982,7 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
     it('logs in as doadmin, the one login, over the private host with verify-full, the password from the sealed Secret', () => {
       assert.match(
         deployment,
-        /value: "private-bfdb-do-user-48015624-0\.i\.db\.ondigitalocean\.com:25060\/bf\?sslmode=verify-full&sslrootcert=\/etc\/bfdb-ca\/ca\.crt"/,
+        /value: "private-bfdb-do-user-48015624-0\.i\.db\.ondigitalocean\.com:25060\/defaultdb\?sslmode=verify-full&sslrootcert=\/etc\/bfdb-ca\/ca\.crt"/,
       );
       assert.match(deployment, /name: DATA_SOURCE_USER\n\s+value: doadmin\n/);
       assert.match(deployment, /secretKeyRef:\n\s+name: bfdb-monitoring\n\s+key: DATA_SOURCE_PASS/);
@@ -1109,7 +1111,7 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
       assert.match(contact, /chatid: \$\{TELEGRAM_CHAT_ID\}/);
     });
 
-    it('provisions the Prometheus datasource, the twelve alert rules and a Telegram policy from files', () => {
+    it('provisions the Prometheus datasource, the thirteen alert rules and a Telegram policy from files', () => {
       const config = named(grafanaOutput, 'ConfigMap', 'grafana');
       assert.match(blockOf(config, 'datasources.yaml'), /uid: prometheus\n/);
       const rules = blockOf(config, 'rules.yaml');
@@ -1119,7 +1121,8 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
         'bfdb-slot-wal-critical',
         'bfdb-slot-wal-warning',
         'bfdb-unreachable',
-        'cdc-heartbeat-stale',
+        'cdc-heartbeat-stale-cp',
+        'cdc-heartbeat-stale-mal',
         'cert-expiry-critical',
         'cert-expiry-warning',
         'pod-restarting',
@@ -1127,11 +1130,23 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
         'pvc-filling',
         'scrape-target-down',
       ]);
-      assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 12);
-      // CDC silent for 5 minutes, from the sequence of the stream (ADR-021 items 21-23, the owner's choice 2026-12-04).
-      assert.match(rules, /changes\(nats_stream_last_seq\{job="nats", stream_name="CDC"\}\[5m\]\)/);
-      // 5 and 15 GiB of WAL held by the slot of Debezium (ADR-021 items 21-23).
-      assert.match(rules, /slot_name="bf_slot"/);
+      assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 13);
+      // CDC of each database silent for 5 minutes, from the sequence of its stream (ADR-021 items 21-23, the owner's
+      // choice 2026-12-04).
+      for (const stream of ['MAL_CDC', 'CP_CDC'])
+        assert.match(
+          rules,
+          new RegExp(
+            `changes\\(nats_stream_last_seq\\{job="nats", stream_name="${stream}"\\}\\[5m\\]\\)`,
+          ),
+        );
+      // 5 and 15 GiB of WAL held by any slot, one alert per slot name, so a leftover slot is seen too (ADR-021 items
+      // 21-23); the summary names the slot.
+      assert.match(
+        rules,
+        /max by \(slot_name\) \(pg_replication_slots_pg_wal_lsn_diff\{job="postgres-exporter"\}\)/,
+      );
+      assert.match(rules, /\{\{ \$labels\.slot_name \}\}/);
       assert.match(rules, /params:\n\s+- 5368709120\n/);
       assert.match(rules, /params:\n\s+- 16106127360\n/);
       // 30 and 14 days for the certificate (ADR-017), and Prometheus itself failing is an alert, not an "Error".
@@ -1233,10 +1248,13 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
         ],
       });
       const pods: [string, string, number][] = [
-        ['bf', 'frontend-6497d47bd-lgdb6', 0.5],
-        ['bf', 'backend-6cd9cd589b-cwfj9', 0.5],
+        ['bf', 'malfe-6497d47bd-lgdb6', 0.25],
+        ['bf', 'cpfe-6497d47bd-h2k8q', 0.25],
+        ['bf', 'malfbe-6cd9cd589b-cwfj9', 0.25],
+        ['bf', 'cpbe-6cd9cd589b-p4n7z', 0.25],
         ['bf', 'nats-0', 1],
-        ['bf', 'debezium-server-0', 0.5],
+        ['bf', 'debezium-mal-7c9d5b6f4-x2v8k', 0.25],
+        ['bf', 'debezium-cp-7c9d5b6f4-q9w3r', 0.25],
         ['kube-system', 'cilium-5fqf9', 2],
         ['traefik', 'traefik-7d9c-abcde', 0.5],
         ['monitoring', 'prometheus-server-d8b79d56c-zn7hk', 0.5],
@@ -1422,11 +1440,14 @@ describe('ArgoCD self-management (ADR-026, backlog ARGOCD-1)', () => {
     );
     assert.deepEqual(synced.sort(), [
       'argo-cd.yaml',
-      'backend.yaml',
       'blackbox-exporter.yaml',
-      'debezium.yaml',
-      'frontend.yaml',
+      'cpbe.yaml',
+      'cpfe.yaml',
+      'debezium-cp.yaml',
+      'debezium-mal.yaml',
       'grafana.yaml',
+      'malfbe.yaml',
+      'malfe.yaml',
       'nats-streams.yaml',
       'nats.yaml',
       'postgres-exporter.yaml',
@@ -1628,8 +1649,16 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
     }
   });
 
-  it('renders each app with the files its Application lists: the database of the backend, the ingress of ADR-027 with its rate limit, a SHA tag', () => {
-    const paths: Record<string, string> = { backend: '/api', frontend: '/' };
+  it('renders each app with the files its Application lists: the database of a backend, the ingress of ADR-027 with its rate limit, a SHA tag', () => {
+    // Each product on its own host: the frontend on /, its backend on /api (ADR-027).
+    const routes: Record<string, [string, string]> = {
+      malfe: ['malinina.ca', '/'],
+      malfbe: ['malinina.ca', '/api'],
+      cpfe: ['cp.malinina.ca', '/'],
+      cpbe: ['cp.malinina.ca', '/api'],
+    };
+    const backends = ['malfbe', 'cpbe'];
+    assert.deepEqual(own.map(({ source }) => nameOf(source)).sort(), Object.keys(routes).sort());
     for (const { source } of own) {
       const app = nameOf(source) as string;
       const files = appFiles(app);
@@ -1638,8 +1667,8 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
         ['template', app, chart, '--namespace', 'bf', ...files.flatMap((file) => ['-f', file])],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
       );
-      // The backend has the database (DEPLOY-2): its sealed DB_* secret, the CA and the migration Job; the frontend none.
-      const database = app === 'backend' ? ['ConfigMap', 'Job', 'SealedSecret'] : [];
+      // A backend has its database (DEPLOY-2): its sealed DB_* secret, the CA and the migration Job; a frontend none.
+      const database = backends.includes(app) ? ['ConfigMap', 'Job', 'SealedSecret'] : [];
       assert.deepEqual(
         kinds(output),
         [
@@ -1652,11 +1681,11 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
           ...database,
         ].sort(),
       );
-      if (app === 'backend') {
+      if (backends.includes(app)) {
         assert.match(find(output, 'Job'), /- node\n\s+- scripts\/migrate\.ts\n/);
         assert.match(find(output, 'Deployment'), /name: DB_SSL_CA_FILE/);
       } else {
-        assert.doesNotMatch(output, /DB_|db-ca|migrate/, 'the frontend has no database');
+        assert.doesNotMatch(output, /DB_|db-ca|migrate/, 'a frontend has no database');
       }
       const ingress = find(output, 'Ingress');
       assert.match(ingress, /ingressClassName: traefik\n/);
@@ -1668,8 +1697,9 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
         ),
       );
       assert.match(find(output, 'Middleware'), new RegExp(`^ {2}name: ${app}-rate-limit$`, 'm'));
-      assert.match(ingress, /- host: malinina\.ca\n/);
-      assert.match(ingress, new RegExp(`- path: ${paths[app]}\\n\\s+pathType: Prefix\\n`));
+      const [host, path] = routes[app]!;
+      assert.match(ingress, new RegExp(`- host: ${host.replaceAll('.', '\\.')}\\n`));
+      assert.match(ingress, new RegExp(`- path: ${path}\\n\\s+pathType: Prefix\\n`));
       assert.match(output, new RegExp(`image: ghcr\\.io/freydv/bf-${app}:[0-9a-f]{40}\\n`));
     }
   });
@@ -1688,16 +1718,26 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
 // The two halves of ADR-028 and ADR-018 meet here: what scripts/seal-secret.ts writes is what the chart reads.
 describe('debezium chart (ADR-021, backlog CDC-2)', () => {
   const dbz = `${deploy}/debezium`;
-  const renderDbz = (set: string[] = []) =>
+  // One release per database, each with its own values file (deploy/argocd/debezium-<db>.yaml).
+  const renderDbz = (db: string, dir = dbz, set: string[] = []) =>
     execFileSync(
       'helm',
-      ['template', 'debezium', dbz, '--namespace', 'bf', ...set.flatMap((s) => ['--set', s])],
+      [
+        'template',
+        `debezium-${db}`,
+        dir,
+        '--namespace',
+        'bf',
+        '-f',
+        `${dir}/values-${db}.yaml`,
+        ...set.flatMap((s) => ['--set', s]),
+      ],
       {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
-  const output = renderDbz();
+  const output = renderDbz('mal');
   const deployment = find(output, 'Deployment');
   const properties = readFileSync(`${dbz}/application.properties`, 'utf8');
 
@@ -1706,6 +1746,7 @@ describe('debezium chart (ADR-021, backlog CDC-2)', () => {
     assert.match(deployment, /^ {2}replicas: 1$/m);
     assert.match(deployment, /type: Recreate/);
     assert.match(deployment, /app\.kubernetes\.io\/name: debezium/);
+    assert.match(deployment, /app\.kubernetes\.io\/instance: debezium-mal/);
     assert.match(
       deployment,
       /image: "quay\.io\/debezium\/server:3\.7\.0\.Final@sha256:[0-9a-f]{64}"/,
@@ -1713,34 +1754,33 @@ describe('debezium chart (ADR-021, backlog CDC-2)', () => {
     assert.match(deployment, /runAsUser: 185/);
   });
 
-  it('refuses a running pod without its sealed password, and a second reader of the slot', () => {
-    const bare = mkdtempSync(join(tmpdir(), 'dbz-'));
-    cpSync(dbz, bare, { recursive: true });
-    rmSync(`${bare}/secret.yaml`, { force: true });
+  it('refuses a release without its database, a running pod without its sealed password, and a second reader', () => {
     assert.throws(
       () =>
-        execFileSync(
-          'helm',
-          ['template', 'debezium', bare, '--namespace', 'bf', '--set', 'replicas=1'],
-          {
-            stdio: ['ignore', 'pipe', 'pipe'],
-          },
-        ),
-      /deploy\/debezium\/secret\.yaml is missing/,
+        execFileSync('helm', ['template', 'debezium-mal', dbz, '--namespace', 'bf'], {
+          stdio: ['ignore', 'pipe', 'pipe'],
+        }),
+      /database\.name is required/,
+    );
+    const bare = mkdtempSync(join(tmpdir(), 'dbz-'));
+    cpSync(dbz, bare, { recursive: true });
+    rmSync(`${bare}/secrets/debezium-mal.yaml`, { force: true });
+    assert.throws(
+      () => renderDbz('mal', bare, ['replicas=1']),
+      /deploy\/debezium\/secrets\/debezium-mal\.yaml is missing/,
     );
     const copy = mkdtempSync(join(tmpdir(), 'dbz-'));
     cpSync(dbz, copy, { recursive: true });
     writeFileSync(
-      `${copy}/secret.yaml`,
-      'apiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n  name: debezium\n',
+      `${copy}/secrets/debezium-mal.yaml`,
+      'apiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n  name: debezium-mal\n',
     );
-    const helm = (set: string) =>
-      execFileSync('helm', ['template', 'debezium', copy, '--namespace', 'bf', '--set', set], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-    assert.deepEqual(kinds(helm('replicas=1')), ['ConfigMap', 'Deployment', 'SealedSecret']);
-    assert.throws(() => helm('replicas=2'), /a slot has one reader/);
+    assert.deepEqual(kinds(renderDbz('mal', copy, ['replicas=1'])), [
+      'ConfigMap',
+      'Deployment',
+      'SealedSecret',
+    ]);
+    assert.throws(() => renderDbz('mal', copy, ['replicas=2']), /a slot has one reader/);
   });
 
   it('restarts the pod when the settings file changes (the hash of the ConfigMap)', () => {
@@ -1748,31 +1788,33 @@ describe('debezium chart (ADR-021, backlog CDC-2)', () => {
     const copy = mkdtempSync(join(tmpdir(), 'dbz-'));
     cpSync(dbz, copy, { recursive: true });
     writeFileSync(`${copy}/application.properties`, `${properties}# changed\n`);
-    const after = checksum(
-      execFileSync('helm', ['template', 'debezium', copy, '--namespace', 'bf'], {
-        encoding: 'utf8',
-      }),
-      'config',
-    );
+    const after = checksum(renderDbz('mal', copy), 'config');
     assert.ok(before && after && before !== after);
   });
 
-  it('reads bfdb as doadmin with verify-full, slot and publication <database>_slot, offsets in the schema debezium', () => {
-    const env = (name: string) =>
-      new RegExp(`name: ${name}\\n\\s+value: "?([^"\\n]+)"?`).exec(deployment)?.[1];
-    assert.equal(env('DEBEZIUM_SOURCE_DATABASE_USER'), 'doadmin');
-    assert.equal(env('DEBEZIUM_SOURCE_DATABASE_DBNAME'), 'bf');
-    assert.equal(env('DEBEZIUM_SOURCE_DATABASE_SSLMODE'), 'verify-full');
-    assert.equal(env('DEBEZIUM_SOURCE_SLOT_NAME'), 'bf_slot');
-    assert.equal(env('DEBEZIUM_SOURCE_PUBLICATION_NAME'), 'bf_slot');
-    assert.match(
-      env('DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_URL') ?? '',
-      /\/bf\?currentSchema=debezium&sslmode=verify-full&/,
-    );
-    assert.equal(env('ENABLE_DEBEZIUM_SCRIPTING'), 'true');
-    assert.match(deployment, /secretRef:\n\s+name: debezium/);
-    assert.match(find(output, 'ConfigMap'), /BEGIN CERTIFICATE/);
-  });
+  for (const db of ['mal', 'cp']) {
+    it(`debezium-${db} reads the database ${db} as doadmin with verify-full, slot and publication ${db}_slot, subjects ${db}.*`, () => {
+      const release = renderDbz(db);
+      const dep = find(release, 'Deployment');
+      const env = (name: string) =>
+        new RegExp(`name: ${name}\\n\\s+value: "?([^"\\n]+)"?`).exec(dep)?.[1];
+      assert.equal(env('DEBEZIUM_SOURCE_DATABASE_USER'), 'doadmin');
+      assert.equal(env('DEBEZIUM_SOURCE_DATABASE_DBNAME'), db);
+      assert.equal(env('DEBEZIUM_SOURCE_DATABASE_SSLMODE'), 'verify-full');
+      assert.equal(env('DEBEZIUM_SOURCE_SLOT_NAME'), `${db}_slot`);
+      assert.equal(env('DEBEZIUM_SOURCE_PUBLICATION_NAME'), `${db}_slot`);
+      assert.equal(env('DEBEZIUM_SOURCE_TOPIC_PREFIX'), db);
+      assert.equal(env('DEBEZIUM_SOURCE_TOPIC_HEARTBEAT_PREFIX'), `${db}.debezium`);
+      assert.match(
+        env('DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_URL') ?? '',
+        new RegExp(`/${db}\\?currentSchema=debezium&sslmode=verify-full&`),
+      );
+      assert.equal(env('ENABLE_DEBEZIUM_SCRIPTING'), 'true');
+      assert.match(dep, new RegExp(`secretRef:\\n\\s+name: debezium-${db}\\n`));
+      assert.match(find(release, 'ConfigMap'), /BEGIN CERTIFICATE/);
+      assert.match(find(release, 'SealedSecret'), new RegExp(`^ {2}name: debezium-${db}$`, 'm'));
+    });
+  }
 
   it('routes the outbox by its subject column, never creates the publication or a stream (ADR-021)', () => {
     for (const line of [
@@ -1782,11 +1824,13 @@ describe('debezium chart (ADR-021, backlog CDC-2)', () => {
       'debezium.transforms.outbox.route.by.field=subject',
       'debezium.transforms.outbox.route.topic.replacement=$1',
       'debezium.transforms.outbox.table.fields.additional.placement=event_id:header:Nats-Msg-Id',
-      'debezium.predicates.isOutbox.pattern=bf\\\\.app\\\\.deo',
+      'debezium.predicates.isOutbox.pattern=[a-z][a-z0-9_]*\\\\.app\\\\.deo',
       'debezium.sink.nats-jetstream.create-stream=false',
     ]) {
       assert.ok(properties.split('\n').includes(line), line);
     }
+    // The prefix differs by release, so it comes from the environment, never from the shared file.
+    assert.doesNotMatch(properties, /^debezium\.source\.topic\.(heartbeat\.)?prefix=/m);
   });
 
   it('is the file compose mounts, so local and cluster run the same settings', () => {
@@ -1916,27 +1960,46 @@ describe('nats-streams chart (ADR-021 item 16, backlog NATS-5)', () => {
 
   it('carries the script and every stream file in the ConfigMap', () => {
     const configMap = find(output, 'ConfigMap');
-    for (const key of ['apply-streams.sh', 'BF.json', 'CDC.json']) {
+    for (const key of ['apply-streams.sh', 'MAL.json', 'MAL_CDC.json', 'CP.json', 'CP_CDC.json']) {
       assert.match(configMap, new RegExp(`^  ${key.replace('.', '\\.')}: \\|$`, 'm'));
     }
+    assert.deepEqual(readdirSync(`${dir}/streams`).sort(), [
+      'CP.json',
+      'CP_CDC.json',
+      'MAL.json',
+      'MAL_CDC.json',
+    ]);
   });
 
-  it('keeps the limits the owner approved: BF 7 days and 6 GiB, CDC 3 days and 2 GiB, discard old, 2 min of duplicates', () => {
+  it('keeps the limits: per database the outbox stream 7 days and 3 GiB, its CDC 3 days and 1 GiB (8 GiB on the 10 GiB volume), discard old, 2 min of duplicates', () => {
     const day = 86_400_000_000_000;
     assert.deepEqual(
-      ['BF', 'CDC'].map((name) => {
+      ['MAL', 'MAL_CDC', 'CP', 'CP_CDC'].map((name) => {
         const s = stream(name);
         return [s.name, s.max_age, s.max_bytes, s.discard, s.duplicate_window, s.num_replicas];
       }),
       [
-        ['BF', 7 * day, 6 * 2 ** 30, 'old', 120_000_000_000, 1],
-        ['CDC', 3 * day, 2 * 2 ** 30, 'old', 120_000_000_000, 1],
+        ['MAL', 7 * day, 3 * 2 ** 30, 'old', 120_000_000_000, 1],
+        ['MAL_CDC', 3 * day, 2 ** 30, 'old', 120_000_000_000, 1],
+        ['CP', 7 * day, 3 * 2 ** 30, 'old', 120_000_000_000, 1],
+        ['CP_CDC', 3 * day, 2 ** 30, 'old', 120_000_000_000, 1],
       ],
     );
   });
 
-  it('gives bf.> to CDC alone, so the two streams never share a subject', () => {
-    assert.deepEqual(stream('CDC').subjects, ['bf.>']);
-    assert.ok((stream('BF').subjects as string[]).every((subject) => !subject.startsWith('bf.')));
+  it('gives <prefix>.> to the CDC stream of each database alone, so no two streams share a subject', () => {
+    for (const [outbox, cdc, prefix] of [
+      ['MAL', 'MAL_CDC', 'mal.'],
+      ['CP', 'CP_CDC', 'cp.'],
+    ] as const) {
+      assert.deepEqual(stream(cdc).subjects, [`${prefix}>`]);
+      for (const other of ['MAL', 'CP'])
+        assert.ok(
+          (stream(other).subjects as string[]).every(
+            (subject) => !subject.startsWith('mal.') && !subject.startsWith('cp.'),
+          ),
+          outbox,
+        );
+    }
   });
 });

@@ -9,7 +9,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { touchesBackendContract } from './lib/backend-contract-files.ts';
+import { frontendsTouchedByContracts } from './lib/backend-contract-files.ts';
 
 // Bump deliberately: a version older than the 7-day cooldown (ADR-006); `pnpm image:pins bump` writes its digest
 // once the image is past the cooldown (ADR-025).
@@ -189,10 +189,10 @@ function affected(): number {
       };
       const paths = new Set(listing.packages.items.map((item) => item.path));
       selected = all.filter((app) => paths.has(`apps/${app}`));
-      // The frontend image type-checks the backend files its contracts import (CONTRACT-2, ADR-012).
-      if (touchesBackendContract(changed) && all.includes('frontend')) {
-        selected = [...new Set([...selected, 'frontend'])];
-      }
+      // A frontend image type-checks the files of its backend that its contracts import (CONTRACT-2, ADR-012):
+      // malfe those of malfbe, cpfe those of cpbe.
+      const frontends = frontendsTouchedByContracts(changed).filter((app) => all.includes(app));
+      selected = [...new Set([...selected, ...frontends])];
     }
   }
   const output = process.env['GITHUB_OUTPUT'];

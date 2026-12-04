@@ -52,7 +52,7 @@
 - Минус: объём видео не оценён, бюджета нет - расходы сверять не с чем.
 
 ## Confirmation
-- `apps/backend/src/logging/infrastructure/pino-logger.adapter.test.ts`: подписанная ссылка маскируется.
+- `apps/<backend>/src/logging/infrastructure/pino-logger.adapter.test.ts`: подписанная ссылка маскируется.
 - `pnpm deps` ловит клиент в `domain/`; в других слоях - после STORAGE-1. Ревью `ddd-review` первой спеки курсов.
 - Вручную: проверки владельца в `docs/runbooks/spaces.md`.
 

@@ -58,7 +58,7 @@ Serves: владелец-оператор и агент, действующий 
 
 ### 5. Приложения платформы
 
-1. Предусловие для `debezium`: слот репликации на `bfdb` пережил кластер и копит WAL без предела, пока коннектора нет -
+1. Предусловие для `debezium-mal` и `debezium-cp`: слоты репликации `mal_slot`, `cp_slot` на `bfdb` пережили кластер и копит WAL без предела, пока коннектора нет -
    проверить его ([bfdb-postgres.md](bfdb-postgres.md), Diagnose).
 2. Корень применяется руками один раз: [argocd.md](argocd.md), «Первое применение». Остальные Application приходят из
    `deploy/argocd/` сами (ADR-026 п. 6, 7).
@@ -66,10 +66,10 @@ Serves: владелец-оператор и агент, действующий 
 | Application | Что важно при восстановлении |
 |---|---|
 | `volumes` | волна -1: PV из `deploy/volumes/` подключают старые диски DO NATS, Prometheus, Grafana, а не создают пустые (ADR-023 п. 6-8). Диск подключается к одной машине. Порядок, если старый кластер жив: `kubectl -n bf scale sts nats --replicas=0`, `kubectl -n monitoring scale deploy prometheus-server grafana --replicas=0`; `doctl compute volume list` - у трёх дисков пустой `Droplet IDs`; затем корень на новом кластере, `kubectl get pv` - три `Bound`. Старый кластер удалять без `--dangerous` (с ним DO удалит и тома). Не отрепетировано (владелец 2026-12-04) |
-| `nats`, `nats-streams` | стримы `BF` и `CDC` создаёт Job `nats-streams` из `deploy/nats-streams/streams/` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream») |
-| `debezium` | продолжает со слота на `bfdb` (шаг 1) |
+| `nats`, `nats-streams` | стримы `MAL`, `MAL_CDC`, `CP`, `CP_CDC` создаёт Job `nats-streams` из `deploy/nats-streams/streams/` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream») |
+| `debezium-mal`, `debezium-cp` | каждый продолжает со своего слота на `bfdb` (шаг 1) |
 | `prometheus`, `grafana` | данные на старых дисках; первый пользователь Grafana - [malinina-kubernetes.md](malinina-kubernetes.md), «Мониторинг» |
-| `backend`, `frontend` | Job миграций перед Deployment; секреты расшифрует восстановленный ключ (шаг 4) |
+| `malfe`, `malfbe`, `cpfe`, `cpbe` | у `malfbe` и `cpbe` Job миграций перед Deployment; секреты расшифрует восстановленный ключ (шаг 4) |
 | Loki, Alloy | ещё не установлены (OBS-2) |
 
 ### 6. Балансировщик, сертификат, DNS
@@ -84,7 +84,7 @@ Application `traefik` создаёт **новый** балансировщик D
 ### 7. Проверка
 
 - `kubectl -n argocd get applications`: все `Synced` и `Healthy`.
-- `curl -sI https://malinina.ca/`: страница frontend с заголовками ADR-027 п. 10; `curl -s https://malinina.ca/api/health` - 200.
+- Для `malinina.ca` и `cp.malinina.ca`: `curl -sI https://<хост>/` - страница frontend с заголовками ADR-027 п. 10; `curl -s https://<хост>/api/health` - 200.
 - Оставшиеся платные ресурсы старого кластера: балансировщик (`doctl compute load-balancer list`; удаляется ли он с кластером -
   `[не проверено]`), тома (`doctl compute volume list`), правила firewall базы.
 

@@ -11,7 +11,7 @@
 ## Context
 - ENF-1 требует машинной проверки DEP-2 в CI; ERR-2 - типа результата для бизнес-исходов; ENF-4 - малого shared kernel без домена.
 - `dep-3-domain-no-libraries` запрещает в `domain/` любой npm-импорт, но импорт workspace-пакета под него не подпадает.
-- `dep-5-modules-only-through-public` считает чужим модулем каждую папку в `apps/backend/src/`.
+- `dep-5-modules-only-through-public` считает чужим модулем каждую папку в `apps/<backend>/src/` (`malfbe`, `cpbe`).
 - `Result` - значение, не тип: пакет с ним собирается в `dist`, Node не исполняет `.ts` из `node_modules`.
 - `options.exclude` с `dist/` убирает из графа и цель импорта: правила не видят ни пакет workspace, ни npm-библиотеку со входом в `dist/`.
 
@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | Инструмент границ | dependency-cruiser | eslint-plugin-boundaries: слабее циклы (DEP-9) и суффиксы |
 | Тип результата | neverthrow | свой `Result` в kernel: свой код и тесты |
-| Где kernel | пакет `packages/kernel` | папка в `apps/backend/src/`: `dep-5` считает её чужим модулем |
+| Где kernel | пакет `packages/kernel` | папка в `apps/<backend>/src/`: `dep-5` считает её чужим модулем |
 | Откуда `Result` в domain | реэкспорт из `@bf/kernel` | прямо из neverthrow: исключение из `dep-3`, домен зависит от библиотеки |
 | Что из `packages/` в domain | белый список: kernel | чёрный список: новый пакет проходит молча |
 | `dist/` пакетов в графе | лист через `doNotFollow` | `exclude`: импорт не виден; полный разбор: собранный код судят правила исходников |

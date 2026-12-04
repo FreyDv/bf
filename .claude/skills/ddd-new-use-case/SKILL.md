@@ -25,7 +25,7 @@ case (STR-2, APP-3).
    transport mapping (ADP-1..4, ERR-4). No business logic. A list query with a filter follows
    `.claude/rules/query-filter-rules.md`. Every tRPC procedure declares `output` with the schema from the
    slice's or module's `*.response.dto.ts` (ADR-014 item 9): without it the contract generator imports the
-   router class into `packages/contracts/src/generated/server.ts`, the frontend fails on its decorators
+   router class into `packages/contracts/src/generated/<backend>/server.ts`, the frontend fails on its decorators
    (`TS1241`) and `pnpm deps` stops it only after the code is written.
 7. **Behavioural test** from the spec's acceptance criteria through the adapter against a test database
    (TST-1, TST-3).

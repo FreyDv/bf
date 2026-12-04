@@ -4,7 +4,7 @@
 
 ## Overview
 
-Модульный монолит на NestJS и Next.js в одном pnpm-монорепо (ADR-008), backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: в backend только `health`, `logging` и persistence-модели outbox (`deo`) и heartbeat CDC.
+Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malfbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: в каждом backend только `health`, `logging` и persistence-модели outbox (`deo`) и heartbeat CDC; их место - пакеты каркаса (ADR-008 п. 7-9, SHELL-1).
 
 ## Diagrams - the C4 model
 
@@ -17,10 +17,10 @@
 
 | Контейнер | Что делает | Решение |
 |---|---|---|
-| `frontend` | Next.js, `/` на `malinina.ca`; данные с backend через tRPC и `@bf/contracts` | ADR-010, ADR-011, ADR-012 |
-| `backend` | NestJS, `/api` на `malinina.ca`; tRPC на `/api/trpc`; Job миграций перед выкатом | ADR-009, ADR-012, ADR-019 |
-| `bfdb` | DO Managed PostgreSQL 18, база `bf`, схема `app`, один логин `doadmin` | ADR-018 |
-| Debezium Server | WAL `bfdb` -> NATS: outbox `app.deo` в стрим `BF`, изменения таблиц в `CDC` | ADR-020, ADR-021 |
+| `malfe`, `cpfe` | Next.js, `/` на `malinina.ca` и `cp.malinina.ca`; данные со своего backend через tRPC и `@bf/contracts` | ADR-010, ADR-011, ADR-012 |
+| `malfbe`, `cpbe` | NestJS, `/api` своего хоста; tRPC на `/api/trpc`; Job миграций перед выкатом | ADR-009, ADR-012, ADR-019 |
+| `bfdb` | DO Managed PostgreSQL 18, базы `mal` (`malfbe`) и `cp` (`cpbe`), в каждой схема `app`, один логин `doadmin` | ADR-018 |
+| Debezium Server | релиз на базу (`debezium-mal`, `debezium-cp`): WAL -> NATS, outbox `app.deo` в стрим `MAL` / `CP`, изменения таблиц в `MAL_CDC` / `CP_CDC` | ADR-020, ADR-021 |
 | NATS JetStream | события и задачи воркеров, `nats://nats.bf.svc:4222` | ADR-022 |
 | Traefik | ingress за балансировщиком DO (TLS на балансировщике), заголовки, лимиты | ADR-027 |
 | Мониторинг | Prometheus, Grafana (`log.malinina.ca`, алерты в Telegram), blackbox, `postgres_exporter`; Loki и Alloy - OBS-2 | ADR-016, ADR-017 |
@@ -29,12 +29,13 @@
 
 - Зависимости внутрь, домен без фреймворков и ввода-вывода, модули общаются через `public/`, порты или сообщения (ADR-002). Проверка - `pnpm deps` и шаг CI `Architecture boundaries` (ENF-1, ADR-013).
 - Общий код - только пакеты `packages/*`, приложения друг друга не импортируют (ADR-008 п. 5); shared kernel - `@bf/kernel` (ADR-013).
+- Продукты не делят ни базу, ни стримы: backend читает и пишет только свою базу (ADR-018 п. 4).
 - Фильтры query - QRY (ADR-014).
 - Команда - одна транзакция; события пишутся в outbox в ней же (ADR-020).
 
 ## Data
 
-- Postgres `bfdb` - единственное хранилище состояния; Drizzle, persistence-модель отдельно от домена (ADR-018); миграции только вперёд (ADR-019); DDL - `database/schema/`.
+- Postgres `bfdb` - единственное хранилище состояния, база на продукт; Drizzle, persistence-модель отдельно от домена (ADR-018); миграции только вперёд (ADR-019); DDL - `database/schema/`.
 - Медиа - приватные бакеты DO Spaces (ADR-033).
 - Тома кластера (NATS, Prometheus, Grafana) - `deploy/volumes/` (ADR-023).
 
@@ -45,7 +46,7 @@
 
 ## Runtime and deploy
 
-- Одно окружение `production`: namespace `bf`, один хост `malinina.ca` (ADR-027).
+- Одно окружение `production`: namespace `bf`, хост на продукт - `malinina.ca`, `cp.malinina.ca` - за одним балансировщиком и сертификатом (ADR-027).
 - GitOps: ArgoCD из `deploy/argocd/`, общий чарт `deploy/charts/app`, значения в `deploy/apps/<app>/` (ADR-026); тег образа коммитит бот после CI (ADR-025, ADR-026).
 - Секреты - Sealed Secrets (ADR-028). Облачный слой - [runbooks](runbooks/).
 - Локально - `compose.yaml` (ADR-029).

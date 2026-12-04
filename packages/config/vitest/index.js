@@ -31,7 +31,7 @@ export function nestVitest(overrides = {}) {
 
 /**
  * End-to-end preset for a Nest app: only `*.e2e.test.ts`, files one after another because they share the schema of
- * `bf_test` (ADR-015 item 10), and timeouts that fit a database round trip (ADR-015).
+ * `mal_test` or `cp_test` (ADR-015 item 10), and timeouts that fit a database round trip (ADR-015).
  */
 export function nestVitestE2e(overrides = {}) {
   return mergeConfig(

@@ -8,8 +8,8 @@ ADR-028 (секреты).
 
 - Helm-релиз `argocd` (chart `argo-cd` 10.11.6, app v3.5.6), namespace `argocd`, контекст `kubectl` - `do-tor1-malinina`.
 - ArgoCD управляет собой и всеми Application из `deploy/argocd/` (ADR-026 п. 6-13): `root`, `argo-cd`, `sealed-secrets`,
-  `traefik`, `volumes`, `nats`, `nats-streams`, `debezium`, `prometheus`, `grafana`, `blackbox-exporter`,
-  `postgres-exporter`, `backend`, `frontend`.
+  `traefik`, `volumes`, `nats`, `nats-streams`, `debezium-mal`, `debezium-cp`, `prometheus`, `grafana`, `blackbox-exporter`,
+  `postgres-exporter`, `malfe`, `malfbe`, `cpfe`, `cpbe`.
 - UI - `https://argocd.malinina.ca`, вход Google, `admin` выключен (раздел «Вход»).
 - Снимок кластера - [malinina-kubernetes.md](malinina-kubernetes.md).
 
@@ -66,7 +66,7 @@ svc/argocd-server 8080:80`, `http://localhost:8080`. Затем вернуть `
 - `argo-cd.yaml` - сам ArgoCD: релиз `argocd`, значения из `argocd-values.yaml`, поэтому синк принимает существующие
   объекты, а не создаёт второй ArgoCD.
 - Корень, `argo-cd` и сторонние чарты: без `prune` и `selfHeal`, без finalizer - удаление Application или файла из git
-  объекты не удаляет, удаляет человек (п. 11). Свои чарты (`backend`, `frontend`, `debezium`, `nats-streams`) - с `prune`
+  объекты не удаляет, удаляет человек (п. 11). Свои чарты (`malfe`, `malfbe`, `cpfe`, `cpbe`, `debezium-mal`, `debezium-cp`, `nats-streams`) - с `prune`
   и `selfHeal` (п. 12).
 - Здоровье Application = здоровье, которое оно сообщает (`resource.customizations` в `argocd-values.yaml`): корень ждёт
   `volumes` (волна -1, PV) до `nats`, `prometheus`, `grafana` (ADR-023 п. 8).
@@ -111,9 +111,10 @@ ADR-028 п. 19). Тег образа - ADR-026 п. 14-19.
 
 Коммит тега не запускает `ci` (`paths-ignore`, ADR-026 п. 17); `spec-guard` и `gitleaks` на нём идут, но в `main` не пишут.
 
-Адреса (ADR-027 п. 2): frontend - `https://malinina.ca/`, backend - `https://malinina.ca/api/...` (tRPC -
-`/api/trpc/<модуль>.<процедура>`). Проверки: `curl -s https://malinina.ca/api/health` - 200; `curl -s https://malinina.ca/api/trpc/x` -
-JSON-ошибка tRPC `NOT_FOUND`, а не текстовый 404 Traefik; заголовки - `curl -sI https://malinina.ca/`.
+Адреса (ADR-027 п. 2): `malfe` - `https://malinina.ca/`, `malfbe` - `https://malinina.ca/api/...`; `cpfe` - `https://cp.malinina.ca/`,
+`cpbe` - `https://cp.malinina.ca/api/...` (tRPC - `/api/trpc/<модуль>.<процедура>`). Проверки для `<хост>` = `malinina.ca`, `cp.malinina.ca`:
+`curl -s https://<хост>/api/health` - 200; `curl -s https://<хост>/api/trpc/x` - JSON-ошибка tRPC `NOT_FOUND`, а не текстовый
+404 Traefik; заголовки - `curl -sI https://<хост>/`.
 
 Откат: `git revert` коммита тега (или правка `image.yaml` на прежний SHA) и слияние в `main`; ArgoCD применит при опросе.
 Откатывается образ, не схема БД (ADR-019 п. 1).
@@ -125,7 +126,7 @@ JSON-ошибка tRPC `NOT_FOUND`, а не текстовый 404 Traefik; за
 - `ImagePullBackOff`: есть ли образ и публичен ли пакет - `DOCKER_CONFIG=$(mktemp -d) docker pull ghcr.io/freydv/bf-<app>:<SHA>`
   (ADR-025 п. 1, 3). Бот пишет тег только после анонимного pull: значит, ручная правка или пакет закрыли.
 - `CrashLoopBackOff`: корневая ФС только на чтение, писать можно только в `/tmp` (ADR-030 п. 19).
-- Пробы: HTTP на порт 3000 - backend `/api/health`, frontend `/healthz` (`probes.path`, ADR-026 п. 26-29).
+- Пробы: HTTP на порт 3000 - backend (`malfbe`, `cpbe`) `/api/health`, frontend (`malfe`, `cpfe`) `/healthz` (`probes.path`, ADR-026 п. 26-29).
 - Ingress не отвечает: `kubectl -n bf get ingress`, затем NetworkPolicy (вход только из namespace `traefik`).
 
 ## Первый выкат приложения: порядок и проверки

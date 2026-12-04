@@ -1,9 +1,9 @@
 // CI step of ADR-012: type-check and lint what a backend contract file reaches when a pull request changes only it.
 //
-// `turbo --affected` selects @bf/backend for such a change and nothing else, because backend is not a dependency of
-// frontend or contracts in the Turborepo graph, while packages/contracts/src/generated/server.ts (ADR-012) imports
-// the DTO files by relative path and both packages compile them, under `verbatimModuleSyntax: true` where the backend
-// has it off. Lint is included because the shared ESLint config is type-aware (ADR-015). Which files count lives in
+// `turbo --affected` selects the backend (@bf/malfbe or @bf/cpbe) for such a change and nothing else, because a backend
+// is not a dependency of its frontend or of contracts in the Turborepo graph, while
+// packages/contracts/src/generated/<backend>/server.ts (ADR-012) imports the DTO files by relative path and both
+// packages compile them, under `verbatimModuleSyntax: true` where the backend has it off. Lint is included because the shared ESLint config is type-aware (ADR-015). Which files count lives in
 // scripts/lib/backend-contract-files.ts. This step is the selector; the cache sees the DTO files through the `inputs`
 // of these tasks (ADR-012), so the command runs without `--force`.
 //
@@ -13,16 +13,20 @@
 // task in full anyway. `--dry-run` prints the decision and the command and runs nothing.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { BACKEND_CONTRACT_FILES } from './lib/backend-contract-files.ts';
+import {
+  BACKEND_CONTRACT_FILES,
+  frontendsTouchedByContracts,
+} from './lib/backend-contract-files.ts';
 
-export const COMMAND = [
+/** Contracts and the frontend of every backend whose contract files changed (malfbe -> malfe, cpbe -> cpfe). */
+export const command = (files: string[]): string[] => [
   'pnpm',
   'turbo',
   'run',
   'typecheck',
   'lint',
   '--filter=@bf/contracts',
-  '--filter=@bf/frontend',
+  ...frontendsTouchedByContracts(files).map((frontend) => `--filter=@bf/${frontend}`),
 ];
 
 export const matching = (changed: string[]): string[] =>
@@ -49,10 +53,10 @@ export function run(root: string, base: string | undefined, dryRun: boolean): nu
   }
   console.log(`contracts-typecheck: ${files.length} backend contract file(s) changed:`);
   for (const file of files) console.log(`  ${file}`);
-  console.log(`contracts-typecheck: ${COMMAND.join(' ')}`);
+  const [program, ...args] = command(files);
+  console.log(`contracts-typecheck: ${[program, ...args].join(' ')}`);
   if (dryRun) return 0;
-  const [command, ...args] = COMMAND;
-  return spawnSync(command as string, args, { cwd: root, stdio: 'inherit' }).status ?? 1;
+  return spawnSync(program as string, args, { cwd: root, stdio: 'inherit' }).status ?? 1;
 }
 
 if (import.meta.main) {

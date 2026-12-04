@@ -1,9 +1,10 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: debezium
+  name: {{ .Release.Name }}
   labels:
     app.kubernetes.io/name: debezium
+    app.kubernetes.io/instance: {{ .Release.Name }}
 data:
   application.properties: |
 {{ .Files.Get "application.properties" | indent 4 }}

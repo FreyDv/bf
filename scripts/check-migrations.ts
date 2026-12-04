@@ -5,11 +5,14 @@
 // 1. History: no `down` file (ADR-018), no migration of the base branch edited or deleted, every SQL file in the
 //    journal and every journal entry a file, a `*.nTx.sql` file holds one statement of the allowed kinds (ADR-019
 //    item 5), CONCURRENTLY nowhere else.
-// 2. drizzle-kit (when the repository has apps/backend/drizzle.config.ts): `generate` creates no new file, `check`
-//    passes, database/schema equals `pnpm db:schema` (R24).
-// 3. Database: a container set up like bfdb (ADR-018: one login doadmin, not a superuser, owning the database bf and
-//    its schema app), the runner of apps/backend/scripts/migrate.ts applies the migrations of the base branch, then
-//    those of the pull request, then runs once more and must apply nothing.
+// 2. drizzle-kit (when the backend has drizzle.config.ts): `generate` creates no new file, `check` passes,
+//    database/schema/<backend> equals `pnpm db:schema` (R24).
+// 3. Database: a container set up like bfdb (ADR-018: one login doadmin, not a superuser, owning the backend's database
+//    and its schema app), the migration runner applies the migrations of the base branch, then those of the pull
+//    request, then runs once more and must apply nothing.
+//
+// Each backend has its own database and its own history (malfbe: mal, cpbe: cp), so each is checked on its own, and
+// one whose files the pull request does not touch is skipped.
 //
 //   node scripts/check-migrations.ts [--base <ref>] [--root <repo>]
 //
@@ -28,17 +31,27 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { migrate } from '../apps/backend/scripts/migrate.ts';
+// The runner is the same file in both backends until it moves to a package; one of them runs every history.
+import { migrate } from '../apps/malfbe/scripts/migrate.ts';
 
-export const CONTRACT = {
-  dir: 'apps/backend/migrations',
-  journal: 'meta/_journal.json',
-  noTransactionSuffix: '.nTx.sql',
-  backend: 'apps/backend',
-  // What makes the check run: the migrations and everything drizzle-kit reads or writes.
-  watched:
-    /^(apps\/backend\/migrations\/|apps\/backend\/drizzle\.config\.ts$|database\/schema\/|apps\/backend\/src\/.*\.persistence-model\.ts$)/,
-};
+/** Each backend and the database it owns on bfdb (ADR-018). */
+export const DATABASE_OF: Readonly<Record<string, string>> = { malfbe: 'mal', cpbe: 'cp' };
+
+const JOURNAL = 'meta/_journal.json';
+const NO_TRANSACTION_SUFFIX = '.nTx.sql';
+
+export function contract(backend: string) {
+  return {
+    dir: `apps/${backend}/migrations`,
+    backend: `apps/${backend}`,
+    database: DATABASE_OF[backend] ?? backend,
+    // What makes the check run: the migrations and everything drizzle-kit reads or writes.
+    watched: new RegExp(
+      `^(apps/${backend}/migrations/|apps/${backend}/drizzle\\.config\\.ts$|database/schema/${backend}/|apps/${backend}/src/.*\\.persistence-model\\.ts$)`,
+    ),
+  };
+}
+type Contract = ReturnType<typeof contract>;
 
 /** Every file of the migrations directory, by its path inside it. */
 export type Tree = Map<string, string>;
@@ -65,38 +78,34 @@ const isMigration = (name: string) => name.endsWith('.sql') && !name.includes('/
 
 function transactionErrors(name: string, sql: string): string[] {
   const parts = statements(sql);
-  if (name.endsWith(CONTRACT.noTransactionSuffix)) {
+  if (name.endsWith(NO_TRANSACTION_SUFFIX)) {
     return parts.length === 1 && NO_TRANSACTION_STATEMENT.test(parts[0] ?? '')
       ? []
       : [
-          `${name}: a ${CONTRACT.noTransactionSuffix} file holds exactly one CREATE INDEX CONCURRENTLY, DROP INDEX CONCURRENTLY, REINDEX ... CONCURRENTLY or pg_create_logical_replication_slot statement (ADR-019 item 18)`,
+          `${name}: a ${NO_TRANSACTION_SUFFIX} file holds exactly one CREATE INDEX CONCURRENTLY, DROP INDEX CONCURRENTLY, REINDEX ... CONCURRENTLY or pg_create_logical_replication_slot statement (ADR-019 item 18)`,
         ];
   }
   return parts.some((part) => CONCURRENTLY.test(part))
     ? [
-        `${name}: CONCURRENTLY cannot run inside the transaction of a migration; put the statement alone in a file named *${CONTRACT.noTransactionSuffix} (ADR-019 item 18)`,
+        `${name}: CONCURRENTLY cannot run inside the transaction of a migration; put the statement alone in a file named *${NO_TRANSACTION_SUFFIX} (ADR-019 item 18)`,
       ]
     : [];
 }
 
 function journalErrors(head: Tree): string[] {
-  const text = head.get(CONTRACT.journal);
+  const text = head.get(JOURNAL);
   const files = [...head.keys()].filter(isMigration);
   if (text === undefined) {
     return files.length === 0
       ? []
-      : [`${CONTRACT.journal} is missing; generate migrations with \`pnpm db:generate\``];
+      : [`${JOURNAL} is missing; generate migrations with \`pnpm db:generate:<backend>\``];
   }
   const tags = ((JSON.parse(text) as { entries?: { tag: string }[] }).entries ?? []).map(
     (entry) => `${entry.tag}.sql`,
   );
   return [
-    ...files
-      .filter((name) => !tags.includes(name))
-      .map((name) => `${name}: not in ${CONTRACT.journal}`),
-    ...tags
-      .filter((name) => !head.has(name))
-      .map((name) => `${name}: in ${CONTRACT.journal} but missing`),
+    ...files.filter((name) => !tags.includes(name)).map((name) => `${name}: not in ${JOURNAL}`),
+    ...tags.filter((name) => !head.has(name)).map((name) => `${name}: in ${JOURNAL} but missing`),
   ];
 }
 
@@ -129,12 +138,12 @@ function git(root: string, args: string[]): string {
   });
 }
 
-function readTree(root: string, ref: string): Tree {
+function readTree(root: string, ref: string, dir: string): Tree {
   const files: Tree = new Map();
-  const listing = git(root, ['ls-tree', '-r', '--name-only', ref, '--', CONTRACT.dir]).split('\n');
+  const listing = git(root, ['ls-tree', '-r', '--name-only', ref, '--', dir]).split('\n');
   for (const path of listing.filter(Boolean)) {
     // `git show` keeps the content exactly as committed, line endings included.
-    files.set(path.slice(CONTRACT.dir.length + 1), git(root, ['show', `${ref}:${path}`]));
+    files.set(path.slice(dir.length + 1), git(root, ['show', `${ref}:${path}`]));
   }
   return files;
 }
@@ -152,14 +161,14 @@ const listFiles = (dir: string): string[] =>
 
 // drizzle-kit reads the schema files and the migrations of the working tree (CI checks out HEAD). Paths are relative
 // to the backend: drizzle-kit prefixes `./` to what it is given.
-function drizzleErrors(root: string): string[] {
-  const backend = join(root, CONTRACT.backend);
+function drizzleErrors(root: string, target: Contract): string[] {
+  const backend = join(root, target.backend);
   if (!existsSync(join(backend, 'drizzle.config.ts'))) return [];
   const errors: string[] = [];
   const kit = join(backend, 'node_modules/.bin/drizzle-kit');
   const out = mkdtempSync(join(tmpdir(), 'check-migrations-out-'));
   try {
-    const source = join(root, CONTRACT.dir);
+    const source = join(root, target.dir);
     if (existsSync(source)) cpSync(source, out, { recursive: true });
     const before = listFiles(out);
     const schema = './src/**/*.persistence-model.ts';
@@ -176,12 +185,12 @@ function drizzleErrors(root: string): string[] {
     const created = listFiles(out).filter((name) => !before.includes(name));
     if (created.length > 0) {
       errors.push(
-        `the schema has changes no migration holds (drizzle-kit generate created ${created.join(', ')}); run \`pnpm db:generate --name=<name>\` and commit the result`,
+        `the schema has changes no migration holds (drizzle-kit generate created ${created.join(', ')}); run \`pnpm db:generate:<backend> --name=<name>\` and commit the result`,
       );
     }
     const check = spawnSync(
       kit,
-      ['check', '--dialect', 'postgresql', '--out', relative(backend, join(root, CONTRACT.dir))],
+      ['check', '--dialect', 'postgresql', '--out', relative(backend, join(root, target.dir))],
       {
         cwd: backend,
         encoding: 'utf8',
@@ -212,10 +221,11 @@ function postgresImage(root: string): string {
 }
 
 const PASSWORD = 'check';
-// What bfdb provides: doadmin is not a superuser (docs/runbooks/bfdb-postgres.md) and owns the database bf and its
-// schema app (ADR-018).
-const PLATFORM_SQL = `CREATE ROLE doadmin LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS PASSWORD '${PASSWORD}';
-CREATE DATABASE bf OWNER doadmin;`;
+// What bfdb provides: doadmin is not a superuser (docs/runbooks/bfdb-postgres.md) and owns the database of the backend
+// and its schema app (ADR-018).
+const platformSql = (database: string) =>
+  `CREATE ROLE doadmin LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS PASSWORD '${PASSWORD}';
+CREATE DATABASE ${database} OWNER doadmin;`;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -243,7 +253,12 @@ function publishedPort(container: string): number {
   return port;
 }
 
-export async function withDatabase<T>(image: string, use: (url: string) => Promise<T>): Promise<T> {
+export async function withDatabase<T>(
+  image: string,
+  database: string,
+  use: (url: string) => Promise<T>,
+): Promise<T> {
+  if (!/^[a-z][a-z0-9_]*$/.test(database)) throw new Error(`not a database name: ${database}`);
   const container = `bf-migrations-${process.pid}`;
   // wal_level is the one of bfdb: the slot migration needs it.
   const started = docker([
@@ -259,11 +274,11 @@ export async function withDatabase<T>(image: string, use: (url: string) => Promi
       if (attempt >= 60) throw new Error(`${image} did not become ready in 60 s`);
       await sleep(1000);
     }
-    runAs(container, 'postgres', 'postgres', PLATFORM_SQL);
-    runAs(container, 'doadmin', 'bf', 'CREATE SCHEMA app;');
+    runAs(container, 'postgres', 'postgres', platformSql(database));
+    runAs(container, 'doadmin', database, 'CREATE SCHEMA app;');
     const port = publishedPort(container);
     return await use(
-      `postgres://doadmin:${PASSWORD}@127.0.0.1:${port}/bf?sslmode=disable&options=-c%20search_path%3Dpublic`,
+      `postgres://doadmin:${PASSWORD}@127.0.0.1:${port}/${database}?sslmode=disable&options=-c%20search_path%3Dpublic`,
     );
   } finally {
     docker(['rm', '-f', container]);
@@ -273,27 +288,36 @@ export async function withDatabase<T>(image: string, use: (url: string) => Promi
 const reason = (error: unknown) => (error as Error).message.replace(/^migrate: /, '');
 
 export async function check(root: string, baseRef: string): Promise<number> {
+  let status = 0;
+  for (const backend of Object.keys(DATABASE_OF)) {
+    if ((await checkBackend(root, baseRef, contract(backend))) !== 0) status = 1;
+  }
+  return status;
+}
+
+async function checkBackend(root: string, baseRef: string, target: Contract): Promise<number> {
+  const name = `check-migrations ${target.backend}`;
   const changed = git(root, ['diff', '--name-only', `${baseRef}...HEAD`])
     .split('\n')
-    .filter((path) => CONTRACT.watched.test(path));
+    .filter((path) => target.watched.test(path));
   if (changed.length === 0) {
-    console.log('check-migrations: no change to the migrations or the schema, skipped');
+    console.log(`${name}: no change to the migrations or the schema, skipped`);
     return 0;
   }
   const mergeBase = git(root, ['merge-base', baseRef, 'HEAD']).trim();
-  const base = readTree(root, mergeBase);
-  const head = readTree(root, 'HEAD');
+  const base = readTree(root, mergeBase, target.dir);
+  const head = readTree(root, 'HEAD', target.dir);
   const result = plan(base, head);
-  const errors = [...result.errors, ...drizzleErrors(root)];
+  const errors = [...result.errors, ...drizzleErrors(root, target)];
   if (errors.length > 0) {
-    console.error(`check-migrations: ${errors.length} problem(s)\n${errors.join('\n')}`);
+    console.error(`${name}: ${errors.length} problem(s)\n${errors.join('\n')}`);
     return 1;
   }
   const scratch = mkdtempSync(join(tmpdir(), 'check-migrations-trees-'));
   try {
     const baseDir = writeTree(base, join(scratch, 'base'));
     const headDir = writeTree(head, join(scratch, 'head'));
-    const failure = await withDatabase(postgresImage(root), async (url) => {
+    const failure = await withDatabase(postgresImage(root), target.database, async (url) => {
       for (const [stage, dir] of [
         ['base', baseDir],
         ['pull request', headDir],
@@ -313,14 +337,14 @@ export async function check(root: string, baseRef: string): Promise<number> {
       return undefined;
     });
     if (failure) {
-      console.error(`check-migrations: a migration failed on a clean database\n${failure}`);
+      console.error(`${name}: a migration failed on a clean database\n${failure}`);
       return 1;
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
   console.log(
-    `check-migrations: OK (${result.base.length} of the base branch, then ${result.added.length} of the pull request, a second run applied nothing)`,
+    `${name}: OK (${result.base.length} of the base branch, then ${result.added.length} of the pull request, a second run applied nothing)`,
   );
   return 0;
 }

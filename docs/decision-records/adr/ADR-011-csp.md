@@ -24,7 +24,7 @@
 | Вне production | та же политика плюс послабления dev | без CSP: нарушения видны только после сборки |
 
 ## Decision
-1. Политику строит `apps/frontend/proxy.ts` на каждый запрос: nonce - `Buffer.from(crypto.randomUUID()).toString('base64')`; заголовок `Content-Security-Policy` ставится и на запрос (из него Next берёт nonce), и на ответ.
+1. Политику строит `proxy.ts` frontend-приложения (`apps/malfe/proxy.ts`, `apps/cpfe/proxy.ts`; с выносом каркаса - из общего пакета, ADR-008 п. 8) на каждый запрос: nonce - `Buffer.from(crypto.randomUUID()).toString('base64')`; заголовок `Content-Security-Policy` ставится и на запрос (из него Next берёт nonce), и на ответ.
 2. Директивы: `default-src 'self'; script-src 'self' 'nonce-<nonce>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. Причина каждой - комментарий рядом в `proxy.ts`.
 3. Каждая страница рендерится на запрос: корневой `app/layout.tsx` ждёт `connection()`, страница не может остаться статической по забывчивости.
 4. Matcher пропускает `_next/static`, `_next/image`, `favicon.ico` и prefetch-запросы (`next-router-prefetch`, `purpose: prefetch`); неизвестный путь (404) заголовок получает.

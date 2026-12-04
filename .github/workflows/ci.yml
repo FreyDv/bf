@@ -29,7 +29,8 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Two CDC delivery runs, one per product database.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +63,8 @@ jobs:
           fi
 
       - name: Contracts are generated
-        # ADR-012: the committed `AppRouter` type must equal what the routers produce; before typecheck, which reads it.
+        # ADR-012: the committed `AppRouter` type of each backend must equal what its routers produce; before typecheck,
+        # which reads them.
         run: pnpm contracts:check
 
       # Pull requests check what they touch; a push to `main` checks everything.
@@ -73,7 +75,7 @@ jobs:
       - name: ESLint
         run: pnpm turbo run lint ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       - name: Contracts of a DTO-only change
-        # ADR-012: `--affected` does not reach frontend from backend DTO files; a push to `main` runs everything.
+        # ADR-012: `--affected` does not reach a frontend from its backend's DTO files; a push to `main` runs everything.
         if: github.event_name == 'pull_request'
         run: pnpm contracts:typecheck
       - name: Architecture boundaries
@@ -111,36 +113,51 @@ jobs:
           echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: Postgres and NATS
         # From compose.yaml, the local environment (ADR-029, ADR-024): no `cdc` profile, `--wait` holds until the
-        # health checks pass. The database is bf_test, so the TST-3 guard of the tests lets them run.
+        # health checks pass. The databases are mal_test and cp_test, so the TST-3 guard of the tests lets them run.
         if: steps.e2e.outputs.count != '0'
         run: pnpm local:up
       - name: End-to-end tests
         if: steps.e2e.outputs.count != '0'
         env:
-          # doadmin, the one login of the app, the migrations and the tests (ADR-018, ADR-029): it owns bf_test and may
-          # create the per-file schemas of @bf/test-db; the password is the dummy of deploy/local/postgres/init.
+          # doadmin, the one login of the app, the migrations and the tests (ADR-018, ADR-029): it owns the test
+          # databases and may create the per-file schemas of @bf/test-db; the password is the dummy of
+          # deploy/local/postgres/init. The packages' e2e tests use mal_test; a backend's own e2e tests, when it has
+          # any, set the test database of its product.
           DB_HOST: 127.0.0.1
           DB_PORT: '5432'
-          DB_NAME: bf_test
+          DB_NAME: mal_test
           DB_SCHEMA: app
           DB_SSL_MODE: disable
           DB_USER: doadmin
           DB_PASSWORD: bf_local_only
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm turbo run test:e2e --concurrency=1 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
-      - name: CDC delivery
-        # ADR-021 item 25 (TEST-5): the migrations on bf_test, Debezium of compose.yaml with the settings file of the
-        # cluster, an outbox row to its stream and a table change to CDC. doadmin, as on the cluster (ADR-021 item 12).
+      - name: CDC delivery malfbe
+        # ADR-021 item 25 (TEST-5): the migrations of the backend on its test database, Debezium of compose.yaml with the
+        # settings file of the cluster and the backend's topic prefix, an outbox row to its stream and a table change to
+        # the backend's CDC stream. doadmin, as on the cluster (ADR-021 item 12).
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: '5432'
-          DB_NAME: bf_test
+          DB_NAME: mal_test
           DB_SCHEMA: app
           DB_SSL_MODE: disable
           DB_USER: doadmin
           DB_PASSWORD: bf_local_only
           NATS_URL: nats://127.0.0.1:4222
-        run: pnpm local:up && pnpm cdc:test
+        run: pnpm local:up && pnpm cdc:test:malfbe
+      - name: CDC delivery cpbe
+        # The same for the second product: cp_test, the prefix cp, the stream CP_CDC.
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5432'
+          DB_NAME: cp_test
+          DB_SCHEMA: app
+          DB_SSL_MODE: disable
+          DB_USER: doadmin
+          DB_PASSWORD: bf_local_only
+          NATS_URL: nats://127.0.0.1:4222
+        run: pnpm local:up && pnpm cdc:test:cpbe
       - name: Migrations
         # Only a pull request, and the script itself skips when no migration file changed (ADR-024).
         if: github.event_name == 'pull_request'
@@ -156,7 +173,8 @@ jobs:
 
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Four images on `main` (malfbe, malfe, cpbe, cpfe).
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -183,50 +201,88 @@ jobs:
 
       # One step group per app: a matrix would give the check a name per app, and the required check is `image`.
       # Built and loaded into the local daemon, not pushed: the layers are scanned here, the push is `publish`.
-      - name: Build backend
-        if: steps.apps.outputs.backend == 'true'
+      - name: Build malfbe
+        if: steps.apps.outputs.malfbe == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/backend/Dockerfile
+          file: apps/malfbe/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
-          tags: bf-backend:ci
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max
-      - name: Scan backend layers for secrets
-        if: steps.apps.outputs.backend == 'true'
-        run: node scripts/image-check.ts secrets bf-backend:ci
-      - name: Report backend vulnerabilities
-        if: steps.apps.outputs.backend == 'true'
-        run: node scripts/image-check.ts vulns bf-backend:ci
+          tags: bf-malfbe:ci
+          cache-from: type=gha,scope=malfbe
+          cache-to: type=gha,scope=malfbe,mode=max
+      - name: Scan malfbe layers for secrets
+        if: steps.apps.outputs.malfbe == 'true'
+        run: node scripts/image-check.ts secrets bf-malfbe:ci
+      - name: Report malfbe vulnerabilities
+        if: steps.apps.outputs.malfbe == 'true'
+        run: node scripts/image-check.ts vulns bf-malfbe:ci
 
-      - name: Build frontend
-        if: steps.apps.outputs.frontend == 'true'
+      - name: Build malfe
+        if: steps.apps.outputs.malfe == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/frontend/Dockerfile
+          file: apps/malfe/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
-          tags: bf-frontend:ci
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,scope=frontend,mode=max
-      - name: Scan frontend layers for secrets
-        if: steps.apps.outputs.frontend == 'true'
-        run: node scripts/image-check.ts secrets bf-frontend:ci
-      - name: Report frontend vulnerabilities
-        if: steps.apps.outputs.frontend == 'true'
-        run: node scripts/image-check.ts vulns bf-frontend:ci
+          tags: bf-malfe:ci
+          cache-from: type=gha,scope=malfe
+          cache-to: type=gha,scope=malfe,mode=max
+      - name: Scan malfe layers for secrets
+        if: steps.apps.outputs.malfe == 'true'
+        run: node scripts/image-check.ts secrets bf-malfe:ci
+      - name: Report malfe vulnerabilities
+        if: steps.apps.outputs.malfe == 'true'
+        run: node scripts/image-check.ts vulns bf-malfe:ci
+
+      - name: Build cpbe
+        if: steps.apps.outputs.cpbe == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/cpbe/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: bf-cpbe:ci
+          cache-from: type=gha,scope=cpbe
+          cache-to: type=gha,scope=cpbe,mode=max
+      - name: Scan cpbe layers for secrets
+        if: steps.apps.outputs.cpbe == 'true'
+        run: node scripts/image-check.ts secrets bf-cpbe:ci
+      - name: Report cpbe vulnerabilities
+        if: steps.apps.outputs.cpbe == 'true'
+        run: node scripts/image-check.ts vulns bf-cpbe:ci
+
+      - name: Build cpfe
+        if: steps.apps.outputs.cpfe == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/cpfe/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: bf-cpfe:ci
+          cache-from: type=gha,scope=cpfe
+          cache-to: type=gha,scope=cpfe,mode=max
+      - name: Scan cpfe layers for secrets
+        if: steps.apps.outputs.cpfe == 'true'
+        run: node scripts/image-check.ts secrets bf-cpfe:ci
+      - name: Report cpfe vulnerabilities
+        if: steps.apps.outputs.cpfe == 'true'
+        run: node scripts/image-check.ts vulns bf-cpfe:ci
 
   publish:
     # Only a push to `main`, and only after the code checks and the image checks passed (ADR-025).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [ci, image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     permissions:
       contents: read
       packages: write # the only job with this right (ADR-025)
@@ -246,88 +302,172 @@ jobs:
       # Per app, in this order (ADR-024): build and load from the cache `image` filled, scan the loaded layers,
       # then push from the same cache with SBOM and provenance, then pull anonymously. A secret in a layer stops
       # the run before anything is pushed. The tag is the commit SHA, never `latest` (ADR-024, ADR-025).
-      - name: Metadata backend
-        id: meta-backend
+      - name: Metadata malfbe
+        id: meta-malfbe
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/freydv/bf-backend
+          images: ghcr.io/freydv/bf-malfbe
           flavor: latest=false
           tags: type=raw,value=${{ github.sha }}
-      - name: Build backend
+      - name: Build malfbe
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/backend/Dockerfile
+          file: apps/malfbe/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
-          tags: bf-backend:publish
-          labels: ${{ steps.meta-backend.outputs.labels }}
-          cache-from: type=gha,scope=backend
-      - name: Scan backend layers for secrets
-        run: node scripts/image-check.ts secrets bf-backend:publish
-      - name: Push backend
+          tags: bf-malfbe:publish
+          labels: ${{ steps.meta-malfbe.outputs.labels }}
+          cache-from: type=gha,scope=malfbe
+      - name: Scan malfbe layers for secrets
+        run: node scripts/image-check.ts secrets bf-malfbe:publish
+      - name: Push malfbe
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/backend/Dockerfile
+          file: apps/malfbe/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ${{ steps.meta-backend.outputs.tags }}
-          labels: ${{ steps.meta-backend.outputs.labels }}
-          cache-from: type=gha,scope=backend
+          tags: ${{ steps.meta-malfbe.outputs.tags }}
+          labels: ${{ steps.meta-malfbe.outputs.labels }}
+          cache-from: type=gha,scope=malfbe
           sbom: true
           provenance: mode=max
-      - name: Pull backend anonymously
+      - name: Pull malfbe anonymously
         # ADR-025: the cluster pulls without a secret, so the package must be public. A fresh Docker config has no login.
         # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
         # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
         run: |
           for wait in 5 10 20 40 stop; do
-            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-backend:${{ github.sha }}; then exit 0; fi
-            if [ "$wait" = stop ]; then echo "bf-backend is not pullable anonymously"; exit 1; fi
+            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-malfbe:${{ github.sha }}; then exit 0; fi
+            if [ "$wait" = stop ]; then echo "bf-malfbe is not pullable anonymously"; exit 1; fi
             echo "pull failed, retrying in ${wait}s"; sleep "$wait"
           done
 
-      - name: Metadata frontend
-        id: meta-frontend
+      - name: Metadata malfe
+        id: meta-malfe
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/freydv/bf-frontend
+          images: ghcr.io/freydv/bf-malfe
           flavor: latest=false
           tags: type=raw,value=${{ github.sha }}
-      - name: Build frontend
+      - name: Build malfe
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/frontend/Dockerfile
+          file: apps/malfe/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
-          tags: bf-frontend:publish
-          labels: ${{ steps.meta-frontend.outputs.labels }}
-          cache-from: type=gha,scope=frontend
-      - name: Scan frontend layers for secrets
-        run: node scripts/image-check.ts secrets bf-frontend:publish
-      - name: Push frontend
+          tags: bf-malfe:publish
+          labels: ${{ steps.meta-malfe.outputs.labels }}
+          cache-from: type=gha,scope=malfe
+      - name: Scan malfe layers for secrets
+        run: node scripts/image-check.ts secrets bf-malfe:publish
+      - name: Push malfe
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/frontend/Dockerfile
+          file: apps/malfe/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ${{ steps.meta-frontend.outputs.tags }}
-          labels: ${{ steps.meta-frontend.outputs.labels }}
-          cache-from: type=gha,scope=frontend
+          tags: ${{ steps.meta-malfe.outputs.tags }}
+          labels: ${{ steps.meta-malfe.outputs.labels }}
+          cache-from: type=gha,scope=malfe
           sbom: true
           provenance: mode=max
-      - name: Pull frontend anonymously
+      - name: Pull malfe anonymously
         # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
         # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
         run: |
           for wait in 5 10 20 40 stop; do
-            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-frontend:${{ github.sha }}; then exit 0; fi
-            if [ "$wait" = stop ]; then echo "bf-frontend is not pullable anonymously"; exit 1; fi
+            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-malfe:${{ github.sha }}; then exit 0; fi
+            if [ "$wait" = stop ]; then echo "bf-malfe is not pullable anonymously"; exit 1; fi
+            echo "pull failed, retrying in ${wait}s"; sleep "$wait"
+          done
+
+      - name: Metadata cpbe
+        id: meta-cpbe
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/freydv/bf-cpbe
+          flavor: latest=false
+          tags: type=raw,value=${{ github.sha }}
+      - name: Build cpbe
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/cpbe/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: bf-cpbe:publish
+          labels: ${{ steps.meta-cpbe.outputs.labels }}
+          cache-from: type=gha,scope=cpbe
+      - name: Scan cpbe layers for secrets
+        run: node scripts/image-check.ts secrets bf-cpbe:publish
+      - name: Push cpbe
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/cpbe/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta-cpbe.outputs.tags }}
+          labels: ${{ steps.meta-cpbe.outputs.labels }}
+          cache-from: type=gha,scope=cpbe
+          sbom: true
+          provenance: mode=max
+      - name: Pull cpbe anonymously
+        # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
+        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
+        run: |
+          for wait in 5 10 20 40 stop; do
+            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-cpbe:${{ github.sha }}; then exit 0; fi
+            if [ "$wait" = stop ]; then echo "bf-cpbe is not pullable anonymously"; exit 1; fi
+            echo "pull failed, retrying in ${wait}s"; sleep "$wait"
+          done
+
+      - name: Metadata cpfe
+        id: meta-cpfe
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/freydv/bf-cpfe
+          flavor: latest=false
+          tags: type=raw,value=${{ github.sha }}
+      - name: Build cpfe
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/cpfe/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: bf-cpfe:publish
+          labels: ${{ steps.meta-cpfe.outputs.labels }}
+          cache-from: type=gha,scope=cpfe
+      - name: Scan cpfe layers for secrets
+        run: node scripts/image-check.ts secrets bf-cpfe:publish
+      - name: Push cpfe
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/cpfe/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta-cpfe.outputs.tags }}
+          labels: ${{ steps.meta-cpfe.outputs.labels }}
+          cache-from: type=gha,scope=cpfe
+          sbom: true
+          provenance: mode=max
+      - name: Pull cpfe anonymously
+        # GHCR can answer `manifest unknown` for a second after the push (run 43677067180), so the check retries
+        # with growing waits; it stays a check, a package that is not public still fails it (ADR-025).
+        run: |
+          for wait in 5 10 20 40 stop; do
+            if DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/freydv/bf-cpfe:${{ github.sha }}; then exit 0; fi
+            if [ "$wait" = stop ]; then echo "bf-cpfe is not pullable anonymously"; exit 1; fi
             echo "pull failed, retrying in ${wait}s"; sleep "$wait"
           done
 

@@ -8,7 +8,9 @@ import {
   GENERATED_FILE_IMPORTS,
 } from './scripts/lib/backend-contract-files.ts';
 
-const SRC = '^apps/backend/src';
+// The backends whose modules these layer rules read (ADR-008): malfbe and cpbe. Non-capturing, so `$1` in a rule
+// below is the module, as with one backend.
+const SRC = '^apps/(?:malfbe|cpbe)/src';
 const MODULE = `${SRC}/([^/]+)`;
 
 const ADAPTER =
@@ -200,6 +202,29 @@ export default {
       to: { path: '^apps/', pathNot: GENERATED_FILE_IMPORTS.source },
     },
     {
+      name: 'contracts-router-from-its-own-backend',
+      comment:
+        'ADR-012: packages/contracts/src/generated/<backend>/ is the router type of that backend only, so one product never compiles the DTOs of the other.',
+      severity: 'error',
+      from: { path: '^packages/contracts/src/generated/([^/]+)/' },
+      to: { path: '^apps/', pathNot: '^apps/$1/' },
+    },
+    {
+      name: 'malfe-reads-only-malfbe-contracts',
+      comment:
+        'ADR-012: a frontend imports the contracts of its own backend: malfe those of malfbe.',
+      severity: 'error',
+      from: { path: '^apps/malfe/' },
+      to: { path: '^packages/contracts/src/(generated/)?cpbe' },
+    },
+    {
+      name: 'cpfe-reads-only-cpbe-contracts',
+      comment: 'ADR-012: a frontend imports the contracts of its own backend: cpfe those of cpbe.',
+      severity: 'error',
+      from: { path: '^apps/cpfe/' },
+      to: { path: '^packages/contracts/src/(generated/)?malfbe' },
+    },
+    {
       name: 'domain-packages-only-kernel',
       comment:
         'DEP-3, ENF-4, ADR-013: from a domain folder only packages/kernel/ is importable out of packages/. dep-3 sees npm types only, so a workspace package (the contracts of QRY-20, the filter toolkit of QRY-6) passes it.',
@@ -241,7 +266,7 @@ export default {
     {
       name: 'test-db-only-from-tests',
       comment:
-        'ENF-1, TST-3, ADR-015: @bf/test-db (the guarded connection to bf_test) is imported by test files and by its own package only, so no production file, fixture module or config reaches a database through it. A fixture that needs a schema name builds the name itself.',
+        'ENF-1, TST-3, ADR-015: @bf/test-db (the guarded connection to mal_test or cp_test) is imported by test files and by its own package only, so no production file, fixture module or config reaches a database through it. A fixture that needs a schema name builds the name itself.',
       severity: 'error',
       from: { pathNot: [TEST, '^packages/test-db/'] },
       to: { path: TEST_DB },
@@ -426,7 +451,8 @@ export default {
     doNotFollow: { path: ['node_modules', '^packages/[^/]+/dist/'] },
     exclude: { path: ['^apps/[^/]+/dist/', '(^|/)\\.next/', '(^|/)coverage/'] },
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: 'apps/backend/tsconfig.json' },
+    // The backends' tsconfig files are the same file in each app; one of them resolves the whole graph.
+    tsConfig: { fileName: 'apps/malfbe/tsconfig.json' },
     enhancedResolveOptions: {
       exportsFields: ['exports'],
       conditionNames: ['import', 'require', 'node', 'default', 'types'],

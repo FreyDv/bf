@@ -5,7 +5,7 @@ pre-commit:
   jobs:
     - name: contracts are generated
       # ADR-012: before typecheck, which reads the generated file.
-      glob: '{apps/backend/src/**/*.{router,request.dto,response.dto,enum}.ts,packages/contracts/**,scripts/contracts-generate.ts}'
+      glob: '{apps/{malfbe,cpbe}/src/**/*.{router,request.dto,response.dto,enum}.ts,packages/contracts/**,scripts/contracts-generate.ts}'
       run: pnpm contracts:check
 
     - name: typecheck
@@ -18,23 +18,39 @@ pre-commit:
       run: pnpm exec prettier --write --ignore-unknown {staged_files}
       stage_fixed: true
 
-    - name: eslint backend
-      root: apps/backend/
+    - name: eslint malfbe
+      root: apps/malfbe/
       glob: '*.{ts,js}'
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
 
-    - name: eslint frontend
-      root: apps/frontend/
+    - name: eslint malfe
+      root: apps/malfe/
       glob: '*.{ts,tsx,js}'
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
 
-    - name: contracts of a DTO change
-      # ADR-012: `--affected` above does not reach contracts and frontend from backend DTO files (ADR-012 p. 6).
-      # Same command as COMMAND in scripts/contracts-typecheck.ts, suffixes as BACKEND_CONTRACT_FILES.
-      glob: 'apps/backend/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts'
-      run: pnpm turbo run typecheck lint --filter=@bf/contracts --filter=@bf/frontend
+    - name: eslint cpbe
+      root: apps/cpbe/
+      glob: '*.{ts,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
+    - name: eslint cpfe
+      root: apps/cpfe/
+      glob: '*.{ts,tsx,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
+    - name: contracts of a malfbe DTO change
+      # ADR-012: `--affected` above does not reach contracts and the frontend from backend DTO files (ADR-012 p. 6).
+      # Same command as command() in scripts/contracts-typecheck.ts, suffixes as BACKEND_CONTRACT_FILES.
+      glob: 'apps/malfbe/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts'
+      run: pnpm turbo run typecheck lint --filter=@bf/contracts --filter=@bf/malfe
+
+    - name: contracts of a cpbe DTO change
+      glob: 'apps/cpbe/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts'
+      run: pnpm turbo run typecheck lint --filter=@bf/contracts --filter=@bf/cpfe
 
     - name: boundaries
       glob: '{apps/**/*.{ts,tsx},packages/**/*.ts,.dependency-cruiser.mjs,scripts/boundaries.test.ts}'

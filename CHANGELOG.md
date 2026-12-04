@@ -6,6 +6,12 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### Two products: pastries and checkpoints, each with its own apps and database (2026-12-04)
+
+For the owner: as you decided, the repository now holds two products. Pastries stay on `malinina.ca` (frontend `malfe`, backend `malfbe`), checkpoints get `cp.malinina.ca` (frontend `cpfe`, backend `cpbe`); `cp.malinina.ca` is already covered by the `*.malinina.ca` certificate and DNS, so nothing had to be bought. The database `bf` gives way to two databases, `mal` and `cp`, each with its own replication slot (`mal_slot`, `cp_slot`), its own Debezium (`debezium-mal`, `debezium-cp`) and its own NATS streams (`MAL` and `MAL_CDC`, `CP` and `CP_CDC`); Grafana alerts per slot and per stream, and the certificate probe covers both hosts. Creating `mal` and `cp` on bfdb, then removing the old apps, `bf_slot`, the old streams and `bf`, is yours to run (CUTOVER-1, runbook `bfdb-postgres.md`, "Переход на базы mal и cp"). Backends will keep only business modules: the shared shell moves to packages in the next change (SHELL-1). What checkpoints is waits for the business talk you postponed (CP-1).
+
+For maintainers: ADR-008 items 6-9 (two products, shell in packages; later items renumbered), ADR-018 items 3, 4, 6, 11, ADR-021 items 2, 10, 12, 14, 16, 17, 19-22, 25, ADR-022 items 9, 12, 13, ADR-027 items 2, 3, 7 and the ADRs that named `apps/backend`, `apps/frontend`, `bf_test` or `BF`/`CDC` were edited in place; runbooks, `ARCHITECTURE.md`, `PRODUCT.md`, `AGENTS.md`, `README.md` follow; backlog rows SHELL-1, CUTOVER-1, CP-1.
+
 ### What the ADR audit found, fixed (2026-12-04)
 
 For the owner: `database/schema/` now writes `CREATE SCHEMA IF NOT EXISTS`, so a restore from zero on a database that already has the schema `app` no longer fails (ADR-019 item 13). The migration Job logs JSON lines like the backend, so its log reads the same in Grafana (ADR-016 item 1). The CDC delivery test keeps `node:test`, now recorded as the one exception in ADR-015 item 4. Two items went to the backlog: IMG-3 (`image:pins` also reads the digests in `compose.yaml` and the Debezium and NATS values) and, in DBSEC-8, the SSL guard for the migration runner too.

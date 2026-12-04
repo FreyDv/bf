@@ -1,6 +1,7 @@
-# The JetStream streams BF and CDC (ADR-021 item 16, backlog NATS-5): one JSON file per stream in deploy/nats-streams/streams,
-# applied by a Job with the nats CLI on every sync (created, or brought to the file; a second run changes nothing). The
-# same files serve compose (`pnpm local:up`). A change of limits or subjects is a change of that file, nothing by hand.
+# The JetStream streams MAL, MAL_CDC, CP and CP_CDC (ADR-021 item 16, backlog NATS-5): one JSON file per stream in
+# deploy/nats-streams/streams, applied by a Job with the nats CLI on every sync (created, or brought to the file; a
+# second run changes nothing). The same files serve compose (`pnpm local:up`). A change of limits or subjects is a change of
+# that file, nothing by hand.
 #
 # Not pruned on its own terms: a stream lives in NATS, not in an object of the cluster, so deleting this Application
 # removes the Job and the ConfigMap and leaves the streams and their messages where they are.
