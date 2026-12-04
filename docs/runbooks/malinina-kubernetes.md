@@ -89,7 +89,7 @@ Serves: владелец-оператор и агент, действующий 
 | `monitoring` | Prometheus, kube-state-metrics, node-exporter, blackbox_exporter, Grafana; работают с 2026-11-18 (MON-1, ADR-083), живые проверки - раздел «Мониторинг» |
 | `default` | пусто |
 
-Контроллер Sealed Secrets работает в `kube-system` с 2026-11-13, ключ один, сертификат в `deploy/sealed-secrets/pub-cert.pem` и копия ключа в менеджере паролей с 2026-11-14 (SEALED-2). Приложений за Traefik ещё нет (DEPLOY-1). Не установлено: Debezium (CDC-2), Loki и Alloy (OBS-2; Grafana стоит с MON-1), чарт `app` (CHART-1), приложения.
+Контроллер Sealed Secrets работает в `kube-system` с 2026-11-13, ключ один, сертификат в `deploy/sealed-secrets/pub-cert.pem` и копия ключа в менеджере паролей с 2026-11-14 (SEALED-2). Приложений за Traefik ещё нет (DEPLOY-1). Debezium описан в git (`deploy/debezium`, Application `debezium`), но стоит с `replicas: 0` до CDC-3 (runbook `bfdb-postgres.md`, «Debezium Server»). Не установлено: Loki и Alloy (OBS-2; Grafana стоит с MON-1), чарт `app` (CHART-1), приложения.
 
 ## Что видно и требует решения
 
@@ -248,7 +248,7 @@ Chart берётся командами `helm repo add argo https://argoproj.git
 
 ### Стрим `BF`
 
-Один стрим на события и задачи воркеров (ADR-022 п. 2), отдельного стрима для задач пока нет. Subjects: `BF.>` (формат ADR-025 п. 10: `BF.<AGG>.<LIFECYCLE>.<EVENT>`) и `bf.>` (локальный Debezium без роутинга пишет в `bf.<схема>.<таблица>`, ADR-033). Узкий набор и то, как строка outbox попадает в нужный subject, определяет CDC-2: тогда стрим сужается до одного случая.
+Один стрим на события и задачи воркеров (ADR-022 п. 2), отдельного стрима для задач пока нет. Subjects: `BF.>` (формат ADR-025 п. 10: `BF.<AGG>.<LIFECYCLE>.<EVENT>`) и `bf.>` (локальный Debezium без роутинга пишет в `bf.<схема>.<таблица>`, ADR-033). Это прежняя схема: по ADR-089 п. 5-6 Debezium (`deploy/debezium`) пишет outbox в `BF` на subject из колонки (`<AGGREGATE>.<LIFECYCLE>.<EVENT>`), а остальные таблицы - в отдельный стрим `CDC` (`bf.>`). Перестройку стримов из git делает NATS-5; до неё Debezium выключен.
 
 | Параметр | Значение | Заметка |
 |---|---|---|

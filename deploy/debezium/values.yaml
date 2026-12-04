@@ -1,0 +1,59 @@
+# Debezium Server on the cluster (ADR-023, ADR-089, ADR-093). One environment (ADR-038), so these are the values of the
+# cluster; compose.yaml runs the same settings file locally.
+
+# Off until the slot, the publication and the offsets table exist on bfdb (the migration Job, DEPLOY-2) and the
+# streams BF and CDC exist in NATS (NATS-5): before that the connector fails at start, or routes into the old stream
+# BF. CDC-3 turns it on. Never more than 1: one slot has one reader.
+replicas: 0
+
+image:
+  repository: quay.io/debezium/server
+  # Pinned by digest (ADR-005); 3.7.0.Final was published 2026-11-06, past the 7-day cooldown.
+  tag: 3.7.0.Final
+  digest: sha256:f66869737e4dad136f75c5a5ada2211491e9c8296af98a3d56b79a6d56c386d7
+
+# bfdb over its private host, as doadmin, the one login (ADR-053, ADR-089 item 9); the certificate names the private
+# host, so verify-full holds (runbook bfdb-postgres.md).
+database:
+  host: private-bfdb-do-user-48015624-0.i.db.ondigitalocean.com
+  port: 25060
+  name: bf
+  user: doadmin
+
+# The CA of the DigitalOcean project that signs bfdb's certificates: public, not a secret. The same certificate as
+# deploy/monitoring/bfdb/bfdb-ca.yaml (GET /v2/databases/<cluster>/ca, valid until 2036-11-03).
+dbCa:
+  pem: |
+    -----BEGIN CERTIFICATE-----
+    MIIERDCCAqygAwIBAgIUEnd8dsK8yGLhiVzNgu9YYeHyEIowDQYJKoZIhvcNAQEM
+    BQAwOjE4MDYGA1UEAwwvM2MyZmMxOGMtNzFmNC00ZjJmLTg5ODctYjQzYTdkZGZh
+    NmI3IFByb2plY3QgQ0EwHhcNMjYxMTA2MTQxMzM3WhcNMzYxMTAzMTQxMzM3WjA6
+    MTgwNgYDVQQDDC8zYzJmYzE4Yy03MWY0LTRmMmYtODk4Ny1iNDNhN2RkZmE2Yjcg
+    UHJvamVjdCBDQTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBALZ2f+Jg
+    PanmUbDzAl5JP1ZlW8LO8aJfTAMwdcQwRvEWFpCLvgqP8VMuNetDXowW1erGfbnL
+    wrg6YenDsA/r2121KATv6bEMxyvBQYSiWDgqbisYhjE7d71QlAp01iEc4zSp7xI6
+    ycUYIvnqmBNt5k/a/IixqejAB1ssWL2XPkLn6XCunSQRjbosowBc+1nzRnf/jg8V
+    P8rMExJgtLsYDNyDGPyFwOCZswonjIidgz1cRy12lbXsgnaJHZFHIUGLbH1fLm7U
+    om2PKlalpML2b8r8ZiyRZKbLM6SKVm69PwnO/BnygWKyhJTUfVri5RxI3fYteMD6
+    Tek8pcuMI9MRBQL/SsldLY8Xng4Qu54vV8FpGwKx2sUVEQ9F9480mfrOYpXeXZoE
+    ubyNvWohrFvZffLHpV8z0F+ZPia0hkk+5+JFVPOHQwsRnFPsq7THFuRWqTWP9DuT
+    /lIwcF1ULoRGhNvHsnNB8SaFOweBJCLOXGZitBs1VOkZpr+0UO0XGzM02wIDAQAB
+    o0IwQDAdBgNVHQ4EFgQUOIuJfE0KdCWnjJF0R1oSIwndwLMwEgYDVR0TAQH/BAgw
+    BgEB/wIBADALBgNVHQ8EBAMCAQYwDQYJKoZIhvcNAQEMBQADggGBAIAUkqykqOdo
+    Nxyq9qDJ+eBlYpxV0pp+gBxoCjU9i3Cs1dcAnlIeW0wFaw0+1MEeuPrEf/sVOBqC
+    rz3w+ENB8YiArc/dkt2p5BCUm/Xr7c3MQpgpfTulb6lr4YXxRhh3UZjmWgMAfN5a
+    CHncTkTg2P4APW+56fo03q+veBzp2aDgST/zAK0ItPO1xavtvXY5cDkcbrgTh5Se
+    F/Ga4fgE5YJ1QqD2iOAImCqFF5eAC9+iYN28ufz89L/2lBYe+9Y0r2r4CEkcLHqc
+    Sltyho6f+epOC1EJyIKALu1Kke+U2KspJzToSPtveTRA1qV+hZcXTQByrD/lzn1K
+    cSvB69bdx201TDYmIadO+Q4895mi6c/0xJ70Zezvc4wOXSZ/YXZGmJt2o5WEgzhv
+    abuRaJ5t5ClBCmmx3rDcTMyf4Wiys42QFHxGkvld/GCyxNjy/WAQSdxJAhMh/OPy
+    9FCtMofgMsyjuk3DfLzcMlsurA+8qdLX54tLsBWZvUhSOiLFTbILtw==
+    -----END CERTIFICATE-----
+
+# Estimates until a measurement replaces them (MON-2): a JVM reading one slot.
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 768Mi

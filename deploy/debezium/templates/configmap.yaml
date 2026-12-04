@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: debezium
+  labels:
+    app.kubernetes.io/name: debezium
+data:
+  application.properties: |
+{{ .Files.Get "application.properties" | indent 4 }}
+  ca.crt: |
+{{ .Values.dbCa.pem | indent 4 }}

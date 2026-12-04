@@ -1,0 +1,5 @@
+apiVersion: v2
+name: debezium
+description: Debezium Server reading the slot of bfdb into NATS JetStream (ADR-023, ADR-089)
+type: application
+version: 0.1.0

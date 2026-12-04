@@ -75,23 +75,33 @@ services:
       timeout: 3s
       retries: 12
 
-  # Needs the slot, the publication and the stream (backlog CDC-1, CDC-2); start with `pnpm local:cdc`. It logs in as
-  # doadmin, the one login (ADR-089).
+  # The settings file of the cluster (deploy/debezium) with the local connection from the environment; it logs
+  # in as doadmin, the one login (ADR-089 item 9). Needs the migrations of the database (`pnpm db:migrate`: slot,
+  # publication, offsets table) and the streams BF and CDC; start with `pnpm local:cdc`.
   debezium:
     profiles: [cdc]
-    image: quay.io/debezium/server:3.6.3.Final
+    image: quay.io/debezium/server:3.7.0.Final@sha256:f66869737e4dad136f75c5a5ada2211491e9c8296af98a3d56b79a6d56c386d7
     depends_on:
       postgres:
         condition: service_healthy
       nats:
         condition: service_healthy
     environment:
+      # Puts lib_opt on the classpath: since 3.7 the outbox router (EventRouter) ships there, in
+      # debezium-connect-plugins; no script is configured.
+      ENABLE_DEBEZIUM_SCRIPTING: 'true'
+      DEBEZIUM_SOURCE_DATABASE_HOSTNAME: postgres
+      DEBEZIUM_SOURCE_DATABASE_PORT: '5432'
+      DEBEZIUM_SOURCE_DATABASE_DBNAME: ${DEBEZIUM_DATABASE:-bf_dev}
       DEBEZIUM_SOURCE_DATABASE_USER: doadmin
       DEBEZIUM_SOURCE_DATABASE_PASSWORD: bf_local_only
-      DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_USER: doadmin
-      DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_PASSWORD: bf_local_only
+      DEBEZIUM_SOURCE_SLOT_NAME: ${DEBEZIUM_DATABASE:-bf_dev}_slot
+      DEBEZIUM_SOURCE_PUBLICATION_NAME: ${DEBEZIUM_DATABASE:-bf_dev}_slot
+      DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_URL: jdbc:postgresql://postgres:5432/${DEBEZIUM_DATABASE:-bf_dev}?currentSchema=debezium
+      DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_USER: doadmin
+      DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD: bf_local_only
     volumes:
-      - ./deploy/local/debezium/application.properties:/debezium/config/application.properties:ro
+      - ./deploy/debezium/application.properties:/debezium/config/application.properties:ro
 
 volumes:
   pgdata:

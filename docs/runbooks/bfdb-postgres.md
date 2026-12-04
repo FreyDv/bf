@@ -183,6 +183,26 @@ CA: `curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/datab
 
 Слот держит WAL без предела, пока Debezium не подтвердил позицию. Если Debezium долго не поднимается, а диск подходит к концу, владелец удаляет слот: `select pg_drop_replication_slot('bf_slot');`. CDC теряет позицию: изменения между удалением и новым слотом не доставляются. Миграция слота уже в истории и сама его не вернёт; новый слот владелец создаёт тем же оператором, что в `0002_slot.nTx.sql`.
 
+## Debezium Server (ADR-023, ADR-089, CDC-2)
+
+| Что | Где |
+|---|---|
+| Настройки | `deploy/debezium/application.properties`, один файл для кластера и `compose.yaml`; отличия среды - переменные `DEBEZIUM_SOURCE_*` |
+| Кластер | чарт `deploy/debezium` (Application `debezium`, namespace `bf`, метка `app.kubernetes.io/name=debezium`), образ `quay.io/debezium/server:3.7.0.Final` по дайджесту |
+| Секрет | `deploy/debezium/secret.yaml` (SealedSecret `debezium`): пароль `doadmin` под двумя ключами, см. команду ниже |
+| Включение | `replicas: 0` в `deploy/debezium/values.yaml`, пока нет слота и таблицы смещений на `bfdb` (DEPLOY-2), стримов `BF` и `CDC` (NATS-5) и секрета; включает CDC-3 |
+
+Секрет (владелец; агенту запись файла с паролем не разрешена): файл `deploy/debezium/.env.production` (игнорируется git) с двумя строками `DEBEZIUM_SOURCE_DATABASE_PASSWORD=<пароль doadmin>` и `DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD=<тот же пароль>`, затем `node scripts/seal-secret.ts --env deploy/debezium/.env.production --name debezium --namespace bf --out deploy/debezium/secret.yaml`; `secret.yaml` коммитится, `.env.production` - нет.
+
+Проверено локально 2026-12-04 (`pnpm local:cdc`, `bf_dev`, Debezium 3.7.0.Final):
+- строка `app.deo` приходит в `BF` на subject из колонки `subject` (`ORDER.CREATED.PLACED`), тело - раскрытый `payload`; в `CDC` строк `deo` нет;
+- изменение `public.cdc_heartbeat` приходит в `CDC` на `bf.public.cdc_heartbeat`;
+- заголовок `Nats-Msg-Id` несёт `event_id` строкой JSON, в кавычках (`"4444...-4444"`): Debezium Server пишет заголовки только как JSON (`debezium.format.header` - `json` или `jsonbytearray`); NATS отбрасывает дубли по этой строке, потребитель снимает кавычки;
+- служебное сообщение heartbeat Debezium идёт на `bf.debezium.bf`, а не на `bf.debezium.cdc_heartbeat` (ADR-089 п. 8): имя склеивается из `topic.heartbeat.prefix` и `topic.prefix`, целиком не задаётся; оно в `bf.>`, то есть в `CDC`;
+- маршрутизатор outbox с 3.7 лежит в `lib_opt` образа: нужен `ENABLE_DEBEZIUM_SCRIPTING=true`; подстановка `${routedByValue}` в файле настроек ломается о Quarkus, поэтому `route.topic.replacement=$1`;
+- таблица смещений задаётся без схемы (`debezium_offsets`) при `currentSchema=debezium` в JDBC-адресе, иначе Debezium пытается создать её снова;
+- если движок падает, процесс продолжает слушать порт: `/q/health/live` отдаёт 503 `DOWN`, по нему liveness-проба перезапускает под.
+
 ## Паритет с локальной средой
 
 `compose.yaml` и `deploy/local/postgres/init/` повторяют: версию 18.6, UTF8 и `en_US.UTF-8`, `wal_level`, слоты, WAL, `synchronous_commit`, память, планировщик, таймауты и роль `doadmin` с её членством. Сверено запросами к `pg_settings` и `pg_roles` на чистом томе 2026-11-11.

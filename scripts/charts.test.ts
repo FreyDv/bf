@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -1420,6 +1421,7 @@ describe('ArgoCD self-management (ADR-019, ADR-046, backlog ARGOCD-1)', () => {
       'argo-cd.yaml',
       'backend.yaml',
       'blackbox-exporter.yaml',
+      'debezium.yaml',
       'frontend.yaml',
       'grafana.yaml',
       'nats.yaml',
@@ -1671,6 +1673,112 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-019, ADR-030, ADR-038
 });
 
 // The two halves of ADR-060 and ADR-061 meet here: what scripts/seal-secret.ts writes is what the chart reads.
+describe('debezium chart (ADR-023, ADR-089, ADR-093, backlog CDC-2)', () => {
+  const dbz = `${deploy}/debezium`;
+  const renderDbz = (set: string[] = []) =>
+    execFileSync(
+      'helm',
+      ['template', 'debezium', dbz, '--namespace', 'bf', ...set.flatMap((s) => ['--set', s])],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+  const failsDbz = (set: string[]) => {
+    try {
+      renderDbz(set);
+    } catch (error) {
+      return String((error as { stderr?: Buffer }).stderr);
+    }
+    assert.fail(`helm template accepted ${set.join(' ')}`);
+  };
+  const output = renderDbz();
+  const deployment = find(output, 'Deployment');
+  const properties = readFileSync(`${dbz}/application.properties`, 'utf8');
+
+  it('is one Deployment with Recreate, off until CDC-3, under the label the NATS policy admits', () => {
+    assert.deepEqual(kinds(output), ['ConfigMap', 'Deployment']);
+    assert.match(deployment, /^ {2}replicas: 0$/m);
+    assert.match(deployment, /type: Recreate/);
+    assert.match(deployment, /app\.kubernetes\.io\/name: debezium/);
+    assert.match(
+      deployment,
+      /image: "quay\.io\/debezium\/server:3\.7\.0\.Final@sha256:[0-9a-f]{64}"/,
+    );
+    assert.match(deployment, /runAsUser: 185/);
+  });
+
+  it('refuses a running pod without its sealed password, and a second reader of the slot', () => {
+    assert.match(failsDbz(['replicas=1']), /deploy\/debezium\/secret\.yaml is missing/);
+    const copy = mkdtempSync(join(tmpdir(), 'dbz-'));
+    cpSync(dbz, copy, { recursive: true });
+    writeFileSync(
+      `${copy}/secret.yaml`,
+      'apiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n  name: debezium\n',
+    );
+    const helm = (set: string) =>
+      execFileSync('helm', ['template', 'debezium', copy, '--namespace', 'bf', '--set', set], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    assert.deepEqual(kinds(helm('replicas=1')), ['ConfigMap', 'Deployment', 'SealedSecret']);
+    assert.throws(() => helm('replicas=2'), /a slot has one reader/);
+  });
+
+  it('restarts the pod when the settings file changes (the hash of the ConfigMap)', () => {
+    const before = checksum(output, 'config');
+    const copy = mkdtempSync(join(tmpdir(), 'dbz-'));
+    cpSync(dbz, copy, { recursive: true });
+    writeFileSync(`${copy}/application.properties`, `${properties}# changed\n`);
+    const after = checksum(
+      execFileSync('helm', ['template', 'debezium', copy, '--namespace', 'bf'], {
+        encoding: 'utf8',
+      }),
+      'config',
+    );
+    assert.ok(before && after && before !== after);
+  });
+
+  it('reads bfdb as doadmin with verify-full, slot and publication <database>_slot, offsets in the schema debezium', () => {
+    const env = (name: string) =>
+      new RegExp(`name: ${name}\\n\\s+value: "?([^"\\n]+)"?`).exec(deployment)?.[1];
+    assert.equal(env('DEBEZIUM_SOURCE_DATABASE_USER'), 'doadmin');
+    assert.equal(env('DEBEZIUM_SOURCE_DATABASE_DBNAME'), 'bf');
+    assert.equal(env('DEBEZIUM_SOURCE_DATABASE_SSLMODE'), 'verify-full');
+    assert.equal(env('DEBEZIUM_SOURCE_SLOT_NAME'), 'bf_slot');
+    assert.equal(env('DEBEZIUM_SOURCE_PUBLICATION_NAME'), 'bf_slot');
+    assert.match(
+      env('DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_URL') ?? '',
+      /\/bf\?currentSchema=debezium&sslmode=verify-full&/,
+    );
+    assert.equal(env('ENABLE_DEBEZIUM_SCRIPTING'), 'true');
+    assert.match(deployment, /secretRef:\n\s+name: debezium/);
+    assert.match(find(output, 'ConfigMap'), /BEGIN CERTIFICATE/);
+  });
+
+  it('routes the outbox by its subject column, never creates the publication or a stream (ADR-089)', () => {
+    for (const line of [
+      'debezium.source.publication.autocreate.mode=disabled',
+      'debezium.source.heartbeat.action.query=UPDATE public.cdc_heartbeat SET ts = now() WHERE id = 1',
+      'debezium.source.offset.storage.jdbc.table.name=debezium_offsets',
+      'debezium.transforms.outbox.route.by.field=subject',
+      'debezium.transforms.outbox.route.topic.replacement=$1',
+      'debezium.transforms.outbox.table.fields.additional.placement=event_id:header:Nats-Msg-Id',
+      'debezium.predicates.isOutbox.pattern=bf\\\\.app\\\\.deo',
+      'debezium.sink.nats-jetstream.create-stream=false',
+    ]) {
+      assert.ok(properties.split('\n').includes(line), line);
+    }
+  });
+
+  it('is the file compose mounts, so local and cluster run the same settings', () => {
+    assert.match(
+      readFileSync(resolve(deploy, '../compose.yaml'), 'utf8'),
+      /- \.\/deploy\/debezium\/application\.properties:\/debezium\/config\/application\.properties:ro/,
+    );
+  });
+});
+
 describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'charts-test-'));
   after(() => rmSync(scratch, { recursive: true, force: true }));

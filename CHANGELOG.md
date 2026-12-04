@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### Debezium Server in git, off until the database and the streams exist (CDC-2, ADR-023, ADR-089, 2026-12-04)
+
+For the owner: Debezium now has its chart in `deploy/debezium` and an ArgoCD Application, and the local `pnpm local:cdc` runs the very same settings file. It was tried locally end to end: an outbox row reached the stream `BF` under its subject with its payload, a heartbeat reached `CDC`, outbox rows stayed out of `CDC`. On the cluster it stays at zero replicas until the migration Job has created the slot (DEPLOY-2), the streams `BF` and `CDC` exist (NATS-5) and you have sealed its password (one command in `docs/runbooks/bfdb-postgres.md`); CDC-3 turns it on. Two things differ from ADR-089 and are written in that runbook: the message id header arrives in JSON quotes, and Debezium's own heartbeat goes to `bf.debezium.bf`.
+
 ### Signed links of Spaces never reach the log (LOG-1, ADR-042, 2026-12-04)
 
 For the owner: a signed link to a course file works for anyone who holds it until it expires, so the backend's log now hides its signature, credential and session token wherever the link appears: in a field, in a message, or in the address of a request. The file path and the expiry stay visible, which is enough to debug. The header `x-amz-security-token` is hidden as well.

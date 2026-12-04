@@ -1,0 +1,28 @@
+# Debezium Server (ADR-023, ADR-089, backlog CDC-2): reads the slot of bfdb and writes the outbox to the stream BF and
+# every other published table to CDC. One source: the chart deploy/debezium of this repository, its settings file and
+# its values; the SealedSecret deploy/debezium/secret.yaml joins it once sealed. The pod carries the label NATS's
+# NetworkPolicy admits (ADR-081). It runs with replicas 0 until the database and the streams exist (CDC-3).
+#
+# Pruned and self-healed like the apps (ADR-030 item 5): everything it deploys is in deploy/debezium, and the position
+# lives in the slot and the offsets table, not in an object of the cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: debezium
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/FreyDv/bf
+    targetRevision: main
+    path: deploy/debezium
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bf
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # nats and the apps create the namespace too; none may depend on another having run first.
+      - CreateNamespace=true
