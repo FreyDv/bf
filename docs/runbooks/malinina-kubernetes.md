@@ -101,12 +101,12 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 
 | Что | Значение |
 |---|---|
-| Ключ | один: `sealed-secrets-key296td`, создан 2026-11-13 контроллером при установке; перезапуск контроллера новый не создаёт |
-| Сертификат | действует до 2036-11-10, самоподписанный, SHA-256 `51:BE:86:BC:A6:4E:B6:9E:FA:AB:E8:94:7A:D6:37:5B:D1:C0:03:53:E2:31:15:55:7D:FA:74:96:4D:B5:8F:E0`; срок сертификата не срок ротации |
-| Копия ключа | менеджер паролей владельца (1 ключ) |
+| Ключи | два: `sealed-secrets-key296td` (2026-11-13, установка) расшифровывает запечатанное до ротации; `sealed-secrets-keylkgms` (2026-12-04, ротация) - им запечатывается новое; перезапуск контроллера ключ не создаёт |
+| Сертификат | `pub-cert.pem` нового ключа: действует до 2036-12-01, самоподписанный, SHA-256 `5D:45:94:D9:B5:38:84:F2:17:21:CE:A9:8F:25:A9:66:9C:54:A8:EE:83:6E:D2:54:B3:27:34:85:B6:73:21:D9`; срок сертификата не срок ротации |
+| Копия ключа | менеджер паролей владельца (оба ключа, 2026-12-04) |
 | `kubeseal` | минорная версия как у контроллера (0.41), Homebrew или релизы апстрима |
-| Последняя ротация | не было |
-| Следующая ротация | не позднее 2027-11-13 (SEALED-3) |
+| Последняя ротация | 2026-12-04 (SEALED-3): шаги 1-3, перешифровка `kubeseal --re-encrypt` всех четырёх файлов |
+| Следующая ротация | не позднее 2027-12-04 (SEALED-3) |
 
 Агент не читает и не пишет `*.pem` (`Read(**/*.pem)` в `.claude/settings.json` закрывает и открытый сертификат): шаг 6 установки и шаг 4 ротации делает владелец, остальное - агент (ADR-005).
 
@@ -129,12 +129,12 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 При утечке закрытого ключа сначала поменять сами значения (ADR-028 п. 9), иначе новый ключ запечатает скомпрометированные.
 
 1. Число ключей: `kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key --no-headers | wc -l`.
-2. Новый ключ (README апстрима, «Early key renewal»): `kubectl -n kube-system set env deploy/sealed-secrets-controller SEALED_SECRETS_KEY_CUTOFF_TIME="$(date -R)"`, `rollout status`; ключей на один больше. [не проверено]
+2. Новый ключ (README апстрима, «Early key renewal»): `kubectl -n kube-system set env deploy/sealed-secrets-controller SEALED_SECRETS_KEY_CUTOFF_TIME="$(date -R)"`, `rollout status`; ключей на один больше (2026-12-04: `keylkgms` рядом с `key296td`).
 3. `kubectl -n kube-system set env deploy/sealed-secrets-controller SEALED_SECRETS_KEY_CUTOFF_TIME-`, `rollout status`; число ключей не изменилось (старые продолжают расшифровывать).
 4. Сертификат (владелец): команда шага 6 установки; закоммитить.
-5. Перешифровать: приложения - `pnpm secrets:seal` из корня (читает `apps/<app>/.env.production` и `.env.<name>.production`, пишет `deploy/apps/<app>/secrets.yaml`, ADR-028 п. 10, 13); секреты сторонних чартов - `node scripts/seal-secret.ts --env <файл> --name <секрет> --namespace <ns> --out <путь>`: `grafana-env` (ниже, «Секрет Grafana»), `bfdb-monitoring` и `debezium` ([bfdb-postgres.md](bfdb-postgres.md)). Закоммитить.
+5. Перешифровать. Без открытых значений (так сделано 2026-12-04): `kubeseal --re-encrypt -o json` над каждым `SealedSecret` - контроллер расшифровывает старым ключом и запечатывает новым; в файл возвращаются только строки `encryptedData` (для `deploy/apps/<app>/secrets.yaml` - собрать `SealedSecret` с именем `<app>-secrets`, namespace `bf`); `kubeseal --validate` на каждом. Из первоисточников: приложения - `pnpm secrets:seal` из корня (читает `apps/<app>/.env.production` и `.env.<name>.production`, пишет `deploy/apps/<app>/secrets.yaml`, ADR-028 п. 10, 13); секреты сторонних чартов - `node scripts/seal-secret.ts --env <файл> --name <секрет> --namespace <ns> --out <путь>`: `grafana-env` (ниже, «Секрет Grafana»), `bfdb-monitoring` и `debezium` ([bfdb-postgres.md](bfdb-postgres.md)). Закоммитить.
 6. Обновить копию в менеджере паролей (шаг 7 установки), старую запись заменить целиком.
-7. Вписать дату в таблицу выше и завести строку на следующую ротацию.
+7. Вписать дату в таблицу выше и перенести срок в строке SEALED-3 на год от даты ротации.
 
 ## NATS JetStream
 

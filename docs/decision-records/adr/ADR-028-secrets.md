@@ -35,7 +35,7 @@
 ### Контроллер и ключи
 4. Chart `sealed-secrets` 2.22.0 (v0.41.2) из `https://bitnami.github.io/sealed-secrets`, Application `deploy/argocd/sealed-secrets.yaml`: значения inline, `kube-system`, `fullnameOverride: sealed-secrets-controller`, синк по ADR-026 п. 11; новая версия - по ADR-006 вместе с версией `kubeseal` в runbook.
 5. Пару ключей создаёт контроллер; автообновление ключа выключено: `keyrenewperiod: "0"`.
-6. Ротация вручную раз в год и при подозрении на утечку: новый ключ, новый `pub-cert.pem`, перешифровка, новая копия всех ключей с меткой `sealedsecrets.bitnami.com/sealed-secrets-key`; порядок - `docs/runbooks/malinina-kubernetes.md`; первая - SEALED-3.
+6. Ротация вручную раз в год и при подозрении на утечку: новый ключ, новый `pub-cert.pem`, перешифровка (`kubeseal --re-encrypt` через контроллер - открытые значения не нужны; или из первоисточников), новая копия всех ключей с меткой `sealedsecrets.bitnami.com/sealed-secrets-key`; порядок - `docs/runbooks/malinina-kubernetes.md`; первая - SEALED-3.
 7. Открытый сертификат `deploy/sealed-secrets/pub-cert.pem` меняется только при ротации; шифруем только с ним (`--cert`), не по сети.
 8. Закрытый ключ - копией только в менеджере паролей владельца; не в репозитории и не в чате.
 9. Утечка закрытого ключа - меняются сами значения, а не только ключ: старые файлы остаются в истории Git.
