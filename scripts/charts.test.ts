@@ -984,6 +984,8 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
       assert.match(deployment, /name: DATA_SOURCE_USER\n\s+value: doadmin\n/);
       assert.match(deployment, /secretKeyRef:\n\s+name: bfdb-monitoring\n\s+key: DATA_SOURCE_PASS/);
       assert.match(deployment, /--exclude-databases=_dodb,template0,template1/);
+      // doadmin may not call pg_ls_waldir, so the wal collector is off (one login, owner 2026-12-03).
+      assert.match(deployment, /--no-collector\.wal/);
       assert.match(deployment, /configMap:\n\s+name: bfdb-ca/);
     });
 

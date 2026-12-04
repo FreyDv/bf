@@ -50,8 +50,11 @@ spec:
             sslmode: verify-full
             extraParams: sslrootcert=/etc/bfdb-ca/ca.crt
           # _dodb is DigitalOcean's own database: doadmin may not connect to it, and its size is not ours to watch.
+          # The wal collector calls pg_ls_waldir, which doadmin may not run (it is not in pg_monitor); nothing reads
+          # pg_wal_size, the WAL a slot holds comes from pg_replication_slots (owner decision 2026-12-03, one login).
           extraArgs:
             - --exclude-databases=_dodb,template0,template1
+            - --no-collector.wal
         extraVolumes:
           - name: bfdb-ca
             configMap:
