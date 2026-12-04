@@ -407,7 +407,7 @@ alerting:
                       reducer: {type: last, params: []}
                       type: query
       # The managed database bfdb (ADR-086). An exporter that stops answering is already "Цель сбора метрик
-      # недоступна"; these two see the database itself.
+      # недоступна"; these see the database itself.
       - orgId: 1
         name: bfdb
         folder: Мониторинг
@@ -424,7 +424,7 @@ alerting:
             labels:
               severity: critical
             annotations:
-              summary: postgres_exporter работает, но не может подключиться к bfdb под ролью monitor. Проверьте кластер базы в панели DO, доверенные источники и пароль роли (runbook bfdb-postgres.md).
+              summary: postgres_exporter работает, но не может подключиться к bfdb под doadmin. Проверьте кластер базы в панели DO, доверенные источники и пароль doadmin в секрете bfdb-monitoring (runbook bfdb-postgres.md).
             data:
               - refId: A
                 relativeTimeRange: {from: 600, to: 0}
@@ -512,6 +512,74 @@ alerting:
                   datasource: {type: __expr__, uid: __expr__}
                   conditions:
                     - evaluator: {type: gt, params: [0.8]}
+                      operator: {type: and}
+                      query: {params: [C]}
+                      reducer: {type: last, params: []}
+                      type: query
+          # WAL the slot of Debezium holds (ADR-089 item 11, ADR-093 item 7): Postgres keeps every segment the slot has not
+          # confirmed, without a limit, so a stopped Debezium fills the disk of bfdb. 5 GiB warns, 15 GiB is critical.
+          - uid: bfdb-slot-wal-warning
+            title: Слот bf_slot держит больше 5 ГБ WAL
+            condition: C
+            for: 10m
+            noDataState: OK
+            execErrState: Error
+            labels:
+              severity: warning
+            annotations:
+              summary: "Слот репликации bf_slot держит больше 5 ГБ WAL: Debezium отстал или остановлен. Проверьте под Debezium в namespace bf и его логи; WAL освободится, когда он догонит. Если Debezium не нужен долго, слот можно удалить - это теряет позицию CDC (runbook bfdb-postgres.md)."
+            data:
+              - refId: A
+                relativeTimeRange: {from: 600, to: 0}
+                datasourceUid: prometheus
+                model:
+                  expr: max(pg_replication_slots_pg_wal_lsn_diff{job="postgres-exporter", slot_name="bf_slot"})
+                  instant: true
+                  range: false
+                  refId: A
+              - *reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  refId: C
+                  datasource: {type: __expr__, uid: __expr__}
+                  conditions:
+                    - evaluator: {type: gt, params: [5368709120]}
+                      operator: {type: and}
+                      query: {params: [C]}
+                      reducer: {type: last, params: []}
+                      type: query
+          - uid: bfdb-slot-wal-critical
+            title: Слот bf_slot держит больше 15 ГБ WAL
+            condition: C
+            for: 10m
+            noDataState: OK
+            execErrState: Error
+            labels:
+              severity: critical
+            annotations:
+              summary: "Слот репликации bf_slot держит больше 15 ГБ WAL, диск bfdb заполняется. Поднимите Debezium немедленно или удалите слот (позиция CDC будет потеряна, runbook bfdb-postgres.md); иначе база остановит запись, когда кончится диск."
+            data:
+              - refId: A
+                relativeTimeRange: {from: 600, to: 0}
+                datasourceUid: prometheus
+                model:
+                  expr: max(pg_replication_slots_pg_wal_lsn_diff{job="postgres-exporter", slot_name="bf_slot"})
+                  instant: true
+                  range: false
+                  refId: A
+              - *reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  refId: C
+                  datasource: {type: __expr__, uid: __expr__}
+                  conditions:
+                    - evaluator: {type: gt, params: [16106127360]}
                       operator: {type: and}
                       query: {params: [C]}
                       reducer: {type: last, params: []}

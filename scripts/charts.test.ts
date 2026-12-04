@@ -1106,13 +1106,15 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
       assert.match(contact, /chatid: \$\{TELEGRAM_CHAT_ID\}/);
     });
 
-    it('provisions the Prometheus datasource, the nine alert rules and a Telegram policy from files', () => {
+    it('provisions the Prometheus datasource, the eleven alert rules and a Telegram policy from files', () => {
       const config = named(grafanaOutput, 'ConfigMap', 'grafana');
       assert.match(blockOf(config, 'datasources.yaml'), /uid: prometheus\n/);
       const rules = blockOf(config, 'rules.yaml');
       assert.deepEqual([...rules.matchAll(/^ {4}uid: (\S+)$/gm)].map((match) => match[1]).sort(), [
         'bfdb-connections-high',
         'bfdb-disk-filling',
+        'bfdb-slot-wal-critical',
+        'bfdb-slot-wal-warning',
         'bfdb-unreachable',
         'cert-expiry-critical',
         'cert-expiry-warning',
@@ -1121,7 +1123,11 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
         'pvc-filling',
         'scrape-target-down',
       ]);
-      assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 9);
+      assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 11);
+      // 5 and 15 GiB of WAL held by the slot of Debezium (ADR-089 item 11).
+      assert.match(rules, /slot_name="bf_slot"/);
+      assert.match(rules, /params:\n\s+- 5368709120\n/);
+      assert.match(rules, /params:\n\s+- 16106127360\n/);
       // 30 and 14 days for the certificate (ADR-083), and Prometheus itself failing is an alert, not an "Error".
       assert.match(rules, /params:\n\s+- 14\n\s+- 30\n\s+type: within_range/);
       assert.match(rules, /params:\n\s+- 14\n\s+type: lt/);
