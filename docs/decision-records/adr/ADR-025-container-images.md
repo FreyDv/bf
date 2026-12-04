@@ -59,8 +59,8 @@
 ### Хранение и обновление
 21. Пакет `bf-<app>` хранит: тег `image.yaml` на `main`; последние 20 разных тегов истории `image.yaml`; всё моложе 30 дней; любой тег не-SHA; манифесты оставленного индекса. Остальное удаляется; нет тега `image.yaml` в реестре - не удаляется ничего, прогон падает.
 22. `.github/workflows/ghcr-retention.yml` (`scripts/ghcr-retention.ts`): по воскресеньям 06:00 UTC удаляет; ручной запуск печатает план, удаляет при `apply: true`.
-23. `pnpm image:pins check` (шаг `Image pins` в `ci`, без сети): тег `node` равен `.nvmrc`, один digest на все `FROM node`.
-24. `pnpm image:pins bump` пишет digest того же тега из Docker Hub, только если образ собран не меньше 7 дней назад (ADR-006); смена самого тега - ручная правка в PR, digest заполняет `bump`.
+23. `pnpm image:pins check` (шаг `Image pins` в `ci`, без сети): тег `node` равен `.nvmrc`, один digest на все `FROM node`; один образ (репозиторий и тег) держит один digest во всех файлах: `apps/*/Dockerfile`, `scripts/image-check.ts`, `compose.yaml`, `deploy/debezium/values.yaml`, `deploy/nats-streams/values.yaml` (формат `repo:tag@digest` и блок `image` с `repository`/`tag`/`digest`); расхождение называет файлы.
+24. `pnpm image:pins bump` пишет digest того же тега из Docker Hub или quay.io (анонимно, `quay.io/...` - quay), в оба формата, только если образ собран не меньше 7 дней назад (ADR-006); смена самого тега - ручная правка в PR, digest заполняет `bump`.
 25. `.github/workflows/image-pins.yml`: по понедельникам `bump --dry-run`; упавший прогон - письмо владельцу «пора», PR с `bump` делает агент (ADR-005).
 
 ## Consequences
@@ -84,7 +84,7 @@
 - Кэш `gha` вытесняется регулярно (тогда `type=registry`) или узлам нужен arm64.
 - Второй разработчик: Trivy блокирует по уязвимостям, недельный прогон.
 - Откат нужен дальше 20 выкаток или 30 дней; появились теги не-SHA (подписи).
-- Подключён бот обновлений; пины по digest есть в файлах вне `pinFiles` (`compose.yaml`, чарты).
+- Подключён бот обновлений; пин по digest появился в файле вне `pinFiles` (новый чарт или values) или в реестре кроме Docker Hub и quay.io.
 - Backend использует адаптер `next` из `@trpc/server`, или пакет перестал объявлять эти пиры.
 
 ## Related
