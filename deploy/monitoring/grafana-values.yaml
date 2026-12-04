@@ -203,7 +203,7 @@ alerting:
             labels:
               severity: warning
             annotations:
-              summary: Остаётся от 14 до 30 дней. Проверьте автопродление сертификата malinina-ca на балансировщике DigitalOcean (CERT-1, runbook malinina-kubernetes.md).
+              summary: Остаётся от 14 до 30 дней. Проверьте автопродление сертификата malinina-ca на балансировщике DigitalOcean: DO продлевает его сам, пока DNS зоны у DO (runbook malinina-kubernetes.md).
             data:
               - refId: A
                 relativeTimeRange: {from: 600, to: 0}

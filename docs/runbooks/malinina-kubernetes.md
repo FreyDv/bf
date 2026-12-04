@@ -44,7 +44,7 @@ Serves: владелец-оператор и агент, действующий 
 |---|---|
 | Load Balancer | id `77882fbb-5a96-4620-bacf-549e1dba0bee`, тип `REGIONAL`, IPv4 `209.38.0.223`, IPv6 `2604:a880:cad:d0:0:1:d312:8001`; создан Service `traefik` в `traefik` |
 | Правила | 80 http -> http, 443 https -> http с сертификатом `malinina-ca`, редирект http -> https |
-| Сертификат | `malinina-ca` (`b6041d52-...`), Let's Encrypt (`lets_encrypt`), `malinina.ca` и `*.malinina.ca`, до 2027-02-09; продление - CERT-1 |
+| Сертификат | `malinina-ca` (`b6041d52-...`), Let's Encrypt (`lets_encrypt`), `malinina.ca` и `*.malinina.ca`, до 2027-02-09; продлевает DO сам каждые 60 дней, пока DNS зоны у DO (NS у регистратора - `ns1-3.digitalocean.com`, `dig NS malinina.ca` 2026-12-04); при продлении меняется id, имя - нет, Traefik ссылается по имени |
 | DNS | зона `malinina.ca` на DO (NS `ns1-3.digitalocean.com`), TTL 300: A `@` и A `*` на IPv4, AAAA `@` на IPv6; AAAA `*` нет |
 | Аннотации Service | `do-loadbalancer-certificate-name: malinina-ca` (по имени: id Let's Encrypt меняется при продлении; `certificate-id` в файле быть не должно - при двух аннотациях DO берёт id), `-type: REGIONAL`, `-protocol: http`, `-tls-ports: 443`, `-redirect-http-to-https: true`, `-hostname: malinina.ca` (для пробы сертификата, ADR-017 п. 12) |
 | Порты Service | только 80 и 443; метрики 9100 есть в поде, не в Service (ADR-017 п. 8) |
@@ -304,7 +304,7 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 ## Не проверено
 
 - Spaces: бакеты, права, ключи ([spaces.md](spaces.md), RUNBOOK-2).
-- Автопродление сертификата (CERT-1); делегирование зоны у регистратора (RUNBOOK-2).
+- Первое автопродление сертификата (ожидается около 2027-01-10, на 60-й день 90-дневного сертификата; по документации DO).
 - Часовой пояс окна обслуживания.
 - Sealed Secrets: восстановление из копии ключа и ротация.
 - Мониторинг: срабатывание правила на пониженном пороге; вход владельца через Google и отказ чужому - проверяет владелец в браузере.

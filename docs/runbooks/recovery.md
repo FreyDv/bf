@@ -92,7 +92,7 @@ Application `traefik` создаёт **новый** балансировщик D
 
 1. Сертификат, зона и база живут независимо от кластера: `doctl compute certificate list --format ID,Name,Type,NotAfter,State`,
    `doctl compute domain list`, `doctl databases get f74f65e6-0691-4550-bdad-a9fa5e108bc1` `[не проверено]`: что сертификат
-   переживает удаление кластера. Срок сертификата - CERT-1.
+   переживает удаление кластера. Сертификат DO продлевает сам ([malinina-kubernetes.md](malinina-kubernetes.md), таблица).
 2. Команду шага 1 сверить с `--help` и с `doctl kubernetes cluster get malinina` (версия, пул, окно).
 
 Связано: [malinina-kubernetes.md](malinina-kubernetes.md), [bfdb-postgres.md](bfdb-postgres.md), [argocd.md](argocd.md),
