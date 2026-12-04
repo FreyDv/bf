@@ -46,11 +46,11 @@ pre-commit:
 
     - name: helm lint and template
       # Last, and only when the deploy files changed (ADR-026). Helm is a local requirement (AGENTS.md).
-      glob: '{deploy/charts/**,deploy/apps/**,deploy/argocd/**,scripts/charts-check.ts,scripts/seal-secret.ts,scripts/lib/argocd-application.ts}'
+      glob: '{deploy/**,scripts/charts-check.ts,scripts/seal-secret.ts,scripts/lib/argocd-application.ts}'
       run: pnpm charts
 
     - name: chart behaviour
-      glob: '{deploy/charts/**,deploy/argocd/**,scripts/charts.test.ts,scripts/lib/argocd-application.ts}'
+      glob: '{deploy/**,scripts/charts.test.ts,scripts/lib/argocd-application.ts}'
       run: pnpm charts:test
 
     - name: secret sealing script
