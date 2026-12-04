@@ -22,7 +22,7 @@ const git = (cwd: string, ...args: string[]) =>
 
 const IDENTITY = { name: 'bf-tag-bot[bot]', email: '1+bf-tag-bot[bot]@users.noreply.github.com' };
 // Sorted, as appsWithImage returns them.
-const apps = ['cpbe', 'cpfe', 'malfbe', 'malfe'];
+const apps = ['cpbe', 'cpfe', 'malbe', 'malfe'];
 
 let counter = 0;
 // A bare origin with a first commit holding both image.yaml files; returns a clone and a way to add commits.
@@ -123,7 +123,7 @@ describe('commit-image-tag', () => {
     const head = git(work, 'rev-parse', 'HEAD');
     assert.equal(run(options(work, older)), 'skipped');
     assert.equal(git(work, 'rev-parse', 'HEAD'), head);
-    assert.equal(readTag(join(work, 'deploy/apps/malfbe/image.yaml')), newer);
+    assert.equal(readTag(join(work, 'deploy/apps/malbe/image.yaml')), newer);
   });
 
   it('retries on the new main when the push is rejected, and keeps the newer tag another run wrote', () => {
@@ -136,7 +136,7 @@ describe('commit-image-tag', () => {
     // `theirs` tags the newer commit first; `ours` is then behind and its push is rejected.
     run(options(theirs, newer));
     assert.equal(run(options(ours, older)), 'skipped');
-    assert.equal(readTag(join(ours, 'deploy/apps/malfbe/image.yaml')), newer);
+    assert.equal(readTag(join(ours, 'deploy/apps/malbe/image.yaml')), newer);
   });
 
   it('rebuilds its commit on the new main when an unrelated commit won the race', () => {
@@ -174,7 +174,7 @@ describe('commit-image-tag', () => {
     const { clone } = setup();
     const work = clone('work');
     const sha = commit(work, 'a.txt');
-    writeTag(join(work, 'deploy/apps/malfbe/image.yaml'), '0'.repeat(40));
+    writeTag(join(work, 'deploy/apps/malbe/image.yaml'), '0'.repeat(40));
     assert.throws(
       () => run(options(work, sha, { push: false })),
       /not a commit of this repository/,
@@ -182,13 +182,13 @@ describe('commit-image-tag', () => {
   });
 
   it('accepts only deploy/apps/<app>/image.yaml as the changed set', () => {
-    assertOnlyImageFiles(['deploy/apps/malfbe/image.yaml', 'deploy/apps/malfe/image.yaml']);
+    assertOnlyImageFiles(['deploy/apps/malbe/image.yaml', 'deploy/apps/malfe/image.yaml']);
     assert.throws(
-      () => assertOnlyImageFiles(['deploy/apps/malfbe/values.yaml']),
+      () => assertOnlyImageFiles(['deploy/apps/malbe/values.yaml']),
       /more than image.yaml/,
     );
     assert.throws(
-      () => assertOnlyImageFiles(['deploy/apps/malfbe/image.yaml', '.github/workflows/ci.yml']),
+      () => assertOnlyImageFiles(['deploy/apps/malbe/image.yaml', '.github/workflows/ci.yml']),
       /ci.yml/,
     );
   });

@@ -19,7 +19,7 @@ Behavior = the [capability specs](specs/). Why = [ADR / BDR](docs/decision-recor
 
 - What and for whom: [PRODUCT.md](docs/PRODUCT.md), [personas.md](docs/personas.md).
 - State: clean slate since 2026-11-05 (ADR-001). Stack chosen (ADR-007..033). Two products (ADR-008): pastries -
-  `malfe` and `malfbe` at `malinina.ca` - and checkpoints - `cpfe` and `cpbe` at `cp.malinina.ca` (ADR-027), each
+  `malfe` and `malbe` at `malinina.ca` - and checkpoints - `cpfe` and `cpbe` at `cp.malinina.ca` (ADR-027), each
   backend with its own database (`mal`, `cp`, ADR-018) and Debezium CDC (ADR-021), in the `malinina` cluster; no
   business capability is specified or built yet (first spec: SPEC-1; checkpoints' business frame: CP-1, both in
   [`docs/backlog.md`](docs/backlog.md)).
@@ -53,7 +53,7 @@ Behavior = the [capability specs](specs/). Why = [ADR / BDR](docs/decision-recor
 
 | Path | Purpose |
 |------|---------|
-| `apps/malfbe`, `apps/cpbe` | backends of the two products: NestJS modular monoliths (ADR-009), only business modules; the app shell moves to `packages/` (ADR-008 items 6-9, SHELL-1) |
+| `apps/malbe`, `apps/cpbe` | backends of the two products: NestJS modular monoliths (ADR-009), only business modules; the app shell moves to `packages/` (ADR-008 items 6-9, SHELL-1) |
 | `apps/malfe`, `apps/cpfe` | frontends of the two products: Next.js (ADR-010) |
 | `apps/<backend>/migrations/`, `apps/<backend>/scripts/` | per database: drizzle-kit journal, `*.nTx.sql`, `repeatable/`; the migration runner and schema export (ADR-019) |
 | `packages/` | `config`, `contracts` (ADR-012), `kernel` (ADR-013), `query-filter` (ADR-014), `test-db` (ADR-015), `db-utils` (ADR-018) |
@@ -87,10 +87,10 @@ pnpm contracts:typecheck                 # contracts and frontends after a DTO-o
 
 pnpm local:up | local:cdc | local:down | local:reset   # docker compose: Postgres, NATS + streams; Debezium with local:cdc (ADR-029)
 pnpm test:e2e                            # against the test databases and NATS after `pnpm local:up`; one package at a time (ADR-015)
-pnpm cdc:test:malfbe | cdc:test:cpbe    # CDC delivery on mal_test / cp_test (ADR-021); after `pnpm local:up`
+pnpm cdc:test:malbe | cdc:test:cpbe    # CDC delivery on mal_test / cp_test (ADR-021); after `pnpm local:up`
 
-pnpm db:generate:<backend> --name=<name>   # malfbe | cpbe: migration from the persistence models; `--custom` for hand-written SQL; never edit a generated file
-pnpm db:migrate:<backend>                # malfbe | cpbe: the runner against its own database (ADR-019); the cluster Job runs it on bfdb, never an agent (red flag 1)
+pnpm db:generate:<backend> --name=<name>   # malbe | cpbe: migration from the persistence models; `--custom` for hand-written SQL; never edit a generated file
+pnpm db:migrate:<backend>                # malbe | cpbe: the runner against its own database (ADR-019); the cluster Job runs it on bfdb, never an agent (red flag 1)
 pnpm db:schema                           # database/schema/<backend>/*.sql; `node scripts/schema-pair.mjs --block` checks the pair
 pnpm migrations:check | migrations:test  # migration rules and the runner on a clean Postgres; needs Docker (ADR-019)
 

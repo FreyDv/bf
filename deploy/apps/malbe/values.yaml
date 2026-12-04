@@ -1,8 +1,8 @@
-# malfbe, the backend of the pastries, with its database mal on bfdb (DEPLOY-2): the seven DB_* fields of the one login
+# malbe, the backend of the pastries, with its database mal on bfdb (DEPLOY-2): the seven DB_* fields of the one login
 # doadmin are in secrets.yaml (sealed, ADR-028, ADR-018), the CA below, and the migration Job runs the runner
 # before every rollout (ADR-026, ADR-019).
 image:
-  repository: ghcr.io/freydv/bf-malfbe
+  repository: ghcr.io/freydv/bf-malbe
 
 # Backend on /api of malinina.ca, the host of malfe; Traefik does not strip the prefix, the app serves it (ADR-027).
 ingress:

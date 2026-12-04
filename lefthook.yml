@@ -5,7 +5,7 @@ pre-commit:
   jobs:
     - name: contracts are generated
       # ADR-012: before typecheck, which reads the generated file.
-      glob: '{apps/{malfbe,cpbe}/src/**/*.{router,request.dto,response.dto,enum}.ts,packages/contracts/**,scripts/contracts-generate.ts}'
+      glob: '{apps/{malbe,cpbe}/src/**/*.{router,request.dto,response.dto,enum}.ts,packages/contracts/**,scripts/contracts-generate.ts}'
       run: pnpm contracts:check
 
     - name: typecheck
@@ -18,8 +18,8 @@ pre-commit:
       run: pnpm exec prettier --write --ignore-unknown {staged_files}
       stage_fixed: true
 
-    - name: eslint malfbe
-      root: apps/malfbe/
+    - name: eslint malbe
+      root: apps/malbe/
       glob: '*.{ts,js}'
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
@@ -42,10 +42,10 @@ pre-commit:
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
 
-    - name: contracts of a malfbe DTO change
+    - name: contracts of a malbe DTO change
       # ADR-012: `--affected` above does not reach contracts and the frontend from backend DTO files (ADR-012 p. 6).
       # Same command as command() in scripts/contracts-typecheck.ts, suffixes as BACKEND_CONTRACT_FILES.
-      glob: 'apps/malfbe/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts'
+      glob: 'apps/malbe/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts'
       run: pnpm turbo run typecheck lint --filter=@bf/contracts --filter=@bf/malfe
 
     - name: contracts of a cpbe DTO change

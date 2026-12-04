@@ -11,7 +11,7 @@
 ## Context
 - Frontend (ADR-010) и backend (ADR-009) на TypeScript; ChatGPT подключается через MCP и tRPC-клиентом не является.
 - `nestjs-trpc` сам тип `AppRouter` не отдаёт: его пишет нативный CLI `nestjs-trpc generate` разбором `**/*.router.ts`.
-- Два продукта (ADR-008): у каждого frontend свой backend и свой тип роутера (`malfe` - `malfbe`, `cpfe` - `cpbe`).
+- Два продукта (ADR-008): у каждого frontend свой backend и свой тип роутера (`malfe` - `malbe`, `cpfe` - `cpbe`).
 - Сгенерированный файл роутера в `packages/contracts/src/generated/` импортирует DTO backend по относительному пути; backend не зависимость contracts и frontend в графе Turborepo.
 - Поэтому `turbo --affected` на правку одного DTO выбирает только свой backend, а хеш задач contracts и frontend без `inputs` правку не видит: зелёное из кеша.
 - DTO компилируют две конфигурации: backend (`nest.json`) с `verbatimModuleSyntax: false`, contracts и frontend (`base.json`) с `true`.
@@ -37,7 +37,7 @@
 5. Публичных интеграций на tRPC не строим.
 
 ### Тип `AppRouter`
-6. `pnpm contracts:generate` (`scripts/contracts-generate.ts`) строит по файлу на backend - `packages/contracts/src/generated/<backend>/server.ts` (`malfbe`, `cpbe`) - через `nestjs-trpc generate --import-extension js`; без роутеров пишет пустой роутер.
+6. `pnpm contracts:generate` (`scripts/contracts-generate.ts`) строит по файлу на backend - `packages/contracts/src/generated/<backend>/server.ts` (`malbe`, `cpbe`) - через `nestjs-trpc generate --import-extension js`; без роутеров пишет пустой роутер.
 7. Файл в git; `pnpm contracts:check` падает, если файл устарел: шаг CI `Contracts are generated`, pre-commit `contracts are generated`.
 8. `@bf/contracts` - только типы: `AppRouter`, `RouterInputs`, `RouterOutputs`, клиентские enum (QRY-20); frontend берёт через `import type` только тип своего backend.
 9. Сгенерированный файл импортирует из backend только `*.request.dto.ts`, `*.response.dto.ts`, `*.enum.ts` (правило `contracts-only-dtos-from-backend`); что импортирует сам DTO - ADR-014.

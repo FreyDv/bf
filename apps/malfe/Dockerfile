@@ -13,11 +13,11 @@ FROM base AS prune
 COPY . .
 # Two scopes, not one: the generated packages/contracts/src/generated/<backend>/server.ts imports backend *.request.dto.ts,
 # *.response.dto.ts and *.enum.ts by relative path (ADR-012), a link `turbo prune` cannot see in package.json.
-# With @bf/malfe alone, `next build` fails with TS2307 at the first router; adding @bf/malfbe brings those
+# With @bf/malfe alone, `next build` fails with TS2307 at the first router; adding @bf/malbe brings those
 # sources and the node_modules they resolve zod and the filter toolkit from into this stage. The runtime stage
 # below is still the Next standalone output and carries no backend files. See ADR-025 Consequences (prune misses a
 # dependency that package.json does not declare) and ADR-012.
-RUN turbo prune @bf/malfe @bf/malfbe --docker
+RUN turbo prune @bf/malfe @bf/malbe --docker
 
 FROM base AS build
 # Dependencies first: this layer is rebuilt only when a package.json or the lockfile changes.

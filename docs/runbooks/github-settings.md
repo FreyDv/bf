@@ -23,7 +23,7 @@ ADR-027 п. 14-16 (бот и ruleset), ADR-030 (безопасность).
 | Обязательные проверки | `ci`, `image` (`ci.yml`), `spec-guard` (`spec-guard.yml`), `secret scan` (job `gitleaks` в `gitleaks.yml`); без «up to date» (`strict: false`) | ADR-027 п. 16; `strict` - решение владельца |
 | Обход правил | только App `bf-tag-bot` (`5766167`), режим `always`; людей и админа в списке нет | ADR-027 п. 16 |
 | GitHub App `bf-tag-bot` | установлен только на `bf`; только Contents read and write (Metadata read-only); webhook выключен; копия ключа в менеджере паролей владельца | ADR-027 п. 14, 15 |
-| Пакеты `ghcr.io/freydv/bf-malfe`, `bf-malfbe`, `bf-cpfe`, `bf-cpbe` | публичные, без pull-секрета в кластере; старые `bf-backend`, `bf-frontend` - удалить после перехода | ADR-025 п. 1, 3 |
+| Пакеты `ghcr.io/freydv/bf-malfe`, `bf-malbe`, `bf-cpfe`, `bf-cpbe` | публичные, без pull-секрета в кластере; старые `bf-backend`, `bf-frontend` - удалить после перехода | ADR-025 п. 1, 3 |
 
 Имя проверки - имя job, а при заданном `name` - оно. Переименовал job - обнови ruleset, иначе PR зависнет в ожидании
 несуществующей проверки. Job `publish` обязательным не делают: на PR его нет.

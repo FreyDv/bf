@@ -11,7 +11,7 @@
 //    the runner creates the schema app), the migration runner applies the migrations of the base branch, then those of the pull
 //    request, then runs once more and must apply nothing.
 //
-// Each backend has its own database and its own history (malfbe: mal, cpbe: cp), so each is checked on its own, and
+// Each backend has its own database and its own history (malbe: mal, cpbe: cp), so each is checked on its own, and
 // one whose files the pull request does not touch is skipped.
 //
 //   node scripts/check-migrations.ts [--base <ref>] [--root <repo>]
@@ -32,10 +32,10 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 // The runner is the same file in both backends until it moves to a package; one of them runs every history.
-import { migrate } from '../apps/malfbe/scripts/migrate.ts';
+import { migrate } from '../apps/malbe/scripts/migrate.ts';
 
 /** Each backend and the database it owns on bfdb (ADR-018). */
-export const DATABASE_OF: Readonly<Record<string, string>> = { malfbe: 'mal', cpbe: 'cp' };
+export const DATABASE_OF: Readonly<Record<string, string>> = { malbe: 'mal', cpbe: 'cp' };
 
 const JOURNAL = 'meta/_journal.json';
 const NO_TRANSACTION_SUFFIX = '.nTx.sql';

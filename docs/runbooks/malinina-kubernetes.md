@@ -30,7 +30,7 @@ Serves: владелец-оператор и агент, действующий 
 | `argocd` | ArgoCD (Helm-релиз `argocd`, chart `argo-cd` 10.11.6), только `AppProject default`; UI `argocd.malinina.ca`, вход Google ([argocd.md](argocd.md)) | `root`, `argo-cd` |
 | `traefik` | Traefik, 2 пода, Service `traefik` держит балансировщик | `traefik` |
 | `kube-system` | компоненты DO (Cilium, CoreDNS, Hubble, CSI, konnectivity, агенты); контроллер Sealed Secrets | `sealed-secrets` |
-| `bf` | `malfe`, `malfbe`, `cpfe`, `cpbe` (чарт `app`), `debezium-mal` и `debezium-cp` (по 1 реплике), NATS (`nats-0`, `nats-box`), Job `nats-streams`, `malfbe-migrate`, `cpbe-migrate` | `malfe`, `malfbe`, `cpfe`, `cpbe`, `debezium-mal`, `debezium-cp`, `nats`, `nats-streams` |
+| `bf` | `malfe`, `malbe`, `cpfe`, `cpbe` (чарт `app`), `debezium-mal` и `debezium-cp` (по 1 реплике), NATS (`nats-0`, `nats-box`), Job `nats-streams`, `malbe-migrate`, `cpbe-migrate` | `malfe`, `malbe`, `cpfe`, `cpbe`, `debezium-mal`, `debezium-cp`, `nats`, `nats-streams` |
 | `monitoring` | Prometheus (с kube-state-metrics и node-exporter), blackbox_exporter, postgres_exporter, Grafana | `prometheus`, `blackbox-exporter`, `postgres-exporter`, `grafana` |
 | cluster | PV томов | `volumes` (волна -1) |
 
@@ -147,7 +147,7 @@ seq 1 300 | xargs -P 60 -I{} curl -s -o /dev/null -w '%{http_code}\n' https://ma
 | Состав | StatefulSet `nats` (`nats-0`: `nats`, `reloader`, `prom-exporter` на 7777), Service `nats` (ClusterIP), Deployment `nats-box`, PDB |
 | Том | PVC `nats-js-nats-0`, 10Gi, `do-block-storage-retain`, PV в `deploy/volumes/nats-pv.yaml`; бэкапа и снимков нет |
 | Стримы | `MAL`, `MAL_CDC`, `CP`, `CP_CDC` из `deploy/nats-streams/streams/*.json`, их приводит к файлам Job `nats-streams` на каждом синке; удалённый файл стрим не удаляет (`nats stream rm` руками) |
-| Вход | NetworkPolicy `nats` (ADR-022 п. 8-16): 4222 - поды `malfbe`, `cpbe`, `debezium`, `nats-streams`, `nats-box`; 7777 - только namespace `monitoring`; аутентификации нет (ADR-030 п. 22) |
+| Вход | NetworkPolicy `nats` (ADR-022 п. 8-16): 4222 - поды `malbe`, `cpbe`, `debezium`, `nats-streams`, `nats-box`; 7777 - только namespace `monitoring`; аутентификации нет (ADR-030 п. 22) |
 
 Что держать в голове:
 

@@ -8,11 +8,11 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { migrate } from '../apps/malfbe/scripts/migrate.ts';
+import { migrate } from '../apps/malbe/scripts/migrate.ts';
 import { contract, plan, statements, withDatabase } from './check-migrations.ts';
 
 // The fixtures are histories of one backend; the other has no change and is skipped.
-const CONTRACT = contract('malfbe');
+const CONTRACT = contract('malbe');
 
 const here = import.meta.dirname;
 const fixtures = join(here, 'fixtures/migrations');
@@ -186,7 +186,7 @@ describe('plan: a migration that cannot run in a transaction (ADR-019 item 18)',
   });
 });
 
-describe('one history per backend (malfbe: mal, cpbe: cp)', () => {
+describe('one history per backend (malbe: mal, cpbe: cp)', () => {
   it('watches the files of its own backend and names its own database', () => {
     const cp = contract('cpbe');
     assert.equal(cp.database, 'cp');

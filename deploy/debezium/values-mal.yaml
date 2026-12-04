@@ -1,4 +1,4 @@
-# The release debezium-mal (Application deploy/argocd/debezium-mal.yaml): the database mal of malfbe, the slot mal_slot,
+# The release debezium-mal (Application deploy/argocd/debezium-mal.yaml): the database mal of malbe, the slot mal_slot,
 # the streams MAL and MAL_CDC (ADR-021, ADR-022).
 database:
   name: mal

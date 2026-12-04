@@ -1,7 +1,7 @@
-# Application malfbe (DEPLOY-1, ADR-026, ADR-027). The root Application syncs this file, so merging it deploys
+# Application malbe (DEPLOY-1, ADR-026, ADR-027). The root Application syncs this file, so merging it deploys
 # the app. One source: the shared chart of this repository with the value files of the app; image.yaml is the tag the
 # bot commits after every publish, so a rollout is a commit to main and a rollback is a revert of that commit.
-# The backend of the pastries (malfbe) answers on /api of malinina.ca and reads the database mal on bfdb as
+# The backend of the pastries (malbe) answers on /api of malinina.ca and reads the database mal on bfdb as
 # doadmin (DEPLOY-2): secrets.yaml, the CA and the migration Job, which runs before
 # every rollout.
 #
@@ -14,7 +14,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: malfbe
+  name: malbe
   namespace: argocd
 spec:
   project: default
@@ -25,9 +25,9 @@ spec:
     helm:
       ignoreMissingValueFiles: true
       valueFiles:
-        - ../../apps/malfbe/values.yaml
-        - ../../apps/malfbe/image.yaml
-        - ../../apps/malfbe/secrets.yaml
+        - ../../apps/malbe/values.yaml
+        - ../../apps/malbe/image.yaml
+        - ../../apps/malbe/secrets.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: bf

@@ -8,9 +8,9 @@ import {
   GENERATED_FILE_IMPORTS,
 } from './scripts/lib/backend-contract-files.ts';
 
-// The backends whose modules these layer rules read (ADR-008): malfbe and cpbe. Non-capturing, so `$1` in a rule
+// The backends whose modules these layer rules read (ADR-008): malbe and cpbe. Non-capturing, so `$1` in a rule
 // below is the module, as with one backend.
-const SRC = '^apps/(?:malfbe|cpbe)/src';
+const SRC = '^apps/(?:malbe|cpbe)/src';
 const MODULE = `${SRC}/([^/]+)`;
 
 const ADAPTER =
@@ -210,9 +210,9 @@ export default {
       to: { path: '^apps/', pathNot: '^apps/$1/' },
     },
     {
-      name: 'malfe-reads-only-malfbe-contracts',
+      name: 'malfe-reads-only-malbe-contracts',
       comment:
-        'ADR-012: a frontend imports the contracts of its own backend: malfe those of malfbe.',
+        'ADR-012: a frontend imports the contracts of its own backend: malfe those of malbe.',
       severity: 'error',
       from: { path: '^apps/malfe/' },
       to: { path: '^packages/contracts/src/(generated/)?cpbe' },
@@ -222,7 +222,7 @@ export default {
       comment: 'ADR-012: a frontend imports the contracts of its own backend: cpfe those of cpbe.',
       severity: 'error',
       from: { path: '^apps/cpfe/' },
-      to: { path: '^packages/contracts/src/(generated/)?malfbe' },
+      to: { path: '^packages/contracts/src/(generated/)?malbe' },
     },
     {
       name: 'domain-packages-only-kernel',
@@ -452,7 +452,7 @@ export default {
     exclude: { path: ['^apps/[^/]+/dist/', '(^|/)\\.next/', '(^|/)coverage/'] },
     tsPreCompilationDeps: true,
     // The backends' tsconfig files are the same file in each app; one of them resolves the whole graph.
-    tsConfig: { fileName: 'apps/malfbe/tsconfig.json' },
+    tsConfig: { fileName: 'apps/malbe/tsconfig.json' },
     enhancedResolveOptions: {
       exportsFields: ['exports'],
       conditionNames: ['import', 'require', 'node', 'default', 'types'],

@@ -4,7 +4,7 @@
 
 ## Overview
 
-Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malfbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: в каждом backend только `health`, `logging` и persistence-модели outbox (`deo`) и heartbeat CDC; их место - пакеты каркаса (ADR-008 п. 7-9, SHELL-1).
+Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: в каждом backend только `health`, `logging` и persistence-модели outbox (`deo`) и heartbeat CDC; их место - пакеты каркаса (ADR-008 п. 7-9, SHELL-1).
 
 ## Diagrams - the C4 model
 
@@ -18,8 +18,8 @@
 | Контейнер | Что делает | Решение |
 |---|---|---|
 | `malfe`, `cpfe` | Next.js, `/` на `malinina.ca` и `cp.malinina.ca`; данные со своего backend через tRPC и `@bf/contracts` | ADR-010, ADR-011, ADR-012 |
-| `malfbe`, `cpbe` | NestJS, `/api` своего хоста; tRPC на `/api/trpc`; Job миграций перед выкатом | ADR-009, ADR-012, ADR-019 |
-| `bfdb` | DO Managed PostgreSQL 18, базы `mal` (`malfbe`) и `cp` (`cpbe`), в каждой схема `app`, один логин `doadmin` | ADR-018 |
+| `malbe`, `cpbe` | NestJS, `/api` своего хоста; tRPC на `/api/trpc`; Job миграций перед выкатом | ADR-009, ADR-012, ADR-019 |
+| `bfdb` | DO Managed PostgreSQL 18, базы `mal` (`malbe`) и `cp` (`cpbe`), в каждой схема `app`, один логин `doadmin` | ADR-018 |
 | Debezium Server | релиз на базу (`debezium-mal`, `debezium-cp`): WAL -> NATS, outbox `app.deo` в стрим `MAL` / `CP`, изменения таблиц в `MAL_CDC` / `CP_CDC` | ADR-020, ADR-021 |
 | NATS JetStream | события и задачи воркеров, `nats://nats.bf.svc:4222` | ADR-022 |
 | Traefik | ingress за балансировщиком DO (TLS на балансировщике), заголовки, лимиты | ADR-027 |

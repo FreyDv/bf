@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | Топология | монорепо, модульный монолит | несколько сервисов: инфраструктура без второй команды; полирепо: нет общего релиза |
 | Запуск задач | Turborepo | только pnpm: нет кэша, порядок руками; Nx: тяжелее, стандарт - от 10+ пакетов, границы уже у dependency-cruiser |
-| Два продукта | по паре приложений на продукт (`malfe`/`malfbe`, `cpfe`/`cpbe`) | один backend на оба: модули продуктов в одном процессе и одном релизе, общий отказ |
+| Два продукта | по паре приложений на продукт (`malfe`/`malbe`, `cpfe`/`cpbe`) | один backend на оба: модули продуктов в одном процессе и одном релизе, общий отказ |
 | Каркас приложений | в пакетах; в `apps/*be` только бизнес-модули (domain, use case'ы, их адаптеры) | каркас копией в каждом приложении: правка безопасности и логов дважды; use case'ы в пакетах: против STR-2, STR-6, DEP-5 (ADR-002) |
 | Удалённый кэш | нет | внешний сервис (красный флаг 3) |
 | Проверка кэша | отдельный workflow раз в неделю с `--force` | `schedule` в `ci.yml`: запускает `image`, `publish`, `tag`; `--force` на каждом push в `main`: каждый merge дольше |
@@ -31,13 +31,13 @@
 3. Из одной кодовой базы - несколько точек входа (HTTP API, воркеры-консьюмеры очереди, кроны): отдельные процессы, не отдельные сервисы; общий код и релиз.
 4. Модуль выделяется в сервис только по сигналу из «Revisit when».
 5. Приложения не импортируют друг друга; общий код - только через пакеты.
-6. Два продукта, у каждого пара приложений: `malfe` (frontend `malinina.ca`), `malfbe` (backend `malinina.ca/api`), `cpfe` (frontend `cp.malinina.ca`), `cpbe` (backend `cp.malinina.ca/api`); адреса - ADR-027, базы - ADR-018.
-7. В `apps/malfbe` и `apps/cpbe` - только бизнес-модули (domain, application - use case'ы, их infrastructure и адаптеры, ADR-002) и точка входа, собирающая их с каркасом. Каркас - запуск NestJS, логирование, health, tRPC, БД и транзакции, outbox, NATS, раннер миграций, метрики - в пакетах `packages/*`.
+6. Два продукта, у каждого пара приложений: `malfe` (frontend `malinina.ca`), `malbe` (backend `malinina.ca/api`), `cpfe` (frontend `cp.malinina.ca`), `cpbe` (backend `cp.malinina.ca/api`); адреса - ADR-027, базы - ADR-018.
+7. В `apps/malbe` и `apps/cpbe` - только бизнес-модули (domain, application - use case'ы, их infrastructure и адаптеры, ADR-002) и точка входа, собирающая их с каркасом. Каркас - запуск NestJS, логирование, health, tRPC, БД и транзакции, outbox, NATS, раннер миграций, метрики - в пакетах `packages/*`.
 8. Так же frontend: в `apps/malfe` и `apps/cpfe` - свои страницы и фичи; CSP и proxy, базовый `next.config`, клиент tRPC, тема Blueprint и общие компоненты - в пакете.
 9. Вынос каркаса в пакеты - отдельным PR после переименования; до него каркас лежит копией в каждом приложении.
 
 ### Пакеты
-10. Пакет - приложение или общий код, не доменный модуль: `apps/malfbe`, `apps/cpbe` (ADR-009), `apps/malfe`, `apps/cpfe` (ADR-010), `@bf/contracts` (ADR-012), `@bf/kernel` (ADR-013), `@bf/query-filter` (ADR-014), `@bf/test-db` (ADR-015), `@bf/db-utils` (ADR-018), `@bf/config`.
+10. Пакет - приложение или общий код, не доменный модуль: `apps/malbe`, `apps/cpbe` (ADR-009), `apps/malfe`, `apps/cpfe` (ADR-010), `@bf/contracts` (ADR-012), `@bf/kernel` (ADR-013), `@bf/query-filter` (ADR-014), `@bf/test-db` (ADR-015), `@bf/db-utils` (ADR-018), `@bf/config`.
 11. `@bf/config` - единственный дом конфигураций: профили `tsconfig` (`base`, `node-lib`, `nest`, `next`; строгие флаги ADR-007 только здесь), фабрики ESLint (`base`, `nest`, `next`), Prettier, базовый Vitest с SWC.
 12. `@bf/config` не собирается (JSON и ESM-файлы); потребители подключают его как `workspace:*`.
 
