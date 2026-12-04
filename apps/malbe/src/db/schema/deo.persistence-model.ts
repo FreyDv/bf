@@ -1,4 +1,4 @@
-// pair: database/schema/malfbe/deo.sql
+// pair: database/schema/malbe/deo.sql
 // The outbox of domain events (ADR-020, ADR-021 items 5-7): rows are only appended; Debezium routes each
 // one to the stream BF under its subject (ADR-021 items 17-19). The application writes it, nothing reads it back.
 import { sql } from 'drizzle-orm';

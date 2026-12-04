@@ -1,4 +1,4 @@
--- pair: apps/malfbe/src/db/schema/cdc-heartbeat.persistence-model.ts
+-- pair: apps/malbe/src/db/schema/cdc-heartbeat.persistence-model.ts
 CREATE TABLE "cdc_heartbeat" (
 	"id" smallint PRIMARY KEY NOT NULL,
 	"ts" timestamp with time zone NOT NULL,

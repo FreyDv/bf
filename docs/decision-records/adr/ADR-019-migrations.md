@@ -28,16 +28,16 @@
 ### Правила
 1. Только вперёд, файлов `down` нет; откат - новая миграция; применённый файл не правится и не удаляется.
 2. Опасное изменение - в два шага (расширить, затем сузить): прежняя версия приложения работает с новой схемой.
-3. Все объекты базы (схемы, таблицы, `REPLICA IDENTITY`, слот, публикация) создают только миграции её приложения: `mal` - `apps/malfbe/migrations/`, `cp` - `apps/cpbe/migrations/`; у каждой базы своя история миграций. Сами базы создаёт владелец (ADR-018 п. 4).
+3. Все объекты базы (схемы, таблицы, `REPLICA IDENTITY`, слот, публикация) создают только миграции её приложения: `mal` - `apps/malbe/migrations/`, `cp` - `apps/cpbe/migrations/`; у каждой базы своя история миграций. Сами базы создаёт владелец (ADR-018 п. 4).
 4. Исключение - схема `app`: её создаёт раннер (`CREATE SCHEMA IF NOT EXISTS app` до миграций, п. 15), не миграция; в новой базе руками ничего не создаётся (владелец, 2026-12-04).
 5. Миграции не создают ролей, не выдают прав, не ставят паролей (ADR-018).
 6. Таблицы приложения - в `app`; в `public` только `cdc_heartbeat` (ADR-021).
 7. Применяет Job при деплое (ADR-026) под `doadmin`; агент на живую базу не применяет (красный флаг 1).
 
 ### Схема и генерация
-8. `apps/malfbe`, `apps/cpbe`: `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11, `pg` 8.23.1, `@types/pg` 8.23.1, точные версии (ADR-006).
+8. `apps/malbe`, `apps/cpbe`: `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11, `pg` 8.23.1, `@types/pg` 8.23.1, точные версии (ADR-006).
 9. Схема - `*.persistence-model.ts` (модули - `infrastructure/`, служебные - `apps/<backend>/src/db/schema/`); конфиг `apps/<backend>/drizzle.config.ts`.
-10. `pnpm db:generate:<backend> --name=<имя>` (`malfbe`, `cpbe`); сгенерированный файл не правится. Слот, данные - `drizzle-kit generate --custom`, SQL руками.
+10. `pnpm db:generate:<backend> --name=<имя>` (`malbe`, `cpbe`); сгенерированный файл не правится. Слот, данные - `drizzle-kit generate --custom`, SQL руками.
 11. Единственная правка сгенерированного: из первой миграции убран `CREATE SCHEMA "app"` (п. 4).
 12. R24: `pnpm db:schema` пишет `database/schema/<имя>.sql` (`drizzle-kit export --sql`) с первой строкой `-- pair: <файл.ts>`; `.ts` ссылается обратно; проверяет `scripts/schema-pair.mjs`.
 13. Восстановление с нуля: базы `mal`, `cp` у `doadmin`, `database/schema/` (схему `app` файл создаёт с `IF NOT EXISTS`), повторяемый шаг.

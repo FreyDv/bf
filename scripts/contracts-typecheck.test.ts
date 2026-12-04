@@ -15,7 +15,7 @@ import {
 import { command, matching } from './contracts-typecheck.ts';
 
 const script = join(import.meta.dirname, 'contracts-typecheck.ts');
-const S = 'apps/malfbe/src';
+const S = 'apps/malbe/src';
 const CP = 'apps/cpbe/src';
 const repositoryRoot = join(import.meta.dirname, '..');
 
@@ -39,7 +39,7 @@ const IGNORED = [
   'apps/cpfe/app/route-status.enum.ts',
   'apps/backend/src/orders/find.request.dto.ts',
   'packages/contracts/src/order.request.dto.ts',
-  'apps/malfbe/package.json',
+  'apps/malbe/package.json',
   'docs/backlog.md',
 ];
 
@@ -104,7 +104,7 @@ describe('turbo inputs of the tasks that compile backend contract files', () => 
   // Contracts compiles the DTOs of both backends; a frontend only those of its own backend.
   const tasksOf: [string, string[], string[]][] = [
     ['packages/contracts', ['lint', 'typecheck'], contractTurboGlobs()],
-    ['apps/malfe', ['build', 'lint', 'typecheck'], contractTurboGlobs(['malfbe'])],
+    ['apps/malfe', ['build', 'lint', 'typecheck'], contractTurboGlobs(['malbe'])],
     ['apps/cpfe', ['build', 'lint', 'typecheck'], contractTurboGlobs(['cpbe'])],
   ];
   for (const [directory, tasks, expectedGlobs] of tasksOf) {

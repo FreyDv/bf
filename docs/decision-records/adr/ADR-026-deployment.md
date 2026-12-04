@@ -42,7 +42,7 @@
 9. `argocd-values.yaml`: `crds.install: false` (CRD - ручной шаг при bootstrap и перед каждым обновлением chart), `configs.secret.createSecret: false` (bootstrap ставит `true` в командной строке).
 10. `helm upgrade`, `rollback`, `uninstall` релиза `argocd` запрещены: обновление - `targetRevision` в git плюс шаг CRD, откат - `git revert`.
 11. Корень, `argo-cd` и Application сторонних чартов: `automated`, `prune: false`, без `selfHeal`, `ServerSideApply=true`, без `resources-finalizer`; удалённый файл Application объект не удаляет, его удаляет человек.
-12. Application своих чартов (`malfe`, `malfbe`, `cpfe`, `cpbe`, `debezium-mal`, `debezium-cp`, `nats-streams`): `prune: true`, `selfHeal: true` - приложение целиком описано в `deploy/`, ручная правка в кластере - дрейф.
+12. Application своих чартов (`malfe`, `malbe`, `cpfe`, `cpbe`, `debezium-mal`, `debezium-cp`, `nats-streams`): `prune: true`, `selfHeal: true` - приложение целиком описано в `deploy/`, ручная правка в кластере - дрейф.
 13. Application приложения: имя = каталог `apps/<app>` = `deploy/apps/<app>` = релиз Helm (строгая область секретов, ADR-028); namespace `bf`; `valueFiles` по порядку `values.yaml`, `image.yaml`, `secrets.yaml`, `ignoreMissingValueFiles: true`.
 ### Тег образа
 14. После `publish` (ADR-025) job `tag` в `.github/workflows/ci.yml` пишет SHA во все `deploy/apps/*/image.yaml` (`scripts/commit-image-tag.ts`) и коммитит прямо в `main`; этот коммит - выкат, ArgoCD узнаёт о нём опросом Git.
@@ -59,7 +59,7 @@
 24. Хук идёт на каждом синке: команда миграции обязана безопасно повторяться.
 25. Ожидание расшифровки SealedSecret - встроенная проверка здоровья ArgoCD; своей не добавлять.
 ### Здоровье и пробы
-26. Backend (`malfbe`, `cpbe`): `GET /api/health` -> 200 и `{"status":"ok"}`; контроллер Nest `apps/<app>/src/health/queries/check-liveness/check-liveness.controller.ts`, без query и handler (с выносом каркаса - из пакета, ADR-008 п. 7).
+26. Backend (`malbe`, `cpbe`): `GET /api/health` -> 200 и `{"status":"ok"}`; контроллер Nest `apps/<app>/src/health/queries/check-liveness/check-liveness.controller.ts`, без query и handler (с выносом каркаса - из пакета, ADR-008 п. 7).
 27. Модуль `health` технический: то же отступление от STR-1, STR-9, PRG-1, что у `logging` (ADR-016); остальные правила действуют; третий технический модуль - новая запись.
 28. Frontend (`malfe`, `cpfe`): `GET /healthz` (`apps/<app>/app/healthz/route.ts`) -> 200, `text/plain`, `ok`; `dynamic = 'force-dynamic'`; вне `/api`.
 29. `probes.path` в значениях приложения даёт `httpGet` на порт `http` (3000) для readiness и liveness; без пути - `tcpSocket`.
@@ -80,7 +80,7 @@
 ## Confirmation
 - `pnpm charts` и `pnpm charts:test` (`scripts/charts-check.ts`, `scripts/charts.test.ts`: «orders the first rollout», пробы, самоуправление ArgoCD, Application приложений), шаг `Helm chart` в `.github/workflows/ci.yml`, `lefthook.yml`.
 - `pnpm image:tag:test` (`scripts/commit-image-tag.test.ts`).
-- `apps/<be>/src/health/queries/check-liveness/check-liveness.controller.test.ts`, `apps/<be>/src/logging/infrastructure/logging.setup.test.ts` (расхождение путей), `apps/<fe>/app/healthz/route.test.ts` (`<be>` - `malfbe`, `cpbe`; `<fe>` - `malfe`, `cpfe`); `pnpm deps`.
+- `apps/<be>/src/health/queries/check-liveness/check-liveness.controller.test.ts`, `apps/<be>/src/logging/infrastructure/logging.setup.test.ts` (расхождение путей), `apps/<fe>/app/healthz/route.test.ts` (`<be>` - `malbe`, `cpbe`; `<fe>` - `malfe`, `cpfe`); `pnpm deps`.
 - На кластере - `docs/runbooks/argocd.md`, «Первый выкат приложения»; остановка синка сломанной миграцией - там же, п. 4 проверок первого выката (DEPLOY-2, 2026-12-04).
 
 ## Revisit when

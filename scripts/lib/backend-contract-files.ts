@@ -3,7 +3,7 @@
 // packages/contracts/src/generated/<backend>/server.ts import the DTO files by relative path, and `turbo --affected`
 // does not see them: a backend is not a dependency of its frontend in the Turborepo graph.
 //
-// Two products, each a backend with its own frontend: malfbe serves malfe (malinina.ca), cpbe serves cpfe
+// Two products, each a backend with its own frontend: malbe serves malfe (malinina.ca), cpbe serves cpfe
 // (cp.malinina.ca). A frontend reads the contracts of its own backend only.
 //
 // The `inputs` of the typecheck and lint tasks in packages/contracts/turbo.json and apps/<frontend>/turbo.json, and of
@@ -11,7 +11,7 @@
 // list, and contracts-typecheck.test.ts fails when they do not.
 
 /** Each backend and the frontend that imports its contracts. */
-export const FRONTEND_OF: Readonly<Record<string, string>> = { malfbe: 'malfe', cpbe: 'cpfe' };
+export const FRONTEND_OF: Readonly<Record<string, string>> = { malbe: 'malfe', cpbe: 'cpfe' };
 export const BACKENDS = Object.keys(FRONTEND_OF);
 
 // What the generated file may import directly: the files of a procedure's input, output and client enums.

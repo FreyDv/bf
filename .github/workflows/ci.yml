@@ -132,7 +132,7 @@ jobs:
           DB_PASSWORD: bf_local_only
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm turbo run test:e2e --concurrency=1 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
-      - name: CDC delivery malfbe
+      - name: CDC delivery malbe
         # ADR-021 item 25 (TEST-5): the migrations of the backend on its test database, Debezium of compose.yaml with the
         # settings file of the cluster and the backend's topic prefix, an outbox row to its stream and a table change to
         # the backend's CDC stream. doadmin, as on the cluster (ADR-021 item 12).
@@ -145,7 +145,7 @@ jobs:
           DB_USER: doadmin
           DB_PASSWORD: bf_local_only
           NATS_URL: nats://127.0.0.1:4222
-        run: pnpm local:up && pnpm cdc:test:malfbe
+        run: pnpm local:up && pnpm cdc:test:malbe
       - name: CDC delivery cpbe
         # The same for the second product: cp_test, the prefix cp, the stream CP_CDC.
         env:
@@ -173,7 +173,7 @@ jobs:
 
   image:
     runs-on: ubuntu-24.04
-    # Four images on `main` (malfbe, malfe, cpbe, cpfe).
+    # Four images on `main` (malbe, malfe, cpbe, cpfe).
     timeout-minutes: 50
     permissions:
       contents: read
@@ -201,24 +201,24 @@ jobs:
 
       # One step group per app: a matrix would give the check a name per app, and the required check is `image`.
       # Built and loaded into the local daemon, not pushed: the layers are scanned here, the push is `publish`.
-      - name: Build malfbe
-        if: steps.apps.outputs.malfbe == 'true'
+      - name: Build malbe
+        if: steps.apps.outputs.malbe == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/malfbe/Dockerfile
+          file: apps/malbe/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
-          tags: bf-malfbe:ci
-          cache-from: type=gha,scope=malfbe
-          cache-to: type=gha,scope=malfbe,mode=max
-      - name: Scan malfbe layers for secrets
-        if: steps.apps.outputs.malfbe == 'true'
-        run: node scripts/image-check.ts secrets bf-malfbe:ci
-      - name: Report malfbe vulnerabilities
-        if: steps.apps.outputs.malfbe == 'true'
-        run: node scripts/image-check.ts vulns bf-malfbe:ci
+          tags: bf-malbe:ci
+          cache-from: type=gha,scope=malbe
+          cache-to: type=gha,scope=malbe,mode=max
+      - name: Scan malbe layers for secrets
+        if: steps.apps.outputs.malbe == 'true'
+        run: node scripts/image-check.ts secrets bf-malbe:ci
+      - name: Report malbe vulnerabilities
+        if: steps.apps.outputs.malbe == 'true'
+        run: node scripts/image-check.ts vulns bf-malbe:ci
 
       - name: Build malfe
         if: steps.apps.outputs.malfe == 'true'
@@ -302,36 +302,36 @@ jobs:
       # Per app, in this order (ADR-024): build and load from the cache `image` filled, scan the loaded layers,
       # then push from the same cache with SBOM and provenance; the anonymous pull of all four comes last. A secret
       # in a layer stops the run before that app is pushed. The tag is the commit SHA, never `latest` (ADR-024, ADR-025).
-      - name: Metadata malfbe
-        id: meta-malfbe
+      - name: Metadata malbe
+        id: meta-malbe
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/freydv/bf-malfbe
+          images: ghcr.io/freydv/bf-malbe
           flavor: latest=false
           tags: type=raw,value=${{ github.sha }}
-      - name: Build malfbe
+      - name: Build malbe
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/malfbe/Dockerfile
+          file: apps/malbe/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
-          tags: bf-malfbe:publish
-          labels: ${{ steps.meta-malfbe.outputs.labels }}
-          cache-from: type=gha,scope=malfbe
-      - name: Scan malfbe layers for secrets
-        run: node scripts/image-check.ts secrets bf-malfbe:publish
-      - name: Push malfbe
+          tags: bf-malbe:publish
+          labels: ${{ steps.meta-malbe.outputs.labels }}
+          cache-from: type=gha,scope=malbe
+      - name: Scan malbe layers for secrets
+        run: node scripts/image-check.ts secrets bf-malbe:publish
+      - name: Push malbe
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/malfbe/Dockerfile
+          file: apps/malbe/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ${{ steps.meta-malfbe.outputs.tags }}
-          labels: ${{ steps.meta-malfbe.outputs.labels }}
-          cache-from: type=gha,scope=malfbe
+          tags: ${{ steps.meta-malbe.outputs.tags }}
+          labels: ${{ steps.meta-malbe.outputs.labels }}
+          cache-from: type=gha,scope=malbe
           sbom: true
           provenance: mode=max
       - name: Metadata malfe
@@ -438,7 +438,7 @@ jobs:
         # waits; it stays a check, a package that is not public still fails it, and the step names every such package.
         run: |
           failed=""
-          for app in malfbe malfe cpbe cpfe; do
+          for app in malbe malfe cpbe cpfe; do
             for wait in 5 10 20 40 stop; do
               if DOCKER_CONFIG="$(mktemp -d)" docker pull "ghcr.io/freydv/bf-$app:${{ github.sha }}"; then break; fi
               if [ "$wait" = stop ]; then failed="$failed bf-$app"; break; fi

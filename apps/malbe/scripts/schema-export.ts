@@ -8,7 +8,7 @@ import { basename, join, relative, resolve } from 'node:path';
 
 const BACKEND = resolve(import.meta.dirname, '..');
 const ROOT = resolve(BACKEND, '../..');
-// One directory per backend: each owns its own database (mal for malfbe, cp for cpbe).
+// One directory per backend: each owns its own database (mal for malbe, cp for cpbe).
 const APP = basename(BACKEND);
 const TARGET = join(ROOT, 'database/schema', APP);
 const SUFFIX = '.persistence-model.ts';

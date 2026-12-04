@@ -190,7 +190,7 @@ function affected(): number {
       const paths = new Set(listing.packages.items.map((item) => item.path));
       selected = all.filter((app) => paths.has(`apps/${app}`));
       // A frontend image type-checks the files of its backend that its contracts import (CONTRACT-2, ADR-012):
-      // malfe those of malfbe, cpfe those of cpbe.
+      // malfe those of malbe, cpfe those of cpbe.
       const frontends = frontendsTouchedByContracts(changed).filter((app) => all.includes(app));
       selected = [...new Set([...selected, ...frontends])];
     }

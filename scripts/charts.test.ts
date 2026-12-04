@@ -299,7 +299,7 @@ describe('app chart: rate limit (ADR-030, ADR-027 items 12, 13, backlog INGRESS-
     assert.match(ingress, new RegExp(`${MIDDLEWARES}: apps-web-rate-limit@kubernetescrd`));
   });
 
-  for (const app of ['malfbe', 'malfe', 'cpbe', 'cpfe']) {
+  for (const app of ['malbe', 'malfe', 'cpbe', 'cpfe']) {
     it(`limits ${app}, a public application on malinina.ca or cp.malinina.ca`, () => {
       const output = render(appFiles(app));
       assert.match(find(output, 'Middleware'), /average: [1-9]\d*\n\s+burst: [1-9]\d*\n/);
@@ -332,7 +332,7 @@ describe('app chart: probes (ADR-026, backlog PROBE-1)', () => {
   });
 
   for (const [app, path] of [
-    ['malfbe', '/api/health'],
+    ['malbe', '/api/health'],
     ['malfe', '/healthz'],
     ['cpbe', '/api/health'],
     ['cpfe', '/healthz'],
@@ -669,7 +669,7 @@ describe('nats Application (ADR-022, backlog NATS-1)', () => {
       assert.doesNotMatch(from, /namespaceSelector|ipBlock|podSelector: ?\{\}/);
       assert.match(
         from,
-        /- podSelector:\n\s+matchExpressions:\n\s+- key: app\.kubernetes\.io\/name\n\s+operator: In\n\s+values:\n\s+- malfbe\n\s+- cpbe\n\s+- debezium\n\s+- nats-streams\n/,
+        /- podSelector:\n\s+matchExpressions:\n\s+- key: app\.kubernetes\.io\/name\n\s+operator: In\n\s+values:\n\s+- malbe\n\s+- cpbe\n\s+- debezium\n\s+- nats-streams\n/,
       );
       assert.match(
         from,
@@ -1250,7 +1250,7 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
       const pods: [string, string, number][] = [
         ['bf', 'malfe-6497d47bd-lgdb6', 0.25],
         ['bf', 'cpfe-6497d47bd-h2k8q', 0.25],
-        ['bf', 'malfbe-6cd9cd589b-cwfj9', 0.25],
+        ['bf', 'malbe-6cd9cd589b-cwfj9', 0.25],
         ['bf', 'cpbe-6cd9cd589b-p4n7z', 0.25],
         ['bf', 'nats-0', 1],
         ['bf', 'debezium-mal-7c9d5b6f4-x2v8k', 0.25],
@@ -1446,7 +1446,7 @@ describe('ArgoCD self-management (ADR-026, backlog ARGOCD-1)', () => {
       'debezium-cp.yaml',
       'debezium-mal.yaml',
       'grafana.yaml',
-      'malfbe.yaml',
+      'malbe.yaml',
       'malfe.yaml',
       'nats-streams.yaml',
       'nats.yaml',
@@ -1653,11 +1653,11 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
     // Each product on its own host: the frontend on /, its backend on /api (ADR-027).
     const routes: Record<string, [string, string]> = {
       malfe: ['malinina.ca', '/'],
-      malfbe: ['malinina.ca', '/api'],
+      malbe: ['malinina.ca', '/api'],
       cpfe: ['cp.malinina.ca', '/'],
       cpbe: ['cp.malinina.ca', '/api'],
     };
-    const backends = ['malfbe', 'cpbe'];
+    const backends = ['malbe', 'cpbe'];
     assert.deepEqual(own.map(({ source }) => nameOf(source)).sort(), Object.keys(routes).sort());
     for (const { source } of own) {
       const app = nameOf(source) as string;

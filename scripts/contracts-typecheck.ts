@@ -1,6 +1,6 @@
 // CI step of ADR-012: type-check and lint what a backend contract file reaches when a pull request changes only it.
 //
-// `turbo --affected` selects the backend (@bf/malfbe or @bf/cpbe) for such a change and nothing else, because a backend
+// `turbo --affected` selects the backend (@bf/malbe or @bf/cpbe) for such a change and nothing else, because a backend
 // is not a dependency of its frontend or of contracts in the Turborepo graph, while
 // packages/contracts/src/generated/<backend>/server.ts (ADR-012) imports the DTO files by relative path and both
 // packages compile them, under `verbatimModuleSyntax: true` where the backend has it off. Lint is included because the shared ESLint config is type-aware (ADR-015). Which files count lives in
@@ -18,7 +18,7 @@ import {
   frontendsTouchedByContracts,
 } from './lib/backend-contract-files.ts';
 
-/** Contracts and the frontend of every backend whose contract files changed (malfbe -> malfe, cpbe -> cpfe). */
+/** Contracts and the frontend of every backend whose contract files changed (malbe -> malfe, cpbe -> cpfe). */
 export const command = (files: string[]): string[] => [
   'pnpm',
   'turbo',

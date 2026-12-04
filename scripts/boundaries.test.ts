@@ -16,7 +16,7 @@ import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 const root = resolve(import.meta.dirname, '..');
-const S = 'apps/malfbe/src';
+const S = 'apps/malbe/src';
 // The second backend: the layer rules read both (ADR-008).
 const CP = 'apps/cpbe/src';
 
@@ -40,10 +40,10 @@ const files: Record<string, string> = {
     "import { repo } from './orders/infrastructure/order.repository.js';\nexport const app = repo;",
 
   [`${S}/orders/commands/place/place.request.dto.ts`]: 'export const dto = 1;',
-  'packages/contracts/src/generated/malfbe/server.ts': `import { dto } from '../../../../../apps/malfbe/src/orders/commands/place/place.request.dto.js';\nexport const a = dto;`,
+  'packages/contracts/src/generated/malbe/server.ts': `import { dto } from '../../../../../apps/malbe/src/orders/commands/place/place.request.dto.js';\nexport const a = dto;`,
 
   // violations
-  'packages/contracts/src/bad-domain.ts': `import { order } from '../../../apps/malfbe/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
+  'packages/contracts/src/bad-domain.ts': `import { order } from '../../../apps/malbe/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
   [`${S}/orders/domain/bad-application.ts`]:
     "import { port } from '../application/ports/order.port.js';\nexport const a = port;",
   [`${S}/orders/domain/bad-infrastructure.ts`]:
@@ -67,7 +67,7 @@ const files: Record<string, string> = {
   [`${S}/orders/domain/cycle-b.ts`]: "import { a } from './cycle-a.js';\nexport const b = a;",
   [`${S}/orders/domain/bad-unresolved.ts`]:
     "import { nope } from './missing.js';\nexport const a = nope;",
-  'apps/malfe/app/bad-app-import.ts': `import { app } from '../../malfbe/src/app.module.js';\nexport const a = app;`,
+  'apps/malfe/app/bad-app-import.ts': `import { app } from '../../malbe/src/app.module.js';\nexport const a = app;`,
   // Two products (ADR-008, ADR-012): the layer rules read cpbe too, a generated router reads its own backend only, and a
   // frontend the contracts of its own backend only.
   [`${CP}/routes/infrastructure/route.repository.ts`]: 'export const repo = 1;',
@@ -75,13 +75,13 @@ const files: Record<string, string> = {
     "import { repo } from '../infrastructure/route.repository.js';\nexport const a = repo;",
   [`${CP}/routes/commands/plan/plan.request.dto.ts`]: 'export const dto = 1;',
   'packages/contracts/src/generated/cpbe/server.ts': `import { dto } from '../../../../../apps/cpbe/src/routes/commands/plan/plan.request.dto.js';\nexport const a = dto;`,
-  'packages/contracts/src/generated/cpbe/bad-other-backend.ts': `import { dto } from '../../../../../apps/malfbe/src/orders/commands/place/place.request.dto.js';\nexport const a = dto;`,
-  'packages/contracts/src/malfbe.ts': `import { a } from './generated/malfbe/server.js';\nexport const malfbe = a;`,
+  'packages/contracts/src/generated/cpbe/bad-other-backend.ts': `import { dto } from '../../../../../apps/malbe/src/orders/commands/place/place.request.dto.js';\nexport const a = dto;`,
+  'packages/contracts/src/malbe.ts': `import { a } from './generated/malbe/server.js';\nexport const malbe = a;`,
   'packages/contracts/src/cpbe.ts': `import { a } from './generated/cpbe/server.js';\nexport const cpbe = a;`,
-  'apps/malfe/app/uses-own-contracts.ts': `import { malfbe } from '../../../packages/contracts/src/malfbe.js';\nexport const a = malfbe;`,
+  'apps/malfe/app/uses-own-contracts.ts': `import { malbe } from '../../../packages/contracts/src/malbe.js';\nexport const a = malbe;`,
   'apps/malfe/app/bad-cp-contracts.ts': `import { cpbe } from '../../../packages/contracts/src/cpbe.js';\nexport const a = cpbe;`,
   'apps/cpfe/app/uses-own-contracts.ts': `import { cpbe } from '../../../packages/contracts/src/cpbe.js';\nexport const a = cpbe;`,
-  'apps/cpfe/app/bad-mal-contracts.ts': `import { malfbe } from '../../../packages/contracts/src/malfbe.js';\nexport const a = malfbe;`,
+  'apps/cpfe/app/bad-mal-contracts.ts': `import { malbe } from '../../../packages/contracts/src/malbe.js';\nexport const a = malbe;`,
 
   // Test files (ADR-015 item 15): vitest and the layers of their own module are allowed
   [`${S}/orders/dtos/order.response.dto.ts`]: 'export const response = 1;',
@@ -272,7 +272,7 @@ const files: Record<string, string> = {
     "import { a } from '../../../billing/public/invoice.filter-compiler.js';\nexport const b = a;",
   'packages/query-filter/src/drizzle/bad-zod-entry.ts':
     "import { a } from '../zod/to-zod.js';\nexport const b = a;",
-  'packages/query-filter/src/zod/bad-app.ts': `import { order } from '../../../../apps/malfbe/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
+  'packages/query-filter/src/zod/bad-app.ts': `import { order } from '../../../../apps/malbe/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
 
   // The DB settings package (ADR-018): infrastructure and the composition root may import it, the domain and the
   // application layer may not. The tree simulates a package built to dist/, like a real install.
@@ -435,7 +435,7 @@ const files: Record<string, string> = {
   'packages/kernel/src/bad-library.test.ts': "import { z } from 'zod';\nexport const a = z;",
   'packages/kernel/src/bad-contracts.ts':
     "import { contracts } from '@bf/contracts';\nexport const a = contracts;",
-  'packages/kernel/src/bad-backend.ts': `import { order } from '../../../apps/malfbe/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
+  'packages/kernel/src/bad-backend.ts': `import { order } from '../../../apps/malbe/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
 };
 
 const expected: Array<[rule: string, from: string]> = [
@@ -603,7 +603,7 @@ const expected: Array<[rule: string, from: string]> = [
     'contracts-router-from-its-own-backend',
     'packages/contracts/src/generated/cpbe/bad-other-backend.ts',
   ],
-  ['malfe-reads-only-malfbe-contracts', 'apps/malfe/app/bad-cp-contracts.ts'],
+  ['malfe-reads-only-malbe-contracts', 'apps/malfe/app/bad-cp-contracts.ts'],
   ['cpfe-reads-only-cpbe-contracts', 'apps/cpfe/app/bad-mal-contracts.ts'],
 ];
 
@@ -642,7 +642,7 @@ function linkNodeModules(
     if (scopes.has(entry)) {
       mkdirSync(join(into, entry), { recursive: true });
       for (const inner of readdirSync(join(real, entry))) {
-        // a package the tree simulates replaces the real one of the same name (the workspace links of apps/malfbe)
+        // a package the tree simulates replaces the real one of the same name (the workspace links of apps/malbe)
         if (`${entry}/${inner}` in extra || omit.includes(`${entry}/${inner}`)) continue;
         symlinkSync(join(real, entry, inner), join(into, entry, inner));
       }
@@ -683,12 +683,12 @@ function cruiseTree(
     writeFileSync(join(tmp, path), content);
   }
   writeFileSync(
-    join(tmp, 'apps/malfbe/tsconfig.json'),
-    readFileSync(join(root, 'apps/malfbe/tsconfig.json')),
+    join(tmp, 'apps/malbe/tsconfig.json'),
+    readFileSync(join(root, 'apps/malbe/tsconfig.json')),
   );
   writeFileSync(
-    join(tmp, 'apps/malfbe/package.json'),
-    readFileSync(join(root, 'apps/malfbe/package.json')),
+    join(tmp, 'apps/malbe/package.json'),
+    readFileSync(join(root, 'apps/malbe/package.json')),
   );
   const extra: Record<string, string> = {};
   for (const name of links) extra[`@bf/${name}`] = join(tmp, `packages/${name}`);
@@ -701,7 +701,7 @@ function cruiseTree(
     );
   }
   linkNodeModules(join(root, 'node_modules'), join(tmp, 'node_modules'), extra);
-  const appNodeModules = join(root, 'apps/malfbe/node_modules');
+  const appNodeModules = join(root, 'apps/malbe/node_modules');
   // the real backend links the real @bf/kernel; the tree must resolve it to its own simulated package instead
   const workspaceExtra = Object.fromEntries(
     Object.entries(extra).filter(([n]) => n.startsWith('@bf/')),
@@ -711,7 +711,7 @@ function cruiseTree(
   const unsimulated = ['@bf/db-utils', '@bf/test-db'].filter((name) => !(name in workspaceExtra));
   linkNodeModules(
     appNodeModules,
-    join(tmp, 'apps/malfbe/node_modules'),
+    join(tmp, 'apps/malbe/node_modules'),
     workspaceExtra,
     unsimulated,
   );

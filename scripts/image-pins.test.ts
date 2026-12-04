@@ -25,7 +25,7 @@ const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 function repo(nodeTag: string, backendDigest: string, frontendDigest = backendDigest): string {
   const root = mkdtempSync(join(scratch, 'repo-'));
   for (const [app, d] of [
-    ['malfbe', backendDigest],
+    ['malbe', backendDigest],
     ['malfe', frontendDigest],
   ] as const) {
     mkdirSync(join(root, 'apps', app), { recursive: true });
@@ -62,8 +62,8 @@ describe('the check', () => {
     assert.deepEqual(
       pins.map((p) => `${p.file} ${p.repo}:${p.tag}`),
       [
-        'apps/malfbe/Dockerfile node:26.13.0-slim',
-        'apps/malfbe/Dockerfile node:26.13.0-slim',
+        'apps/malbe/Dockerfile node:26.13.0-slim',
+        'apps/malbe/Dockerfile node:26.13.0-slim',
         'apps/malfe/Dockerfile node:26.13.0-slim',
         'apps/malfe/Dockerfile node:26.13.0-slim',
         'scripts/image-check.ts hadolint/hadolint:v2.15.1',

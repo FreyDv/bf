@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./malfbe": {
-      "types": "./src/malfbe.ts",
-      "default": "./src/malfbe.ts"
+    "./malbe": {
+      "types": "./src/malbe.ts",
+      "default": "./src/malbe.ts"
     },
     "./cpbe": {
       "types": "./src/cpbe.ts",

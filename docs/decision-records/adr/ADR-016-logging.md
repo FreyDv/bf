@@ -31,7 +31,7 @@
 
 ## Decision
 ### Стек и хранение
-1. Логгер - pino через nestjs-pino, только в backend-приложениях (`malfbe`, `cpbe`; с выносом каркаса - в его пакете, ADR-008 п. 7); логи - JSON в stdout. `pino-http` - прямая зависимость (peer nestjs-pino).
+1. Логгер - pino через nestjs-pino, только в backend-приложениях (`malbe`, `cpbe`; с выносом каркаса - в его пакете, ADR-008 п. 7); логи - JSON в stdout. `pino-http` - прямая зависимость (peer nestjs-pino).
 2. Loki в namespace `monitoring`, single-binary, одна реплика; чанки в своём бакете Spaces со своим ключом в Sealed Secret (ADR-033, ADR-028); PVC только под WAL и compactor. Поиск - Grafana (ADR-017).
 3. Сборщик - Grafana Alloy, только для логов (метрики Prometheus тянет сам, ADR-017).
 4. Собираются namespace `bf`, `traefik`, `argocd`; `kube-system` - нет.

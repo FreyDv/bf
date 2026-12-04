@@ -13,7 +13,7 @@
 - `bfdb` - управляемый Postgres 18 DO (ADR-023); `doadmin` - LOGIN, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS, не суперпользователь (`docs/runbooks/bfdb-postgres.md`).
 - REPLICATION есть только у `doadmin`: она нужна Debezium и миграции слота (ADR-021, ADR-019).
 - DO держит `synchronous_commit=off` на кластере; окно потери - до 3 x `wal_writer_delay` (200 мс на `bfdb`), около 600 мс; режим меняется на уровне транзакции.
-- Два продукта (ADR-008): backend `malfbe` (пирожные) и `cpbe` (checkpoints); владелец, 2026-12-04: «две отдельные DB вместо схем, bf больше не будет».
+- Два продукта (ADR-008): backend `malbe` (пирожные) и `cpbe` (checkpoints); владелец, 2026-12-04: «две отдельные DB вместо схем, bf больше не будет».
 - Пароль внутри одного URL надо кодировать, CA в URL не передать, запечатанное целое значение не показывает, чего не хватает.
 
 ## Options considered
@@ -34,10 +34,10 @@
 2. Слой запросов - Drizzle; persistence-модель отдельно от domain (INF-5); строки валидируются при чтении (VAL-4, INF-7).
 
 ### Логин и база
-3. Все клиенты `bfdb` входят под `doadmin`: Job миграций, `malfbe`, `cpbe`, кроны, консюмеры NATS, Debezium, `postgres_exporter`. Других ролей нет.
-4. Базы `mal` (`malfbe`) и `cp` (`cpbe`), в каждой схема `app` - владелец `doadmin`; backend ходит только в свою базу; `defaultdb` - только база подключения `postgres_exporter` (ADR-017 п. 14), данных в ней нет. Локально `mal_dev`, `mal_test`, `cp_dev`, `cp_test` (ADR-029): разница только в `DB_NAME`. Базы создаёт владелец (red flag 1; runbook `bfdb-postgres.md`, «Переход на базы mal и cp»), схему `app` - раннер миграций (ADR-019 п. 4).
+3. Все клиенты `bfdb` входят под `doadmin`: Job миграций, `malbe`, `cpbe`, кроны, консюмеры NATS, Debezium, `postgres_exporter`. Других ролей нет.
+4. Базы `mal` (`malbe`) и `cp` (`cpbe`), в каждой схема `app` - владелец `doadmin`; backend ходит только в свою базу; `defaultdb` - только база подключения `postgres_exporter` (ADR-017 п. 14), данных в ней нет. Локально `mal_dev`, `mal_test`, `cp_dev`, `cp_test` (ADR-029): разница только в `DB_NAME`. Базы создаёт владелец (red flag 1; runbook `bfdb-postgres.md`, «Переход на базы mal и cp»), схему `app` - раннер миграций (ADR-019 п. 4).
 5. Ни `GRANT`, ни `SET ROLE`, ни прав по умолчанию.
-6. Пароль выдаёт DO; он запечатан в `malfbe-secrets`, `cpbe-secrets`, `debezium-mal`, `debezium-cp` и `bfdb-monitoring` (ADR-028). Ротация - сброс в DO, перезапечатать все пять, выкатить (runbook).
+6. Пароль выдаёт DO; он запечатан в `malbe-secrets`, `cpbe-secrets`, `debezium-mal`, `debezium-cp` и `bfdb-monitoring` (ADR-028). Ротация - сброс в DO, перезапечатать все пять, выкатить (runbook).
 7. Пулов DO нет, `max_connections=100`; `CONNECTION LIMIT` не задаётся.
 
 ### SSL
@@ -72,7 +72,7 @@
 - Минус: утечка любого секрета БД даёт DDL, создание ролей, чтение WAL и обход RLS.
 - Минус: пароль в пяти SealedSecret - ротация трогает пять файлов; смена пароля перезапускает Deployment.
 - Минус: команда вне списка может ответить «успех» и потерять строку outbox при сбое узла (окно ~600 мс).
-- Минус: смену CA DO правят руками в `dbCa.pem` (`deploy/apps/malfbe/values.yaml`, `deploy/apps/cpbe/values.yaml`, `deploy/debezium/values.yaml`).
+- Минус: смену CA DO правят руками в `dbCa.pem` (`deploy/apps/malbe/values.yaml`, `deploy/apps/cpbe/values.yaml`, `deploy/debezium/values.yaml`).
 - Минус: две базы - два слота, два Debezium, две истории миграций; таблицы одного продукта из другого не видны (это и цель).
 
 ## Confirmation

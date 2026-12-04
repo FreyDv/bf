@@ -1,5 +1,5 @@
 // Builds packages/contracts/src/generated/<backend>/server.ts for each backend, the `AppRouter` type its frontend
-// imports (ADR-012): malfbe for malfe, cpbe for cpfe (scripts/lib/backend-contract-files.ts).
+// imports (ADR-012): malbe for malfe, cpbe for cpfe (scripts/lib/backend-contract-files.ts).
 // `--check` writes nothing and fails when a committed file differs from what the routers produce.
 import { execFileSync } from 'node:child_process';
 import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

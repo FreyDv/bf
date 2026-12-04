@@ -2,7 +2,7 @@
 -- is not a superuser; it can log in, create roles and databases, replicate and bypass row security, and inherits the
 -- managed group roles. It owns every database and is used by the apps, the migrations, the tests and Debezium. The
 -- image's bootstrap superuser (POSTGRES_USER) only runs this file.
--- The database names are fixed: mal_dev and mal_test for malfbe (mal on bfdb), cp_dev and cp_test for cpbe (cp on
+-- The database names are fixed: mal_dev and mal_test for malbe (mal on bfdb), cp_dev and cp_test for cpbe (cp on
 -- bfdb); a _test name marks a test database, and behavioural tests refuse any other (TST-3). The password is the local
 -- dummy bf_local_only (compose.yaml, top). The schema app is created here too, although the migration runner creates
 -- it on bfdb (ADR-019 item 4): the shared-schema mode of @bf/test-db expects it before any migration has run

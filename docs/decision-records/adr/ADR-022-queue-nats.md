@@ -33,10 +33,10 @@
 
 ### Кто подключается
 8. `NetworkPolicy` `nats` в `extraResources`: `podSelector` `app.kubernetes.io/name: nats`, `instance: nats`, `component: nats`; `policyTypes: [Ingress]`, без `egress`.
-9. 4222/TCP: поды `bf` с `app.kubernetes.io/name` из [`malfbe`, `cpbe`, `debezium`, `nats-streams`] и `nats-box`; пустого источника нет.
+9. 4222/TCP: поды `bf` с `app.kubernetes.io/name` из [`malbe`, `cpbe`, `debezium`, `nats-streams`] и `nats-box`; пустого источника нет.
 10. 7777/TCP (exporter метрик): только namespace `monitoring` (`kubernetes.io/metadata.name`, ADR-017).
 11. 8222 и 6222 другим подам закрыты; пробы kubelet идут с узла и проходят.
-12. Job миграций и CronJob релизов `malfbe` и `cpbe` несут метку своего релиза и допущены.
+12. Job миграций и CronJob релизов `malbe` и `cpbe` несут метку своего релиза и допущены.
 13. Метка `app.kubernetes.io/name=debezium` в `bf` - договор: без неё Debezium не подключится; её несут оба релиза, `debezium-mal` и `debezium-cp` (ADR-021 п. 14).
 14. Новый клиент добавляет имя своего релиза в список п. 9 в `deploy/argocd/nats.yaml`.
 15. Удалённая из values политика остаётся в кластере (`prune: false`): `kubectl -n bf delete networkpolicy nats` руками.
