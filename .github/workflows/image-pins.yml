@@ -1,9 +1,10 @@
 name: image-pins
 
 # ADR-025 item 7 (IMG-1): once a week, whether the registry serves a newer digest for a pinned image tag
-# (the node base of the Dockerfiles, hadolint and Trivy of scripts/image-check.ts) that is past the 7-day cooldown.
+# (the node base of the Dockerfiles, hadolint and Trivy of scripts/image-check.ts, the images of compose.yaml and of
+# deploy/debezium and deploy/nats-streams values) that is past the 7-day cooldown.
 # It fails when a bump is due, so the owner gets the GitHub mail; the bump itself is a pull request made with
-# `pnpm image:pins bump`. Reads Docker Hub anonymously and writes nothing.
+# `pnpm image:pins bump`. Reads Docker Hub and quay.io anonymously and writes nothing.
 on:
   schedule:
     # Monday 07:00 UTC.
