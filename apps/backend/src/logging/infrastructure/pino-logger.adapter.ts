@@ -2,7 +2,7 @@ import { pino } from 'pino';
 import type { DestinationStream, Logger as PinoLogger } from 'pino';
 import type { LogFields, Logger, RequestContext } from '@bf/kernel';
 import type { LogLevel } from './log-level.js';
-import { REDACT_CENSOR, REDACT_PATHS } from './log-redaction.js';
+import { hideSignedLinks, REDACT_CENSOR, REDACT_PATHS } from './log-redaction.js';
 
 // The fields of a record, in one place (R4: the list lives in code, ADR-043 item 7). `code` and `err` appear when the
 // caller gives them; the caller's other fields follow.
@@ -49,6 +49,7 @@ export function createPino(options: PinoOptions, destination: DestinationStream)
         actorSource: context.actorSource,
       }),
       redact: { paths: REDACT_PATHS, censor: REDACT_CENSOR },
+      hooks: { streamWrite: hideSignedLinks },
     },
     destination,
   );

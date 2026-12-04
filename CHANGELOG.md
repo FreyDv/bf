@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### Signed links of Spaces never reach the log (LOG-1, ADR-042, 2026-12-04)
+
+For the owner: a signed link to a course file works for anyone who holds it until it expires, so the backend's log now hides its signature, credential and session token wherever the link appears: in a field, in a message, or in the address of a request. The file path and the expiry stay visible, which is enough to debug. The header `x-amz-security-token` is hidden as well.
+
 ### Migration runner, CDC tables, slot and publication, WAL alerts (CDC-1, ADR-092, ADR-093, 2026-12-04)
 
 For the owner: the database schema now lives in git and is applied by our own runner. `pnpm db:generate` turns the TypeScript persistence models into migrations (drizzle-kit); the runner applies them as `doadmin`, one runner at a time under a lock, each file in its own transaction, refusing an applied file that was edited, with `*.nTx.sql` files for what cannot run in a transaction. The first migrations create the outbox `app.deo`, the heartbeat table `public.cdc_heartbeat`, Debezium's offset table and the replication slot `bf_slot`; after every run the publication is brought to "every table of `app` plus the heartbeat". `database/schema/` holds the DDL of each model (R24). `pnpm migrations:check` now checks the drizzle files and runs the real runner twice on a clean Postgres. Grafana gets two alerts: the slot holds more than 5 GB of WAL (warning) and more than 15 GB (critical). Nothing touches `bfdb` until the migration Job of DEPLOY-2 runs.
