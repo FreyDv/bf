@@ -45,6 +45,9 @@ CRD ставятся отдельно (ADR-026 п. 9).
 3. Проверка: `kubectl -n argocd get cm argocd-rbac-cm -o jsonpath='{.data.policy\.owner\.csv}'` - строка на месте;
    `kubectl -n argocd get secret argocd-initial-admin-secret` - `NotFound` (начальный пароль не нужен: `admin` выключен).
 
+Проверено 2026-12-04: `/api/v1/settings` - `oidc: Google`, пароля нет; `/auth/login` ведёт на Google с `redirect_uri`
+`https://argocd.malinina.ca/auth/callback`; владелец вошёл и видит все Application; начальный секрет удалён.
+
 Крайний случай (Google недоступен): `kubectl -n argocd patch cm argocd-cm --type merge -p '{"data":{"admin.enabled":"true"}}'`,
 `kubectl -n argocd rollout restart deploy/argocd-server`; пароль `admin` - `argocd-initial-admin-secret` или сброс хэша в
 `argocd-secret` по документации ArgoCD той же версии `[не проверено]`; вход через `kubectl -n argocd port-forward
