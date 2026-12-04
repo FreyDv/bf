@@ -1,6 +1,6 @@
 // pair: database/schema/deo.sql
-// The outbox of domain events (ADR-025, ADR-089 item 4, ADR-093 item 2): rows are only appended; Debezium routes each
-// one to the stream BF under its subject (ADR-089 items 6-7). The application writes it, nothing reads it back.
+// The outbox of domain events (ADR-020, ADR-021 items 5-7): rows are only appended; Debezium routes each
+// one to the stream BF under its subject (ADR-021 items 17-19). The application writes it, nothing reads it back.
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -14,7 +14,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-/** The schema of the application tables; it already exists everywhere, no migration creates it (ADR-092 item 3). */
+/** The schema of the application tables; it already exists everywhere, no migration creates it (ADR-019 items 10, 11). */
 export const appSchema = pgSchema('app');
 
 export const deo = appSchema.table(

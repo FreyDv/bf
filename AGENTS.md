@@ -19,7 +19,7 @@ TDR stream.
 
 ## Project
 
-A new project, started from a clean slate on 2026-11-05 (ADR-006): the stack is chosen (ADR-007..033) and the
+A new project, started from a clean slate on 2026-11-05 (ADR-001): the stack is chosen (ADR-007..033) and the
 monorepo skeleton exists, but no capability is specified or built yet. What and why: [PRODUCT.md](docs/PRODUCT.md). The previous prototype (a NestJS service
 monorepo with AWS infrastructure) was removed on purpose; it remains in the git history of `main` (last
 commit `7c7928a`) and is not a source of rules.
@@ -49,17 +49,17 @@ checks them ([self-verify.md](docs/standards/vendor/repository-standards-core/me
   (AIP-3). Cite rule IDs in plans, reviews and pull requests.
 - A conflict with a rule is a stop: name the rule, propose the ADR, wait (AIP-1, AIP-4). Never deviate silently.
 - No backend module is merged before the dependency-boundary check passes in CI (ENF-1): `pnpm deps`, config
-  `.dependency-cruiser.mjs`, step `Architecture boundaries` in `.github/workflows/ci.yml` (ADR-014). A violation is fixed in the code, never in the config.
-- A list query with a filter follows `.claude/rules/query-filter-rules.md` (QRY rules, ADR-024), also loaded in every session.
+  `.dependency-cruiser.mjs`, step `Architecture boundaries` in `.github/workflows/ci.yml` (ADR-013). A violation is fixed in the code, never in the config.
+- A list query with a filter follows `.claude/rules/query-filter-rules.md` (QRY rules, ADR-014), also loaded in every session.
 - Skills: `ddd-plan-module` (plan), `ddd-new-use-case` (implement a slice), `ddd-review` (review).
 
 ## Repo map
 
 | Path | Purpose |
 |------|---------|
-| `apps/`, `packages/` | backend (NestJS), frontend (Next.js), shared config package (ADR-008, ADR-009); `packages/db-utils` reads the `DB_*` settings and builds the connection URL (ADR-061); `apps/backend/migrations/` (drizzle-kit journal, `*.nTx.sql`, `repeatable/`) and `apps/backend/scripts/` (the runner and the schema export, run by `node` directly in the Job) (ADR-092); `packages/kernel` (`@bf/kernel`) holds the Logger and RequestContext ports and `Result` (ADR-070); `packages/test-db` (`@bf/test-db`, devDependency only, test files only) is the guarded connection to `bf_test` for tests (ADR-071) |
-| `database/schema/` | the DDL of each persistence model with its typed pair (R24), written by `pnpm db:schema` (ADR-092 item 6) |
-| `compose.yaml`, `deploy/` | local environment (ADR-033), ArgoCD bootstrap values; Helm charts and manifests arrive with CHART-1 |
+| `apps/`, `packages/` | backend (NestJS), frontend (Next.js), shared config package (ADR-008); `packages/db-utils` reads the `DB_*` settings and builds the connection URL (ADR-018); `apps/backend/migrations/` (drizzle-kit journal, `*.nTx.sql`, `repeatable/`) and `apps/backend/scripts/` (the runner and the schema export, run by `node` directly in the Job) (ADR-019); `packages/kernel` (`@bf/kernel`) holds the Logger and RequestContext ports and `Result` (ADR-016); `packages/test-db` (`@bf/test-db`, devDependency only, test files only) is the guarded connection to `bf_test` for tests (ADR-015) |
+| `database/schema/` | the DDL of each persistence model with its typed pair (R24), written by `pnpm db:schema` (ADR-019 items 12, 13) |
+| `compose.yaml`, `deploy/` | local environment (ADR-029), ArgoCD bootstrap values; Helm charts and manifests arrive with CHART-1 |
 | `docs/PRODUCT.md`, `docs/personas.md` | what we build and for whom; personas confirmed by the owner (BDR-001), success defined in the owner's words, metrics deferred (METRICS-1) |
 | `docs/decision-records/` | ADR (technical why) and BDR (business why), MADR form |
 | `specs/` | living capability specs + `capability-map.json` (R8-R11); empty until the first capability |
@@ -69,7 +69,7 @@ checks them ([self-verify.md](docs/standards/vendor/repository-standards-core/me
 | `.claude/rules/` | always-loaded binding rules (architecture, AI protocol, query filters) and the repository-standards rules |
 | `.claude/skills/` | the standard's 21 lifecycle skills plus `ddd-plan-module`, `ddd-new-use-case`, `ddd-review` |
 | `.claude/hooks/`, `.claude/settings.json` | agent guards (remote-DB writes, force-push, CI secrets, elicitation) and the permission baseline |
-| `package.json`, `turbo.json`, `lefthook.yml`, `.dependency-cruiser.mjs` | workspace, task runner, pre-commit, boundary check (ADR-009, ADR-014, ADR-018) |
+| `package.json`, `turbo.json`, `lefthook.yml`, `.dependency-cruiser.mjs` | workspace, task runner, pre-commit, boundary check (ADR-008, ADR-013, ADR-024) |
 | `scripts/` | the standard's dependency-free guards (`*.mjs`), spec engine, guard self-test |
 | `.github/workflows/` | the standard's gates: `spec-guard`, `gitleaks`, `standards-update-watch` |
 
@@ -83,26 +83,26 @@ node scripts/decision-records-check.mjs --block
 bash scripts/verifyAgentGuards.sh       # after any change under .claude/hooks/
 
 pnpm install                            # exact pins, 7-day cooldown (pnpm-workspace.yaml)
-pnpm build | lint | typecheck | test    # turbo run over all packages (ADR-009)
+pnpm build | lint | typecheck | test    # turbo run over all packages (ADR-008)
 pnpm format:check                       # prettier on code (apps/, packages/)
 pnpm deps                               # architecture boundaries (DEP-2, DEP-3, DEP-5, DEP-8, DEP-9)
 pnpm deps:test                          # the rules fire on violating fixtures; run after editing the config
-pnpm contracts:generate                 # rebuild packages/contracts/src/generated/server.ts (the AppRouter type, ADR-035); commit it
+pnpm contracts:generate                 # rebuild packages/contracts/src/generated/server.ts (the AppRouter type, ADR-012); commit it
 pnpm contracts:check                    # fails when that file is out of date (CI and pre-commit); run after touching a router or request DTO
-pnpm local:up | local:cdc | local:down | local:reset   # docker compose: Postgres, NATS with the streams BF and CDC of deploy/nats-streams (+ Debezium with local:cdc), ADR-033; one login `doadmin` (password `bf_local_only`) owns bf_dev and bf_test, as on bfdb (ADR-053)
-pnpm charts                             # helm lint + helm template for the shared chart and every app under deploy/apps (ADR-019); also `seal-secret --check` (secrets.yaml holds ciphertext only)
+pnpm local:up | local:cdc | local:down | local:reset   # docker compose: Postgres, NATS with the streams BF and CDC of deploy/nats-streams (+ Debezium with local:cdc), ADR-029; one login `doadmin` (password `bf_local_only`) owns bf_dev and bf_test, as on bfdb (ADR-018)
+pnpm charts                             # helm lint + helm template for the shared chart and every app under deploy/apps (ADR-026); also `seal-secret --check` (secrets.yaml holds ciphertext only)
 pnpm charts:test                        # chart behaviour: what it renders and refuses; needs `helm` on PATH
-pnpm test:e2e                           # turbo run test:e2e --concurrency=1 (one package at a time on the shared bf_test, ADR-071) against bf_test and NATS; start them with `pnpm local:up` first (ADR-036); the database comes from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA`, `DB_SSL_MODE`, `DB_USER`, `DB_PASSWORD` (`@bf/db-utils`, ADR-061, no single connection-string variable), CI sets them; locally 127.0.0.1, 5432, bf_test, app, disable, doadmin, bf_local_only (one login for the app, the migrations, the tests and Debezium, ADR-053)
-pnpm db:generate --name=<name>          # drizzle-kit generate: a migration from the persistence models into apps/backend/migrations (ADR-092); `--custom` for hand-written SQL; never edit a generated file
-pnpm db:migrate                         # the runner apps/backend/scripts/migrate.ts as the DB_* login: journal order, sha256 history, `*.nTx.sql` without a transaction, then repeatable/ (ADR-092 item 4); the Job runs it on the cluster, never an agent against bfdb (red flag 1)
-pnpm db:schema                          # database/schema/<name>.sql from drizzle-kit export with its `-- pair:` (R24, ADR-092 item 6); `node scripts/schema-pair.mjs --block` checks the pair
-pnpm migrations:check                   # history rules, drizzle-kit generate and check, database/schema, then the runner on a clean Postgres: main, this branch, once more applying nothing; skips when nothing changed (ADR-092 item 7); needs Docker
+pnpm test:e2e                           # turbo run test:e2e --concurrency=1 (one package at a time on the shared bf_test, ADR-015) against bf_test and NATS; start them with `pnpm local:up` first (ADR-024); the database comes from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA`, `DB_SSL_MODE`, `DB_USER`, `DB_PASSWORD` (`@bf/db-utils`, ADR-018, no single connection-string variable), CI sets them; locally 127.0.0.1, 5432, bf_test, app, disable, doadmin, bf_local_only (one login for the app, the migrations, the tests and Debezium, ADR-018)
+pnpm db:generate --name=<name>          # drizzle-kit generate: a migration from the persistence models into apps/backend/migrations (ADR-019); `--custom` for hand-written SQL; never edit a generated file
+pnpm db:migrate                         # the runner apps/backend/scripts/migrate.ts as the DB_* login: journal order, sha256 history, `*.nTx.sql` without a transaction, then repeatable/ (ADR-019 items 14-17, 20, 21); the Job runs it on the cluster, never an agent against bfdb (red flag 1)
+pnpm db:schema                          # database/schema/<name>.sql from drizzle-kit export with its `-- pair:` (R24, ADR-019 items 12, 13); `node scripts/schema-pair.mjs --block` checks the pair
+pnpm migrations:check                   # history rules, drizzle-kit generate and check, database/schema, then the runner on a clean Postgres: main, this branch, once more applying nothing; skips when nothing changed (ADR-019 items 22, 23); needs Docker
 pnpm migrations:test                    # the migration check and the runner on fixtures; needs Docker
-pnpm cdc:test                           # CDC delivery (ADR-089 item 12): migrations on bf_test, Debezium of compose with deploy/debezium's settings, outbox to its stream and a table to CDC; after `pnpm local:up`, with the DB_* of bf_test as for test:e2e
-pnpm secrets:seal                       # from the root: each app's `.env.production` -> deploy/apps/<app>/secrets.yaml (kubeseal on PATH; ADR-060); fails when an app has none
+pnpm cdc:test                           # CDC delivery (ADR-021 item 25): migrations on bf_test, Debezium of compose with deploy/debezium's settings, outbox to its stream and a table to CDC; after `pnpm local:up`, with the DB_* of bf_test as for test:e2e
+pnpm secrets:seal                       # from the root: each app's `.env.production` -> deploy/apps/<app>/secrets.yaml (kubeseal on PATH; ADR-028); fails when an app has none
 pnpm secrets:seal:test                  # the script on fake and (when on PATH) real kubeseal; no value may reach argv, output or a file
-pnpm image:check lint|secrets|vulns|affected   # hadolint and Trivy as pinned Docker images, and which apps need an image (ADR-036); needs Docker
-pnpm image:pins check|bump [--dry-run]    # image digests: node tag equals .nvmrc; bump writes a newer digest of the same tag after the 7-day cooldown (ADR-076)
+pnpm image:check lint|secrets|vulns|affected   # hadolint and Trivy as pinned Docker images, and which apps need an image (ADR-024); needs Docker
+pnpm image:pins check|bump [--dry-run]    # image digests: node tag equals .nvmrc; bump writes a newer digest of the same tag after the 7-day cooldown (ADR-025)
 ```
 
 Helm (v4) is a local requirement for the chart commands above. Before any of it the toolchain the
@@ -115,12 +115,12 @@ it unchecked.
 - **Commits:** Conventional Commits, `type(scope): imperative summary`; one commit = one logical change; small,
   focused PRs; ASCII hyphen `-` only. **No AI or tool attribution** in commits or PR text (the owner chose the
   standard's convention, 2026-11-05).
-  A `lefthook` pre-commit hook (`lefthook.yml`, ADR-018) runs typecheck, prettier, eslint and the boundary check on
+  A `lefthook` pre-commit hook (`lefthook.yml`, ADR-024) runs typecheck, prettier, eslint and the boundary check on
   staged files and re-stages what it fixed. Agents never bypass it (`--no-verify`); CI is the real gate.
 - **Branch and history (R23):** branch off `main`, base every PR on `main`, never on another open PR's branch;
   update by rebase, never merge `main` into your branch; land by **squash-merge** (ADR-003); never rewrite a
   branch someone else builds on.
-- **Dependencies (R21, ADR-005):** exact versions, a committed lockfile, a 7-day release cooldown; a new
+- **Dependencies (R21, ADR-006):** exact versions, a committed lockfile, a 7-day release cooldown; a new
   dependency needs an ADR.
 - **Comments:** explain *why*, never *what*. Match the comment density of the file you are editing. If a comment
   restates the line below it, delete it. Context that only matters across a work session belongs in the plan or
@@ -143,7 +143,7 @@ it unchecked.
 ## Red flags - STOP and ask the human
 
 1. Writing to a remote database (DML/DDL/migrations) - deliver a `.sql` or migration file for a human to apply.
-2. Contradicting an Accepted ADR **or BDR** - propose a superseding record first. Both streams bind.
+2. Contradicting an Accepted ADR **or BDR** - change the record first (an ADR in place, ADR-001 item 8; a BDR by a superseding record). Both streams bind.
 3. Adding a new dependency, datastore, broker or paid service without an ADR.
 4. A breaking schema or contract change.
 5. Hardcoded secrets, committed `.env` files, keys in the repo.
@@ -265,7 +265,7 @@ long run of silent tool calls**: a line before each batch, not one per file open
 - Never edit a vendored standard file or `docs/standards/vendor/**`.
 - Never write backend code that breaks a rule of `architecture-rules.md`, and never loosen the boundary check to
   make a build pass.
-- Never plan or implement against a spec with open `[NEEDS ...]` markers; never edit an Accepted record into a
-  different decision - supersede it.
+- Never plan or implement against a spec with open `[NEEDS ...]` markers; never change a decision silently: an ADR is
+  edited in place in the same PR as the code (ADR-001 item 8), a BDR is superseded.
 - Never bump a version or add a version heading to `CHANGELOG.md`; the maintainer cuts releases (R18).
 - Never claim a check passed that you did not run; "I could not verify that" is a real answer.

@@ -1,4 +1,4 @@
-// A relation to the table of the node itself and one table on two levels of one path (ADR-069), on a real Postgres:
+// A relation to the table of the node itself and one table on two levels of one path (ADR-014), on a real Postgres:
 // QRY-11 (EXISTS, indexed foreign key) and QRY-13 (every is true on an empty relation, NULL is a violation).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FilterOf } from '../src/core/index.js';

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { OneOfField, ScalarField, ScalarKind } from '../core/index.js';
 
-// What a `value` may be on the wire (ADR-050): only JSON primitives, a date is an ISO 8601 string.
+// What a `value` may be on the wire (ADR-014): only JSON primitives, a date is an ISO 8601 string.
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 
 type ValueField = ScalarField | OneOfField;

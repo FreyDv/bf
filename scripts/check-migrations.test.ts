@@ -1,4 +1,4 @@
-// Proves the migration check on fixtures (ADR-036, ADR-092 item 7): it skips when nothing changed, refuses `down` files,
+// Proves the migration check on fixtures (ADR-024, ADR-019 items 22, 23): it skips when nothing changed, refuses `down` files,
 // edits of applied migrations and a journal that disagrees with the files, and applies base then pull request with the
 // runner to a real clean Postgres, twice. The runner's own guarantees (an edited applied file stops it, a second
 // runner waits for the first) are proved here too, on the same container. The database cases need Docker.
@@ -137,7 +137,7 @@ describe('plan: what a pull request may do to the history', () => {
   });
 });
 
-describe('plan: a migration that cannot run in a transaction (ADR-092 item 5)', () => {
+describe('plan: a migration that cannot run in a transaction (ADR-019 item 18)', () => {
   const first: [string, string] = ['0000_a.sql', 'create table a (x int);'];
   const base = tree([first]);
   const added = (name: string, sql: string) => plan(base, tree([first, [name, sql]])).errors;
@@ -224,7 +224,7 @@ describe('check-migrations: on a clean Postgres', database, () => {
     );
   });
 
-  it('runs as doadmin with the search_path public, so a table without a schema lands in public (ADR-092 item 4)', () => {
+  it('runs as doadmin with the search_path public, so a table without a schema lands in public (ADR-019 items 14-17, 20, 21)', () => {
     const { status, output } = run(make('unqualified-in-public'));
     assert.equal(status, 0, output);
   });
@@ -242,7 +242,7 @@ describe('check-migrations: on a clean Postgres', database, () => {
   });
 });
 
-describe('the runner on a clean Postgres (ADR-092 item 4)', database, () => {
+describe('the runner on a clean Postgres (ADR-019 items 14-17, 20, 21)', database, () => {
   const dir = (files: Record<string, string>) => {
     const at = mkdtempSync(join(tmpdir(), 'runner-'));
     roots.push(at);

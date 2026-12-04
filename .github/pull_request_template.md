@@ -20,9 +20,9 @@
 - [ ] None - touches no accepted decision, in either stream
 - [ ] Updates a living standard only (no new record)
 - [ ] Adds a new record (link it, and say which stream)
-- [ ] Supersedes an existing record (link both)
-- [ ] Contradicts an accepted record - resolve that first. The record comes first,
-      and it is superseded by a new record, never edited (R6)
+- [ ] Changes an existing record (an ADR is edited in place, ADR-001 item 8; a BDR is superseded - link both)
+- [ ] Contradicts an accepted record - resolve that first. The record comes first:
+      an ADR is edited in this PR, a BDR is superseded by a new record (R6)
 
 ## Test plan
 

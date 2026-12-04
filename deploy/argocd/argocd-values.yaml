@@ -1,4 +1,4 @@
-# Values for the argo-cd chart, read by deploy/argocd/argo-cd.yaml (ArgoCD manages itself, ADR-046) and, for a rebuild
+# Values for the argo-cd chart, read by deploy/argocd/argo-cd.yaml (ArgoCD manages itself, ADR-026) and, for a rebuild
 # from nothing, by the bootstrap install (runbook docs/runbooks/argocd.md). This is a values file, not a Kubernetes
 # object: the root Application excludes it from the sync (root.yaml, directory.exclude).
 repoServer:
@@ -16,7 +16,7 @@ configs:
   cm:
     # The health of an Application is the health it reports itself (the app-of-apps check from the ArgoCD docs). The
     # root Application needs it for its sync waves: volumes (wave -1) must be Healthy, its PVs created, before root
-    # creates nats, prometheus and grafana and their PVCs (ADR-090, VOL-1). ArgoCD has no such check by default.
+    # creates nats, prometheus and grafana and their PVCs (ADR-023, VOL-1). ArgoCD has no such check by default.
     resource.customizations.health.argoproj.io_Application: |
       hs = {}
       hs.status = "Progressing"

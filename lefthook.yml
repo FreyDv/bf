@@ -1,10 +1,10 @@
-# Pre-commit (ADR-018): the same steps as CI, in the same order, on what is staged.
+# Pre-commit (ADR-024): the same steps as CI, in the same order, on what is staged.
 # Bypassable with --no-verify, so the guarantee is CI (.github/workflows/ci.yml); agents never bypass it.
 pre-commit:
   piped: true # stop on the first failing step
   jobs:
     - name: contracts are generated
-      # ADR-035: before typecheck, which reads the generated file.
+      # ADR-012: before typecheck, which reads the generated file.
       glob: '{apps/backend/src/**/*.{router,request.dto,response.dto,enum}.ts,packages/contracts/**,scripts/contracts-generate.ts}'
       run: pnpm contracts:check
 
@@ -31,7 +31,7 @@ pre-commit:
       stage_fixed: true
 
     - name: contracts of a DTO change
-      # ADR-064: `--affected` above does not reach contracts and frontend from backend DTO files (ADR-058 p. 6).
+      # ADR-012: `--affected` above does not reach contracts and frontend from backend DTO files (ADR-012 p. 6).
       # Same command as COMMAND in scripts/contracts-typecheck.ts, suffixes as BACKEND_CONTRACT_FILES.
       glob: 'apps/backend/src/**/*.{request.dto,response.dto,enum,filter-spec}.ts'
       run: pnpm turbo run typecheck lint --filter=@bf/contracts --filter=@bf/frontend
@@ -45,7 +45,7 @@ pre-commit:
       run: pnpm deps:test
 
     - name: helm lint and template
-      # Last, and only when the deploy files changed (ADR-019). Helm is a local requirement (AGENTS.md).
+      # Last, and only when the deploy files changed (ADR-026). Helm is a local requirement (AGENTS.md).
       glob: '{deploy/charts/**,deploy/apps/**,deploy/argocd/**,scripts/charts-check.ts,scripts/seal-secret.ts,scripts/lib/argocd-application.ts}'
       run: pnpm charts
 

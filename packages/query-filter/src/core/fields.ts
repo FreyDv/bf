@@ -1,4 +1,4 @@
-// Value builders (ADR-024 item 1). A field description is plain data: no Zod, no Drizzle (QRY-6, QRY-7),
+// Value builders (ADR-014 item 1). A field description is plain data: no Zod, no Drizzle (QRY-6, QRY-7),
 // so the application layer can read it.
 import {
   type EqualityOperator,
@@ -112,7 +112,7 @@ export const uuid = <const A extends UnorderedArgs>(
 type NonEmptyValues = readonly [string, ...string[]];
 
 /**
- * A string TS enum or a non-empty array (ADR-024 item 3). A numeric enum does not compile: its runtime object
+ * A string TS enum or a non-empty array (ADR-014 item 3). A numeric enum does not compile: its runtime object
  * carries reverse keys. An array publishes only the listed values; an enum publishes every value it will ever get.
  */
 export function oneOf<const V extends NonEmptyValues, const A extends UnorderedArgs>(
@@ -147,7 +147,7 @@ export function oneOf(
 
 /**
  * A relation takes a spec that is already declared, never a lazy reference, so the relation graph is
- * acyclic and finite (ADR-024). A two-way relation uses a base spec that holds only scalar fields.
+ * acyclic and finite (ADR-014). A two-way relation uses a base spec that holds only scalar fields.
  */
 export const relation = Object.freeze({
   one: <S extends FilterSpec>(spec: S): RelationOneField<S> =>

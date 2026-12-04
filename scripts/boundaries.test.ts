@@ -67,7 +67,7 @@ const files: Record<string, string> = {
     "import { nope } from './missing.js';\nexport const a = nope;",
   'apps/frontend/app/bad-app-import.ts': `import { app } from '../../backend/src/app.module.js';\nexport const a = app;`,
 
-  // Test files (ADR-039 item 4): vitest and the layers of their own module are allowed
+  // Test files (ADR-015 item 15): vitest and the layers of their own module are allowed
   [`${S}/orders/dtos/order.response.dto.ts`]: 'export const response = 1;',
   [`${S}/orders/domain/order.aggregate.test.ts`]: `import { it } from 'vitest';\nimport { order } from './order.aggregate.js';\nimport { port } from '../application/ports/order.port.js';\nexport const t = [it, order, port];`,
   [`${S}/orders/domain/order.e2e.test.ts`]:
@@ -81,11 +81,11 @@ const files: Record<string, string> = {
   [`${S}/orders/commands/place/place.e2e.test.ts`]:
     "import { repo } from '../../infrastructure/order.repository.js';\nexport const t = repo;",
 
-  // The openai SDK (ADR-041): an adapter in infrastructure/ may import it, nothing else may
+  // The openai SDK (ADR-032): an adapter in infrastructure/ may import it, nothing else may
   [`${S}/orders/infrastructure/legal-openai.adapter.ts`]:
     "import { ok } from 'openai';\nexport const a = ok;",
 
-  // pino and its Nest and HTTP companions (ADR-032, ADR-070): an adapter in infrastructure/ and the wiring file of a
+  // pino and its Nest and HTTP companions (ADR-016): an adapter in infrastructure/ and the wiring file of a
   // module may import them, nothing else may
   [`${S}/orders/infrastructure/pino-logger.adapter.ts`]:
     "import { pino } from 'pino';\nexport const a = pino;",
@@ -108,7 +108,7 @@ const files: Record<string, string> = {
     "import { pinoHttp } from 'pino-http';\nexport const a = pinoHttp;",
   'packages/kernel/src/bad-pino.ts': "import { pino } from 'pino';\nexport const a = pino;",
 
-  // Shared kernel (ENF-4, ADR-048). The package does not exist in the repository yet; the tree
+  // Shared kernel (ENF-4, ADR-013). The package does not exist in the repository yet; the tree
   // simulates its path, name and source entry so the rules are proven before the first consumer.
   'packages/kernel/package.json': JSON.stringify({
     name: '@bf/kernel',
@@ -135,7 +135,7 @@ const files: Record<string, string> = {
   [`${S}/orders/application/bad-openai.service.ts`]:
     "import { ok } from 'openai';\nexport const a = ok;",
   [`${S}/bad-openai-root.ts`]: "import { ok } from 'openai';\nexport const a = ok;",
-  // The domain whitelist for packages/ (ADR-049): the kernel is importable, any other package is not
+  // The domain whitelist for packages/ (ADR-013): the kernel is importable, any other package is not
   'packages/contracts/package.json': JSON.stringify({
     name: '@bf/contracts',
     type: 'module',
@@ -151,7 +151,7 @@ const files: Record<string, string> = {
   'apps/frontend/src/feature/domain/bad-contracts.ts':
     "import { contracts } from '@bf/contracts';\nexport const a = contracts;",
 
-  // The filter toolkit (QRY-6, QRY-7, ADR-050): one package, entries core and zod, built to dist/ like a
+  // The filter toolkit (QRY-6, QRY-7, ADR-014): one package, entries core and zod, built to dist/ like a
   // real install. The tree simulates it, so the rules are proven before a module imports it.
   'packages/query-filter/package.json': JSON.stringify({
     name: '@bf/query-filter',
@@ -258,7 +258,7 @@ const files: Record<string, string> = {
     "import { a } from '../zod/to-zod.js';\nexport const b = a;",
   'packages/query-filter/src/zod/bad-app.ts': `import { order } from '../../../../apps/backend/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
 
-  // The DB settings package (ADR-061): infrastructure and the composition root may import it, the domain and the
+  // The DB settings package (ADR-018): infrastructure and the composition root may import it, the domain and the
   // application layer may not. The tree simulates a package built to dist/, like a real install.
   'packages/db-utils/package.json': JSON.stringify({
     name: '@bf/db-utils',
@@ -266,7 +266,7 @@ const files: Record<string, string> = {
     exports: { '.': './dist/index.js' },
   }),
   'packages/db-utils/dist/index.js': 'export const readDbConfig = 1;',
-  // The test database helper (ADR-071): a test file may import it, nothing else may. The tree simulates a package
+  // The test database helper (ADR-015): a test file may import it, nothing else may. The tree simulates a package
   // built to dist/, like a real install.
   'packages/test-db/package.json': JSON.stringify({
     name: '@bf/test-db',
@@ -306,7 +306,7 @@ const files: Record<string, string> = {
   [`${S}/orders/queries/find/bad-db-utils.query-handler.ts`]:
     "import { readDbConfig } from '@bf/db-utils';\nexport const a = readDbConfig;",
 
-  // Filter specs, bindings, public/ and what a DTO imports (ADR-068). The core entry and zod resolve to dist/ as above.
+  // Filter specs, bindings, public/ and what a DTO imports (ADR-014). The core entry and zod resolve to dist/ as above.
   [`${S}/orders/domain/order-status.enum.ts`]: 'export const status = 1;',
   // legal: an enum in domain/ is a domain file, not a contract file; the DTO import rule does not judge it
   [`${S}/orders/domain/order-kind.enum.ts`]:
@@ -409,7 +409,7 @@ const files: Record<string, string> = {
   [`${S}/orders/dtos/bad-plain-file.response.dto.ts`]:
     "import { helper } from '../helper.js';\nexport const a = helper;",
 
-  // What the kernel itself may import (ADR-049): neverthrow, and vitest in a test file
+  // What the kernel itself may import (ADR-013): neverthrow, and vitest in a test file
   'packages/kernel/src/uses-neverthrow.ts':
     "import { ok } from 'neverthrow';\nexport const a = ok;",
   'packages/kernel/src/result.test.ts':
@@ -683,7 +683,7 @@ function cruiseTree(
   const workspaceExtra = Object.fromEntries(
     Object.entries(extra).filter(([n]) => n.startsWith('@bf/')),
   );
-  // @bf/db-utils (the migration runner, ADR-092) and @bf/test-db (the CDC delivery test, TEST-5) are real dependencies of
+  // @bf/db-utils (the migration runner, ADR-019) and @bf/test-db (the CDC delivery test, TEST-5) are real dependencies of
   // the backend, and the fixtures name them as packages that are not installed unless the tree simulates them
   const unsimulated = ['@bf/db-utils', '@bf/test-db'].filter((name) => !(name in workspaceExtra));
   linkNodeModules(
@@ -800,7 +800,7 @@ describe('dependency-cruiser boundaries', () => {
     );
   });
 
-  // ADR-068: the legal fixtures of the specs, public/ and DTO rules must have been seen, or they would pass vacuously.
+  // ADR-014: the legal fixtures of the specs, public/ and DTO rules must have been seen, or they would pass vacuously.
   const resolvedOf = (source: string) =>
     modules.find((m) => m.source === source)?.dependencies.map((d) => d.resolved) ?? [];
 
@@ -866,7 +866,7 @@ describe('dependency-cruiser boundaries', () => {
   });
 });
 
-// ADR-049: a package that exports from dist/ must not drop out of the graph. The same rules are
+// ADR-013: a package that exports from dist/ must not drop out of the graph. The same rules are
 // proven on a tree where the kernel and the contracts both resolve to a built file.
 describe('dependency-cruiser boundaries with packages exported from dist/', () => {
   const dist = (name: string): Record<string, string> => ({
@@ -923,7 +923,7 @@ describe('dependency-cruiser boundaries with packages exported from dist/', () =
   });
 });
 
-// ADR-050: the toolkit is imported by a name the checker cannot resolve (not installed, not built). The rules
+// ADR-014: the toolkit is imported by a name the checker cannot resolve (not installed, not built). The rules
 // read the name too, so the import is judged although the file behind it is not there.
 describe('dependency-cruiser boundaries with the toolkit not installed', () => {
   const tree: Record<string, string> = {

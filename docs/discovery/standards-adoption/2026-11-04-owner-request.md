@@ -8,7 +8,7 @@
 | **Purpose** | зафиксировать знания двух источников в репозитории так, чтобы будущие сессии не могли отойти от правил |
 | **Touches** | `architecture`, `process`                                                                              |
 | **Raw**     | сессия Claude Code, первое сообщение                                                                   |
-| **Outcome** | `ADR-024`, `ADR-025`, `docs/standards/`                                                                |
+| **Outcome** | `ADR-014`, `ADR-020`, `docs/standards/`                                                                |
 
 ## What was said
 

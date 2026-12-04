@@ -1,4 +1,4 @@
-// Behaviour of the shared chart deploy/charts/app (ADR-019): what it renders, and what it refuses.
+// Behaviour of the shared chart deploy/charts/app (ADR-026): what it renders, and what it refuses.
 // Runs `helm template`, so Helm is a local requirement (AGENTS.md).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -98,7 +98,7 @@ describe('app chart: what it renders', () => {
     ]);
   });
 
-  it('orders the first rollout: secrets, CA and account, then the migration Job, then the workloads (ADR-047)', () => {
+  it('orders the first rollout: secrets, CA and account, then the migration Job, then the workloads (ADR-026)', () => {
     const output = render([full]);
     const job = find(output, 'Job');
     assert.match(job, /argocd\.argoproj\.io\/hook: Sync\n/);
@@ -160,7 +160,7 @@ describe('app chart: what it renders', () => {
     );
   });
 
-  it('renders the CA as a ConfigMap and mounts it read-only in all three workloads (ADR-053 item 5)', () => {
+  it('renders the CA as a ConfigMap and mounts it read-only in all three workloads (ADR-018 item 8)', () => {
     const output = render([full]);
     const map = find(output, 'ConfigMap');
     assert.match(map, /name: web-db-ca\n/);
@@ -258,14 +258,14 @@ describe('app chart: restart hash in the Deployment', () => {
 });
 
 describe('app chart: ingress', () => {
-  it('points an enabled ingress at the Traefik class unless told otherwise (ADR-038)', () => {
+  it('points an enabled ingress at the Traefik class unless told otherwise (ADR-027)', () => {
     assert.match(find(render([full]), 'Ingress'), /ingressClassName: traefik\n/);
     const other = find(render([full], ['ingress.className=other']), 'Ingress');
     assert.match(other, /ingressClassName: other\n/);
   });
 });
 
-describe('app chart: rate limit (ADR-037, ADR-038 item 6, backlog INGRESS-1)', () => {
+describe('app chart: rate limit (ADR-030, ADR-027 items 12, 13, backlog INGRESS-1)', () => {
   const MIDDLEWARES = 'traefik.ingress.kubernetes.io/router.middlewares';
 
   it('renders a Traefik rateLimit Middleware before the Ingress and attaches it to the Ingress', () => {
@@ -311,7 +311,7 @@ describe('app chart: rate limit (ADR-037, ADR-038 item 6, backlog INGRESS-1)', (
   }
 });
 
-describe('app chart: probes (ADR-080, backlog PROBE-1)', () => {
+describe('app chart: probes (ADR-026, backlog PROBE-1)', () => {
   const probes = (output: string) => {
     const deployment = find(output, 'Deployment');
     const probe = (name: string) =>
@@ -346,7 +346,7 @@ describe('app chart: probes (ADR-080, backlog PROBE-1)', () => {
   }
 });
 
-describe('app chart: network policy (ADR-037 item 4, backlog CHART-3)', () => {
+describe('app chart: network policy (ADR-030 items 19, 20, backlog CHART-3)', () => {
   const policy = (values: string[], set: string[] = []) =>
     find(render(values, set), 'NetworkPolicy');
 
@@ -395,7 +395,7 @@ describe('app chart: network policy (ADR-037 item 4, backlog CHART-3)', () => {
     assert.ok(!kinds(render([full], ['networkPolicy.enabled=false'])).includes('NetworkPolicy'));
   });
 
-  it('is applied before the workloads: no sync wave, so wave 0 against their wave 1 (ADR-047)', () => {
+  it('is applied before the workloads: no sync wave, so wave 0 against their wave 1 (ADR-026)', () => {
     const output = render([full]);
     assert.doesNotMatch(find(output, 'NetworkPolicy'), /sync-wave/);
     assert.match(find(output, 'Deployment'), /sync-wave: "1"/);
@@ -403,7 +403,7 @@ describe('app chart: network policy (ADR-037 item 4, backlog CHART-3)', () => {
   });
 });
 
-describe('app chart: what it refuses (ADR-061)', () => {
+describe('app chart: what it refuses (ADR-018)', () => {
   const dbKeysText = DB_KEYS.join(', ');
 
   it('refuses the migration without the secret of role app', () => {
@@ -531,7 +531,7 @@ describe('app chart: what it refuses (ADR-061)', () => {
   });
 });
 
-describe('sealed-secrets Application (ADR-020, ADR-045)', () => {
+describe('sealed-secrets Application (ADR-028)', () => {
   const [app] = readChartApplications(`${deploy}/argocd`).filter(
     (item) => item.chart === 'sealed-secrets',
   );
@@ -551,7 +551,7 @@ describe('sealed-secrets Application (ADR-020, ADR-045)', () => {
     assert.match(find(output, 'Service'), /name: sealed-secrets-controller\n/);
   });
 
-  it('turns automatic key renewal off, so the one-copy key backup cannot go stale (ADR-045)', () => {
+  it('turns automatic key renewal off, so the one-copy key backup cannot go stale (ADR-028)', () => {
     assert.match(find(renderApplication(app), 'Deployment'), /--key-renew-period\n\s+- "0"/);
   });
 
@@ -606,7 +606,7 @@ describe('nats Application (ADR-022, backlog NATS-1)', () => {
     assert.match(set, /http:\/\/localhost:8222\//, 'it reads the monitor port inside the pod');
   });
 
-  describe('NetworkPolicy (ADR-081, backlog NATS-4)', () => {
+  describe('NetworkPolicy (ADR-022, backlog NATS-4)', () => {
     const output = renderApplication(app);
     const policies = all(output, 'NetworkPolicy');
     const policy = policies[0] ?? '';
@@ -631,7 +631,7 @@ describe('nats Application (ADR-022, backlog NATS-1)', () => {
       assert.doesNotMatch(policy, /Egress|egress/);
     });
 
-    // The rules render in the order of the values: the apps on 4222 first, then the metrics scrape on 7777 (ADR-083).
+    // The rules render in the order of the values: the apps on 4222 first, then the metrics scrape on 7777 (ADR-017).
     const rules = ingress.split(/^ {2}- (?=from:)/m).filter((rule) => rule.includes('from:'));
 
     it('has two ingress rules that open 4222/TCP and 7777/TCP and nothing else', () => {
@@ -646,7 +646,7 @@ describe('nats Application (ADR-022, backlog NATS-1)', () => {
       assert.equal(ingress.match(/port:/g)?.length, 2);
     });
 
-    it('opens the exporter port 7777 to the namespace monitoring alone, by the label Kubernetes sets (ADR-083)', () => {
+    it('opens the exporter port 7777 to the namespace monitoring alone, by the label Kubernetes sets (ADR-017)', () => {
       const [, scrape] = rules;
       assert.match(scrape, /port: 7777/);
       assert.match(
@@ -677,7 +677,7 @@ describe('nats Application (ADR-022, backlog NATS-1)', () => {
   });
 });
 
-describe('traefik Application (ADR-038, backlog TRAEFIK-1)', () => {
+describe('traefik Application (ADR-027, backlog TRAEFIK-1)', () => {
   const [app] = readChartApplications(`${deploy}/argocd`).filter(
     (item) => item.chart === 'traefik',
   );
@@ -702,7 +702,7 @@ describe('traefik Application (ADR-038, backlog TRAEFIK-1)', () => {
     assert.match(set, /readOnlyRootFilesystem: true/);
     assert.match(set, /runAsNonRoot: true/);
     assert.match(set, /seccompProfile:\n\s+type: RuntimeDefault/);
-    assert.doesNotMatch(set, /--accesslog/, 'access logs stay off (ADR-043 item 4)');
+    assert.doesNotMatch(set, /--accesslog/, 'access logs stay off (ADR-016 item 4)');
   });
 
   it('trusts X-Forwarded-* only from the VPC and sets no PROXY protocol, on both entrypoints', () => {
@@ -725,7 +725,7 @@ describe('traefik Application (ADR-038, backlog TRAEFIK-1)', () => {
     }
   });
 
-  it('renders the headers Middleware that the entrypoints name, with the values of ADR-038', () => {
+  it('renders the headers Middleware that the entrypoints name, with the values of ADR-027', () => {
     const found =
       docs(renderApplication(app)).find(
         (doc) => kindOf(doc) === 'Middleware' && /name: security-headers/.test(doc),
@@ -769,7 +769,7 @@ describe('traefik Application (ADR-038, backlog TRAEFIK-1)', () => {
     assert.ok(set.includes('--log.level=INFO'));
   });
 
-  // MON-1, ADR-083: the metrics are on for the Prometheus of `monitoring`, and the port never reaches the balancer.
+  // MON-1, ADR-017: the metrics are on for the Prometheus of `monitoring`, and the port never reaches the balancer.
   it('serves Prometheus metrics on port 9100 named metrics, and lists that port on no Service (MON-1)', () => {
     const rendered = renderApplication(app);
     const set = find(rendered, 'Deployment');
@@ -794,9 +794,9 @@ describe('traefik Application (ADR-038, backlog TRAEFIK-1)', () => {
   });
 });
 
-// MON-1, ADR-083: the metrics and alerts stack. `pnpm charts:test` renders each chart at its pinned version with the
+// MON-1, ADR-017: the metrics and alerts stack. `pnpm charts:test` renders each chart at its pinned version with the
 // values of this repository, so these are properties of what the cluster would get.
-describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
+describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
   const dir = `${deploy}/argocd`;
   const applications = readChartApplications(dir);
   const byChart = (chartName: string) => {
@@ -844,7 +844,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
   describe('Prometheus', () => {
     const server = named(prometheusOutput, 'Deployment', 'prometheus-server');
 
-    it('keeps 15 days and at most 8GB, on a 10Gi retained volume (ADR-083)', () => {
+    it('keeps 15 days and at most 8GB, on a 10Gi retained volume (ADR-017)', () => {
       assert.ok(server.includes('--storage.tsdb.retention.time=15d'));
       assert.ok(server.includes('--storage.tsdb.retention.size=8GB'));
       assert.match(
@@ -942,7 +942,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
         assert.match(config, new RegExp(`- ${ns}\\n`));
     });
 
-    it("reads bfdb's DigitalOcean endpoint over https with basic auth from files and the project's CA (ADR-086)", () => {
+    it("reads bfdb's DigitalOcean endpoint over https with basic auth from files and the project's CA (ADR-017)", () => {
       const config = blockOf(
         named(prometheusOutput, 'ConfigMap', 'prometheus-server'),
         'prometheus.yml',
@@ -973,7 +973,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
     });
   });
 
-  describe('postgres_exporter (ADR-086)', () => {
+  describe('postgres_exporter (ADR-017)', () => {
     const output = renderApplication(postgresExporter);
     const deployment = find(output, 'Deployment');
 
@@ -1082,7 +1082,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
       assert.match(ini, /content_security_policy = true/);
     });
 
-    it('is public on its own subdomain through Traefik, behind a per-IP rate limit (ADR-083)', () => {
+    it('is public on its own subdomain through Traefik, behind a per-IP rate limit (ADR-017)', () => {
       const ingress = find(grafanaOutput, 'Ingress');
       assert.match(ingress, /ingressClassName: traefik/);
       assert.match(ingress, /host: "log\.malinina\.ca"/);
@@ -1128,13 +1128,13 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
         'scrape-target-down',
       ]);
       assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 12);
-      // CDC silent for 5 minutes, from the sequence of the stream (ADR-089 item 11, the owner's choice 2026-12-04).
+      // CDC silent for 5 minutes, from the sequence of the stream (ADR-021 items 21-23, the owner's choice 2026-12-04).
       assert.match(rules, /changes\(nats_stream_last_seq\{job="nats", stream_name="CDC"\}\[5m\]\)/);
-      // 5 and 15 GiB of WAL held by the slot of Debezium (ADR-089 item 11).
+      // 5 and 15 GiB of WAL held by the slot of Debezium (ADR-021 items 21-23).
       assert.match(rules, /slot_name="bf_slot"/);
       assert.match(rules, /params:\n\s+- 5368709120\n/);
       assert.match(rules, /params:\n\s+- 16106127360\n/);
-      // 30 and 14 days for the certificate (ADR-083), and Prometheus itself failing is an alert, not an "Error".
+      // 30 and 14 days for the certificate (ADR-017), and Prometheus itself failing is an alert, not an "Error".
       assert.match(rules, /params:\n\s+- 14\n\s+- 30\n\s+type: within_range/);
       assert.match(rules, /params:\n\s+- 14\n\s+type: lt/);
       assert.match(rules, /execErrState: Alerting/);
@@ -1172,7 +1172,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
       );
     });
 
-    it('draws the three utilisation gauges, one segment per part, every share of one capacity (ADR-084, ADR-085)', () => {
+    it('draws the three utilisation gauges, one segment per part, every share of one capacity (ADR-017)', () => {
       const dashboard = JSON.parse(
         blockOf(named(grafanaOutput, 'ConfigMap', 'consumption-dashboard'), 'consumption.json'),
       ) as {
@@ -1296,7 +1296,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
         'the arc runs from the smallest part to the largest',
       );
 
-      // One exact version, installed before start and never updated by Grafana itself (ADR-005).
+      // One exact version, installed before start and never updated by Grafana itself (ADR-006).
       const config = named(grafanaOutput, 'ConfigMap', 'grafana');
       assert.match(config, /^ {2}plugins: volkovlabs-echarts-panel@7\.3\.0$/m);
       assert.match(config, /preinstall_auto_update = false/);
@@ -1329,7 +1329,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
     });
   });
 
-  it('keeps the sealed login of bfdb and the public CA in deploy/monitoring/bfdb, no plain value (ADR-086)', () => {
+  it('keeps the sealed login of bfdb and the public CA in deploy/monitoring/bfdb, no plain value (ADR-017)', () => {
     const bfdb = `${deploy}/monitoring/bfdb`;
     const sealed = readFileSync(`${bfdb}/bfdb-monitoring.yaml`, 'utf8');
     assert.match(sealed, /^kind: SealedSecret$/m);
@@ -1352,7 +1352,7 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
   });
 });
 
-describe('ArgoCD self-management (ADR-019, ADR-046, backlog ARGOCD-1)', () => {
+describe('ArgoCD self-management (ADR-026, backlog ARGOCD-1)', () => {
   const dir = `${deploy}/argocd`;
   const [app] = readChartApplications(dir).filter((item) => item.chart === 'argo-cd');
   const argoSource = readFileSync(`${dir}/argo-cd.yaml`, 'utf8');
@@ -1459,9 +1459,9 @@ describe('ArgoCD self-management (ADR-019, ADR-046, backlog ARGOCD-1)', () => {
   });
 });
 
-// VOL-1: the disks are bound in git (ADR-090). Each PV must match the PVC its chart renders, or the PVC stays Pending
+// VOL-1: the disks are bound in git (ADR-023). Each PV must match the PVC its chart renders, or the PVC stays Pending
 // on a new cluster; the Application of the PVs must come first, and its wave must mean something.
-describe('persistent volumes in git (ADR-090, backlog VOL-1)', () => {
+describe('persistent volumes in git (ADR-023, backlog VOL-1)', () => {
   const volumes = `${deploy}/volumes`;
   const applications = readChartApplications(`${deploy}/argocd`);
   const chart = (name: string) => {
@@ -1573,8 +1573,8 @@ describe('persistent volumes in git (ADR-090, backlog VOL-1)', () => {
 });
 
 // DEPLOY-1: the Applications of our own apps. The name is the Helm release, the directory of the app and the name
-// the SealedSecrets are sealed for (ADR-060 item 7), so a mismatch breaks decryption with no error at render time.
-describe('app Applications of deploy/argocd (DEPLOY-1, ADR-019, ADR-030, ADR-038, ADR-060)', () => {
+// the SealedSecrets are sealed for (ADR-028 item 19), so a mismatch breaks decryption with no error at render time.
+describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028)', () => {
   const dir = `${deploy}/argocd`;
   const repoRoot = resolve(deploy, '..');
   const own = readdirSync(dir)
@@ -1617,7 +1617,7 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-019, ADR-030, ADR-038
     }
   });
 
-  it('deploys into bf, creates the namespace itself, prunes and self-heals (ADR-030 item 5)', () => {
+  it('deploys into bf, creates the namespace itself, prunes and self-heals (ADR-026 items 11, 12, 21)', () => {
     for (const { source } of own) {
       assert.match(
         source,
@@ -1628,7 +1628,7 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-019, ADR-030, ADR-038
     }
   });
 
-  it('renders each app with the files its Application lists: the database of the backend, the ingress of ADR-038 with its rate limit, a SHA tag', () => {
+  it('renders each app with the files its Application lists: the database of the backend, the ingress of ADR-027 with its rate limit, a SHA tag', () => {
     const paths: Record<string, string> = { backend: '/api', frontend: '/' };
     for (const { source } of own) {
       const app = nameOf(source) as string;
@@ -1674,7 +1674,7 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-019, ADR-030, ADR-038
     }
   });
 
-  it('keeps image.yaml to the tag alone, which is all the tag job writes (ADR-030)', () => {
+  it('keeps image.yaml to the tag alone, which is all the tag job writes (ADR-026)', () => {
     for (const { source } of own) {
       const text = readFileSync(`${deploy}/apps/${nameOf(source)}/image.yaml`, 'utf8').replace(
         /^\s*#.*$/gm,
@@ -1685,8 +1685,8 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-019, ADR-030, ADR-038
   });
 });
 
-// The two halves of ADR-060 and ADR-061 meet here: what scripts/seal-secret.ts writes is what the chart reads.
-describe('debezium chart (ADR-023, ADR-089, ADR-093, backlog CDC-2)', () => {
+// The two halves of ADR-028 and ADR-018 meet here: what scripts/seal-secret.ts writes is what the chart reads.
+describe('debezium chart (ADR-021, backlog CDC-2)', () => {
   const dbz = `${deploy}/debezium`;
   const renderDbz = (set: string[] = []) =>
     execFileSync(
@@ -1774,7 +1774,7 @@ describe('debezium chart (ADR-023, ADR-089, ADR-093, backlog CDC-2)', () => {
     assert.match(find(output, 'ConfigMap'), /BEGIN CERTIFICATE/);
   });
 
-  it('routes the outbox by its subject column, never creates the publication or a stream (ADR-089)', () => {
+  it('routes the outbox by its subject column, never creates the publication or a stream (ADR-021)', () => {
     for (const line of [
       'debezium.source.publication.autocreate.mode=disabled',
       'debezium.source.heartbeat.action.query=UPDATE public.cdc_heartbeat SET ts = now() WHERE id = 1',
@@ -1797,7 +1797,7 @@ describe('debezium chart (ADR-023, ADR-089, ADR-093, backlog CDC-2)', () => {
   });
 });
 
-describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
+describe('seal-secret output rendered by the chart (ADR-028, ADR-018)', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'charts-test-'));
   after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -1892,8 +1892,8 @@ describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
   });
 });
 
-// The streams of ADR-089 item 5 (NATS-5): the files are the only source, the Job applies them on every sync.
-describe('nats-streams chart (ADR-089 item 5, backlog NATS-5)', () => {
+// The streams of ADR-021 item 16 (NATS-5): the files are the only source, the Job applies them on every sync.
+describe('nats-streams chart (ADR-021 item 16, backlog NATS-5)', () => {
   const dir = `${deploy}/nats-streams`;
   const output = execFileSync('helm', ['template', 'nats-streams', dir, '--namespace', 'bf'], {
     encoding: 'utf8',

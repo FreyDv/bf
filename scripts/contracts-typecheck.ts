@@ -1,11 +1,11 @@
-// CI step of ADR-057: type-check and lint what a backend contract file reaches when a pull request changes only it.
+// CI step of ADR-012: type-check and lint what a backend contract file reaches when a pull request changes only it.
 //
 // `turbo --affected` selects @bf/backend for such a change and nothing else, because backend is not a dependency of
-// frontend or contracts in the Turborepo graph, while packages/contracts/src/generated/server.ts (ADR-035) imports
+// frontend or contracts in the Turborepo graph, while packages/contracts/src/generated/server.ts (ADR-012) imports
 // the DTO files by relative path and both packages compile them, under `verbatimModuleSyntax: true` where the backend
-// has it off. Lint is included because the shared ESLint config is type-aware (ADR-016). Which files count lives in
+// has it off. Lint is included because the shared ESLint config is type-aware (ADR-015). Which files count lives in
 // scripts/lib/backend-contract-files.ts. This step is the selector; the cache sees the DTO files through the `inputs`
-// of these tasks (ADR-058), so the command runs without `--force`.
+// of these tasks (ADR-012), so the command runs without `--force`.
 //
 //   node scripts/contracts-typecheck.ts [--base <ref>] [--root <dir>] [--dry-run]
 //

@@ -142,7 +142,7 @@ describe('compile: a filter that does not fit', () => {
   });
 });
 
-describe('compile: an aliased table (ADR-069)', () => {
+describe('compile: an aliased table (ADR-014)', () => {
   const c = TREE_SCHEMA;
 
   it('writes the table of the schema and then the alias, and the columns with the alias', () => {
@@ -236,7 +236,7 @@ describe('compile: limits (QRY-16)', () => {
 });
 
 describe('QRY-15: no raw SQL', () => {
-  // `sql.identifier` is used for the names of an aliased table only, and they come from the binding (ADR-069).
+  // `sql.identifier` is used for the names of an aliased table only, and they come from the binding (ADR-014).
   it('does not use sql.raw in the entry', () => {
     const dir = join(import.meta.dirname);
     const sources = readdirSync(dir).filter(

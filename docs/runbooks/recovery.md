@@ -1,7 +1,7 @@
 # Runbook: восстановление после потери кластера malinina
 
 Serves: владелец-оператор и агент, действующий за него. Что делать, если кластер `malinina` потерян целиком, и в каком порядке
-(ADR-017 п. 4, backlog RUNBOOK-1).
+(ADR-023 п. 4, backlog RUNBOOK-1).
 
 **Порядок не проверялся восстановлением.** Он собран из записанных шагов и ссылок на их разделы; ни один раз целиком не
 выполнялся. Команды ниже, кроме трёх установочных шагов ArgoCD, не выполнялись: живой кластер, DNS и облачный аккаунт агент не
@@ -20,7 +20,7 @@ backlog и становятся выполнимыми, когда строки 
 | RPO и RTO | **нет записи**: цели не решены, восстановление не проверялось; передано в BACKUP-1 |
 
 Что остаётся вне кластера и нужно для восстановления: репозиторий (публичный, GitHub), менеджер паролей (копия закрытого ключа Sealed
-Secrets, Full-access ключ Spaces, пароль `admin` ArgoCD), образы в GHCR (ADR-026), зона DNS `malinina.ca` и сертификат `malinina-ca`
+Secrets, Full-access ключ Spaces, пароль `admin` ArgoCD), образы в GHCR (ADR-025), зона DNS `malinina.ca` и сертификат `malinina-ca`
 в аккаунте DO (ожидается, что они не зависят от кластера; проверка владельца 1 ниже), `bfdb`, Spaces.
 
 ## Порядок
@@ -56,17 +56,17 @@ Secrets, Full-access ключ Spaces, пароль `admin` ArgoCD), образы
 `kubectl apply -n argocd -f deploy/argocd/sealed-secrets.yaml`, дождаться контроллера, затем **до первого запечатанного секрета** вернуть
 ключи из копии в менеджере паролей и перезапустить контроллер: [malinina-kubernetes.md](malinina-kubernetes.md), «Sealed Secrets»,
 «Восстановление после потери кластера». Если копии нет или она снята до ротации - значения перевыпускаются из первоисточников
-(ADR-020), в том числе ключи Spaces ([spaces.md](spaces.md), «Создать ключ приложения»). Копия ключа в менеджере паролей владельца
+(ADR-028), в том числе ключи Spaces ([spaces.md](spaces.md), «Создать ключ приложения»). Копия ключа в менеджере паролей владельца
 с 2026-11-14 (SEALED-2).
 
 ### 5. Приложения платформы
 
 Каждое - свой Application из `deploy/argocd/`; на новом кластере корневое Application применяется руками один раз
-(`kubectl apply -n argocd -f deploy/argocd/root.yaml -f deploy/argocd/argo-cd.yaml`, порядок - [argocd.md](argocd.md), «Первое применение»), остальные приходят синхронизацией из `deploy/argocd/` (ADR-046).
+(`kubectl apply -n argocd -f deploy/argocd/root.yaml -f deploy/argocd/argo-cd.yaml`, порядок - [argocd.md](argocd.md), «Первое применение»), остальные приходят синхронизацией из `deploy/argocd/` (ADR-026).
 
 | Приложение | Что делать | Состояние на 2026-11-12 |
 |---|---|---|
-| NATS | `deploy/argocd/nats.yaml`, затем стрим `BF` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream»). Диск стрима привязан в git (`deploy/volumes/nats-pv.yaml`, ADR-090): Application `volumes` в волне -1 создаёт PV раньше PVC, и новый кластер подключает тот же диск DO, а не создаёт пустой; так же диски Prometheus и Grafana. Диск DO подключается к одной машине: пока старый кластер держит его, новый под ждёт тома. Порядок переезда не отрепетирован (VOL-2) | файлы есть, на кластере не ставился (NATS-2) |
+| NATS | `deploy/argocd/nats.yaml`, затем стрим `BF` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream»). Диск стрима привязан в git (`deploy/volumes/nats-pv.yaml`, ADR-023): Application `volumes` в волне -1 создаёт PV раньше PVC, и новый кластер подключает тот же диск DO, а не создаёт пустой; так же диски Prometheus и Grafana. Диск DO подключается к одной машине: пока старый кластер держит его, новый под ждёт тома. Порядок переезда не отрепетирован (VOL-2) | файлы есть, на кластере не ставился (NATS-2) |
 | Debezium | перед запуском проверить слот на `bfdb`: слот пережил кластер и копит WAL без предела (`max_slot_wal_keep_size=-1`), пока коннектора нет; запрос - [bfdb-postgres.md](bfdb-postgres.md), Diagnose | нет (CDC-2, CDC-3) |
 | Loki, Grafana, Alloy | Application из OBS-2; чанки в бакете Spaces остаются, ключ Loki из Sealed Secret | нет (OBS-2) |
 | Backend, frontend | приложения `deploy/apps/<app>/` | нет (DEPLOY-1) |
@@ -84,7 +84,7 @@ Secrets, Full-access ключ Spaces, пароль `admin` ArgoCD), образы
 ### 7. Проверка
 
 - `kubectl -n argocd get applications`: все `Synced` и `Healthy`.
-- `curl -sI https://malinina.ca/`: ответ с заголовками из ADR-038 п. 5 (после DEPLOY-1 - страница frontend).
+- `curl -sI https://malinina.ca/`: ответ с заголовками из ADR-027 п. 10, 11 (после DEPLOY-1 - страница frontend).
 - Логи подов `bf` ищутся в Grafana (после OBS-2).
 - Старые ресурсы старого кластера, которые остались и тарифицируются: балансировщик (удаляется ли он вместе с кластером, не проверено;
   `doctl compute load-balancer list`), тома `-retain` (`doctl compute volume list`), записи в firewall базы.
@@ -100,9 +100,9 @@ Secrets, Full-access ключ Spaces, пароль `admin` ArgoCD), образы
 ## Что порядок не закрывает
 
 - Цели RPO и RTO и проверка восстановления `bfdb`: нет записи, BACKUP-1.
-- Реальная репетиция всего порядка: не проводилась. Первая проверка - если кластер придётся пересоздавать (ADR-017, «Revisit when»: неточный
+- Реальная репетиция всего порядка: не проводилась. Первая проверка - если кластер придётся пересоздавать (ADR-023, «Revisit when»: неточный
   runbook - повод его менять).
 - Восстановление данных Spaces и аккаунта DO: вне границы.
 
 Связано: [malinina-kubernetes.md](malinina-kubernetes.md), [bfdb-postgres.md](bfdb-postgres.md), [argocd.md](argocd.md),
-[spaces.md](spaces.md), ADR-017, ADR-019, ADR-020, ADR-038, ADR-045.
+[spaces.md](spaces.md), ADR-023, ADR-026, ADR-027, ADR-028.

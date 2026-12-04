@@ -28,7 +28,7 @@ describe('GET /api/health', () => {
     expect(await response.json()).toEqual({ status: 'ok' });
   });
 
-  // ADR-038: only /api reaches the backend, so the route exists under the prefix and nowhere else.
+  // ADR-027: only /api reaches the backend, so the route exists under the prefix and nowhere else.
   it('does not answer without the /api prefix', async () => {
     const response = await fetch(`${origin}/health`);
 

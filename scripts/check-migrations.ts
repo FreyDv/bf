@@ -1,13 +1,13 @@
-// Migration check of CI (ADR-018, ADR-036, ADR-092 item 7). It runs only when the pull request touches the
+// Migration check of CI (ADR-024, ADR-019 items 22, 23). It runs only when the pull request touches the
 // migrations, a persistence model, drizzle.config.ts or database/schema, and it never needs a credential: the
 // database is a throwaway container.
 //
-// 1. History: no `down` file (ADR-013), no migration of the base branch edited or deleted, every SQL file in the
-//    journal and every journal entry a file, a `*.nTx.sql` file holds one statement of the allowed kinds (ADR-092
+// 1. History: no `down` file (ADR-018), no migration of the base branch edited or deleted, every SQL file in the
+//    journal and every journal entry a file, a `*.nTx.sql` file holds one statement of the allowed kinds (ADR-019
 //    item 5), CONCURRENTLY nowhere else.
 // 2. drizzle-kit (when the repository has apps/backend/drizzle.config.ts): `generate` creates no new file, `check`
 //    passes, database/schema equals `pnpm db:schema` (R24).
-// 3. Database: a container set up like bfdb (ADR-053: one login doadmin, not a superuser, owning the database bf and
+// 3. Database: a container set up like bfdb (ADR-018: one login doadmin, not a superuser, owning the database bf and
 //    its schema app), the runner of apps/backend/scripts/migrate.ts applies the migrations of the base branch, then
 //    those of the pull request, then runs once more and must apply nothing.
 //
@@ -69,12 +69,12 @@ function transactionErrors(name: string, sql: string): string[] {
     return parts.length === 1 && NO_TRANSACTION_STATEMENT.test(parts[0] ?? '')
       ? []
       : [
-          `${name}: a ${CONTRACT.noTransactionSuffix} file holds exactly one CREATE INDEX CONCURRENTLY, DROP INDEX CONCURRENTLY, REINDEX ... CONCURRENTLY or pg_create_logical_replication_slot statement (ADR-092 item 5)`,
+          `${name}: a ${CONTRACT.noTransactionSuffix} file holds exactly one CREATE INDEX CONCURRENTLY, DROP INDEX CONCURRENTLY, REINDEX ... CONCURRENTLY or pg_create_logical_replication_slot statement (ADR-019 item 18)`,
         ];
   }
   return parts.some((part) => CONCURRENTLY.test(part))
     ? [
-        `${name}: CONCURRENTLY cannot run inside the transaction of a migration; put the statement alone in a file named *${CONTRACT.noTransactionSuffix} (ADR-092 item 5)`,
+        `${name}: CONCURRENTLY cannot run inside the transaction of a migration; put the statement alone in a file named *${CONTRACT.noTransactionSuffix} (ADR-019 item 18)`,
       ]
     : [];
 }
@@ -100,14 +100,14 @@ function journalErrors(head: Tree): string[] {
   ];
 }
 
-// What the pull request does to the history: no `down` file (ADR-013 item 4), no change to a migration that `main`
-// already has, because every record in the history is a fact (ADR-013, Consequences), every added file fits the
-// transaction its name implies (ADR-092 item 5), and the journal lists exactly the files.
+// What the pull request does to the history: no `down` file (ADR-019 item 1), no change to a migration that `main`
+// already has, because every record in the history is a fact (ADR-018, Consequences), every added file fits the
+// transaction its name implies (ADR-019 item 18), and the journal lists exactly the files.
 export function plan(base: Tree, head: Tree): Plan {
   const errors: string[] = [];
   for (const name of head.keys()) {
     if (name.endsWith('.sql') && name.split('/').some((part) => DOWN.test(part)))
-      errors.push(`${name}: down migrations are forbidden (ADR-013)`);
+      errors.push(`${name}: down migrations are forbidden (ADR-018)`);
   }
   const baseMigrations = [...base.keys()].filter(isMigration);
   for (const name of baseMigrations) {
@@ -202,7 +202,7 @@ function drizzleErrors(root: string): string[] {
   return errors;
 }
 
-// The image of the clean database is the one `compose.yaml` runs locally (ADR-033): one home for the version.
+// The image of the clean database is the one `compose.yaml` runs locally (ADR-029): one home for the version.
 function postgresImage(root: string): string {
   const match = /^\s+image:\s*(postgres:\S+)\s*$/m.exec(
     readFileSync(`${root}/compose.yaml`, 'utf8'),
@@ -213,7 +213,7 @@ function postgresImage(root: string): string {
 
 const PASSWORD = 'check';
 // What bfdb provides: doadmin is not a superuser (docs/runbooks/bfdb-postgres.md) and owns the database bf and its
-// schema app (ADR-053).
+// schema app (ADR-018).
 const PLATFORM_SQL = `CREATE ROLE doadmin LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS PASSWORD '${PASSWORD}';
 CREATE DATABASE bf OWNER doadmin;`;
 

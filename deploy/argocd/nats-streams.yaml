@@ -1,4 +1,4 @@
-# The JetStream streams BF and CDC (ADR-089 item 5, backlog NATS-5): one JSON file per stream in deploy/nats-streams/streams,
+# The JetStream streams BF and CDC (ADR-021 item 16, backlog NATS-5): one JSON file per stream in deploy/nats-streams/streams,
 # applied by a Job with the nats CLI on every sync (created, or brought to the file; a second run changes nothing). The
 # same files serve compose (`pnpm local:up`). A change of limits or subjects is a change of that file, nothing by hand.
 #

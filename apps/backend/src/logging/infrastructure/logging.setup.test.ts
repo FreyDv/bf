@@ -145,7 +145,7 @@ describe('configureApp logging', () => {
     expect(lines.join('')).not.toContain('input=');
   });
 
-  // ADR-080: the probe path writes no access record, any other path still does.
+  // ADR-026: the probe path writes no access record, any other path still does.
   it('writes no access record for the health probe, and still writes one for another path', async () => {
     const probe = await fetch(`${origin}/api/health`, { headers: { 'x-request-id': PROBE_ID } });
     expect(probe.status).toBe(200);

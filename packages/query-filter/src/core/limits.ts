@@ -1,4 +1,4 @@
-// QRY-16: default limits, which a query may only tighten. They are checked twice (ADR-050): by `toZod` on the
+// QRY-16: default limits, which a query may only tighten. They are checked twice (ADR-014): by `toZod` on the
 // request, so a caller learns about it as a validation error, and again by `compile`, so code that builds a
 // filter by hand cannot skip them. Both use this walker.
 import type { FilterSpec } from './fields.js';

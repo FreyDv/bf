@@ -1,4 +1,4 @@
-// What the GHCR retention keeps (GHCR-1, ADR-074): the plan is pure, so no registry and no network here; the git
+// What the GHCR retention keeps (GHCR-1, ADR-025): the plan is pure, so no registry and no network here; the git
 // history of image.yaml is read from a real throwaway repository.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

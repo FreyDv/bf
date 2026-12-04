@@ -1,4 +1,4 @@
-// Proves scripts/seal-secret.ts (ADR-020, ADR-060): strict reading of the env files, what is handed to kubeseal, what
+// Proves scripts/seal-secret.ts (ADR-028): strict reading of the env files, what is handed to kubeseal, what
 // is written, and that no value leaks into an argument, a message or a file. The unit tests inject a fake kubeseal;
 // one integration test runs the real kubeseal against a throwaway certificate and is skipped without it.
 // Nothing here touches deploy/sealed-secrets/pub-cert.pem or any real secret: every repository is a temp directory

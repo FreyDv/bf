@@ -1,4 +1,4 @@
-// Builds packages/contracts/src/generated/server.ts, the `AppRouter` type the frontend imports (ADR-035).
+// Builds packages/contracts/src/generated/server.ts, the `AppRouter` type the frontend imports (ADR-012).
 // `--check` writes nothing and fails when the committed file differs from what the routers produce.
 import { execFileSync } from 'node:child_process';
 import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

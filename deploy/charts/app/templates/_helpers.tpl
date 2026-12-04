@@ -21,7 +21,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- $repository := required "image.repository is required" .Values.image.repository -}}
 {{- $tag := required "image.tag is required (the commit SHA, deploy/apps/<app>/image.yaml)" .Values.image.tag -}}
 {{- if eq $tag "latest" -}}
-{{- fail "image.tag must be a commit SHA, not latest (ADR-026)" -}}
+{{- fail "image.tag must be a commit SHA, not latest (ADR-025)" -}}
 {{- end -}}
 {{- printf "%s:%s" $repository $tag -}}
 {{- end -}}
@@ -51,7 +51,7 @@ capabilities:
 
 {{- define "app.dbCaDir" -}}/etc/bf/db-ca{{- end -}}
 
-{{/* The names every role secret of a database carries (ADR-061). DATABASE_URL is not one of them: it is never used. */}}
+{{/* The names every role secret of a database carries (ADR-018). DATABASE_URL is not one of them: it is never used. */}}
 {{- define "app.dbKeys" -}}
 DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_SSL_MODE DB_USER DB_PASSWORD
 {{- end -}}
@@ -80,7 +80,7 @@ DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_SSL_MODE DB_USER DB_PASSWORD
 {{- end }}
 {{- end -}}
 
-{{/* Migration Job: the same secret as the Deployment, one database login for both; never envFromSecrets (ADR-061). */}}
+{{/* Migration Job: the same secret as the Deployment, one database login for both; never envFromSecrets (ADR-018). */}}
 {{- define "app.migrationEnvFrom" -}}
 {{- if .Values.secret.encryptedData }}
 - secretRef:
@@ -122,13 +122,13 @@ DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_SSL_MODE DB_USER DB_PASSWORD
 {{/*
 Refuses what cannot work, by key names only (never values). A secret that holds any DB_* key must hold all seven of
 "app.dbKeys"; with the migration on, `secret` is a database secret by definition.
-A database secret and the migration both need the CA (ADR-053 item 5, ADR-061).
+A database secret and the migration both need the CA (ADR-018 item 8).
 */}}
 {{- define "app.validate" -}}
 {{- $migration := .Values.migration.enabled -}}
 {{- if $migration -}}
 {{- if not .Values.secret.encryptedData -}}
-{{- fail "migration.enabled requires secret.encryptedData: the database secret of the Deployment and the migration Job (ADR-061)" -}}
+{{- fail "migration.enabled requires secret.encryptedData: the database secret of the Deployment and the migration Job (ADR-018)" -}}
 {{- end -}}
 {{- end -}}
 {{- $entries := list (dict "label" "secret.encryptedData" "data" (.Values.secret.encryptedData | default dict) "forced" $migration) -}}
@@ -161,7 +161,7 @@ A database secret and the migration both need the CA (ADR-053 item 5, ADR-061).
 {{- end -}}
 {{- end -}}
 {{- if and $needCa (not .Values.dbCa.pem) -}}
-{{- fail "dbCa.pem is required when the application has database secrets or the migration is on: the PEM text of the DigitalOcean CA (ADR-053 item 5, ADR-061)" -}}
+{{- fail "dbCa.pem is required when the application has database secrets or the migration is on: the PEM text of the DigitalOcean CA (ADR-018 item 8)" -}}
 {{- end -}}
 {{- end -}}
 

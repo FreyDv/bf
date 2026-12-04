@@ -1,6 +1,6 @@
 // Reads the ArgoCD Applications in deploy/argocd/ that install a third-party Helm chart, and renders that chart
-// with the Application's own pinned version and values: inline `valuesObject` (ADR-045) or, for a multi-source
-// Application, `helm.valueFiles` of the form `$ref/<path>` that point into this repository (ADR-046). There is no
+// with the Application's own pinned version and values: inline `valuesObject` (ADR-028) or, for a multi-source
+// Application, `helm.valueFiles` of the form `$ref/<path>` that point into this repository (ADR-026). There is no
 // YAML parser in the repository and a new dependency needs an ADR, so the Application is read by its fixed layout
 // (the chart source first, the `ref` source after it) and a file that departs from it fails loudly instead of being
 // half understood.
@@ -83,7 +83,7 @@ export function readChartApplications(dir: string): ChartApplication[] {
     if (!/^kind: Application$/m.test(source) || !/^\s*chart: /m.test(source)) continue;
     const version = scalar(source, 'targetRevision', file);
     if (!/^\d+\.\d+\.\d+$/.test(version)) {
-      throw new Error(`${file}: targetRevision \`${version}\` is not an exact version (ADR-005)`);
+      throw new Error(`${file}: targetRevision \`${version}\` is not an exact version (ADR-006)`);
     }
     const destination = blockUnder(source, 'destination');
     const values = blockUnder(source, 'valuesObject') ?? '';
@@ -93,7 +93,7 @@ export function readChartApplications(dir: string): ChartApplication[] {
     if (!destination) throw new Error(`${file}: no \`destination:\` block found`);
     if (!values && valueFiles.length === 0) {
       throw new Error(
-        `${file}: neither \`valuesObject:\` nor \`valueFiles:\` found (ADR-045, ADR-046)`,
+        `${file}: neither \`valuesObject:\` nor \`valueFiles:\` found (ADR-028, ADR-026)`,
       );
     }
     const name = scalar(source.slice(source.indexOf('metadata:')), 'name', file);

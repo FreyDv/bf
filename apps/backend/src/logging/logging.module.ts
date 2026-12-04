@@ -28,7 +28,7 @@ import { LOGGER, REQUEST_CONTEXT } from './public/logging.tokens.js';
 })
 class LoggingCoreModule {}
 
-// A technical module (ADR-070): infrastructure only, no domain, no capability spec. It gives the rest of the backend
+// A technical module (ADR-016): infrastructure only, no domain, no capability spec. It gives the rest of the backend
 // the Logger port and the read-only request context by token; the library stays here.
 @Global()
 @Module({

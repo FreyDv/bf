@@ -1,4 +1,4 @@
-// The pnpm install of CI and the images (CI-3, ADR-072): the pin is read from package.json and a tarball whose hash
+// The pnpm install of CI and the images (CI-3, ADR-006): the pin is read from package.json and a tarball whose hash
 // differs is never installed. npm is faked; no network.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

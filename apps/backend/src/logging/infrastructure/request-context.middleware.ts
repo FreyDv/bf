@@ -13,7 +13,7 @@ export function resolveCorrelationId(header: string | string[] | undefined): str
 
 /**
  * Opens the request context and echoes the id. Plain Node types, not Express's: it is registered with `app.use` before
- * everything Nest and tRPC mount, so the context is open for all of them (ADR-070).
+ * everything Nest and tRPC mount, so the context is open for all of them (ADR-016).
  */
 export function requestContextMiddleware(context: AsyncLocalRequestContext) {
   return (req: IncomingMessage, res: ServerResponse, next: () => void): void => {

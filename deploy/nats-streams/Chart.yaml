@@ -1,5 +1,5 @@
 apiVersion: v2
 name: nats-streams
-description: The JetStream streams BF and CDC of this repository, created or updated by a Job on every sync (ADR-089 item 5, NATS-5).
+description: The JetStream streams BF and CDC of this repository, created or updated by a Job on every sync (ADR-021 item 16, NATS-5).
 type: application
 version: 0.1.0

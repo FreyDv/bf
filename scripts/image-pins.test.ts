@@ -1,4 +1,4 @@
-// Image pins (IMG-1, ADR-076): the check without network, and the bump against a fake registry.
+// Image pins (IMG-1, ADR-025): the check without network, and the bump against a fake registry.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

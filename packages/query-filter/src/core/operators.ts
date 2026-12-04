@@ -1,4 +1,4 @@
-// The operator table of ADR-024 / QRY-2. In code an operator is written `Op.<name>`, because `in` is a
+// The operator table of ADR-014 / QRY-2. In code an operator is written `Op.<name>`, because `in` is a
 // reserved word in JavaScript; on the wire it is the plain string.
 
 export type Operator =

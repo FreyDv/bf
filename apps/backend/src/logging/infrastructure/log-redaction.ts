@@ -1,4 +1,4 @@
-// Names whose value never reaches the log (ADR-032 item 4, ADR-043 item 7.3, ERR-6).
+// Names whose value never reaches the log (ADR-016 item 12, ERR-6).
 export const REDACTED_FIELDS = [
   'phone',
   'address',
@@ -20,7 +20,7 @@ export const REDACT_PATHS: string[] = REDACTED_FIELDS.flatMap((name) =>
   /^[A-Za-z_$][\w$]*$/.test(name) ? [name, `*.${name}`] : [`["${name}"]`, `*["${name}"]`],
 );
 
-// A signed link of Spaces (ADR-042, S3 query signing) carries its credential in the query string; whoever holds the
+// A signed link of Spaces (ADR-033, S3 query signing) carries its credential in the query string; whoever holds the
 // link holds the object until it expires. A link is logged as a string (a URL field, pino-http's req.url, a message),
 // where a field name cannot reach it, so every written line is masked: the parameter stays, its value does not.
 export const SIGNED_LINK_PARAMETERS = [

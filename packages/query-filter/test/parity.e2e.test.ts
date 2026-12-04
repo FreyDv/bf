@@ -1,5 +1,5 @@
 // What `toZod(S)` accepts, `compile` accepts, and the other way round on the limits: the schema and the compiler
-// read the same spec and the same limit code (ADR-050 item 6).
+// read the same spec and the same limit code (ADR-014 item 21).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { userFilter } from '../src/core/fixtures.js';
 import { compile } from '../src/drizzle/index.js';

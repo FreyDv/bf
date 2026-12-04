@@ -1,10 +1,10 @@
 name: ghcr-retention
 
-# ADR-074 (GHCR-1), ADR-026 item 7: deletes old image versions of bf-<app> in GHCR. Keeps the tag of
+# ADR-025 items 21, 22 (GHCR-1): deletes old image versions of bf-<app> in GHCR. Keeps the tag of
 # deploy/apps/<app>/image.yaml, the last 20 tags of its history (rollback by revert), everything younger than 30 days
 # and what a kept image index points at (scripts/ghcr-retention.ts). The scheduled run deletes; a manual run only
 # prints the plan unless `apply` is set. Separate from `ci.yml`: the one job here holds `packages: write`, the
-# exception to ADR-026 item 3 that ADR-074 records.
+# exception to ADR-025 item 4 that the same record makes.
 on:
   schedule:
     # Sunday 06:00 UTC.

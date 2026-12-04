@@ -1,9 +1,9 @@
-# Debezium Server (ADR-023, ADR-089, backlog CDC-2): reads the slot of bfdb and writes the outbox to the stream BF and
+# Debezium Server (ADR-021, backlog CDC-2): reads the slot of bfdb and writes the outbox to the stream BF and
 # every other published table to CDC. One source: the chart deploy/debezium of this repository, its settings file and
 # its values and the SealedSecret deploy/debezium/secret.yaml. The pod carries the label NATS's NetworkPolicy admits
-# (ADR-081). One replica since CDC-3; the alert cdc-heartbeat-stale watches its delivery.
+# (ADR-022). One replica since CDC-3; the alert cdc-heartbeat-stale watches its delivery.
 #
-# Pruned and self-healed like the apps (ADR-030 item 5): everything it deploys is in deploy/debezium, and the position
+# Pruned and self-healed like the apps (ADR-026 items 11, 12, 21): everything it deploys is in deploy/debezium, and the position
 # lives in the slot and the offsets table, not in an object of the cluster.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

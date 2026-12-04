@@ -19,8 +19,8 @@ These are the ones a session breaks most easily:
    `[NEEDS CLARIFICATION|DECISION|INPUT|ASSET: ...]` marker; `## Open questions` says "None known." or the spec
    is not ready. The marker forms and the headings are syntax: never translated or reworded.
 3. **Decisions** (R5-R7): a contestable, re-litigable choice is an ADR (technical) or BDR (business) in
-   `docs/decision-records/`, MADR form from `_template.md`, with `## Revisit when` filled; an Accepted record is
-   never edited into a different decision - supersede it; every record is listed in its stream's `README.md`.
+   `docs/decision-records/`, MADR form from `_template.md`, with `## Revisit when` filled; an ADR is edited in place
+   when its decision changes (one record per topic, ADR-001 item 8), a BDR is superseded, never edited; every record is listed in its stream's `README.md`.
 4. **Living documents** (R4, R18): update in place; no change-log sections in specs or docs; history goes to git
    and to `CHANGELOG.md` under `## Unreleased` - never a version heading or a version bump in a PR.
 5. **Backlog** (R15): every row has `source`, `owner` role, persona, `why` and a definition of done; a closed row is
@@ -30,7 +30,7 @@ These are the ones a session breaks most easily:
    exist - land it at its taxonomy home.
 7. **Vendored standard files are read-only**: anything the manifest marks `copy` and `docs/standards/vendor/**`.
    A deliberate change is a manifest `exceptions` entry with a reason, not a silent edit.
-8. **Supply chain** (R21, ADR-005): exact pins, a committed lockfile, a 7-day cooldown; workflow actions pinned by
+8. **Supply chain** (R21, ADR-006): exact pins, a committed lockfile, a 7-day cooldown; workflow actions pinned by
    digest; never `latest`.
 9. **Integration** (R23, ADR-003): base every branch on `main`, update by rebase, land by squash-merge; never
    force-push a shared branch.

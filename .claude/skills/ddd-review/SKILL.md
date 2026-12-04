@@ -14,7 +14,7 @@ checklist AIP-6 in `.claude/rules/ai-protocol.md`. List first, fix after; do not
    finding (blocker).
 3. Walk checklist items 1-9 of AIP-6 over every changed file; cite the rule ID for each finding. In every
    changed `*.router.ts`, each procedure declares `output` from a `*.response.dto.ts` (AIP-6 item 6,
-   ADR-050 item 10); a procedure without it is a blocker.
+   ADR-014 item 9); a procedure without it is a blocker.
 4. Report a table `file | rule ID | finding | fix | severity` (`blocker` = MUST/MUST NOT broken or a gate
    failed; `advice` = SHOULD/AVOID). A diff with no blockers and green gates passes.
 5. Fix the blockers, re-run step 2, then hand over to `pre-pr-review`.

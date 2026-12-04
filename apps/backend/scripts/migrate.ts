@@ -1,12 +1,12 @@
-// The migration runner (ADR-092 item 4): `pnpm db:migrate`, run by the migration Job as the one login doadmin
-// (ADR-053). Node runs this file without a build step (erasable TypeScript only).
+// The migration runner (ADR-019 items 14-17, 20, 21): `pnpm db:migrate`, run by the migration Job as the one login doadmin
+// (ADR-018). Node runs this file without a build step (erasable TypeScript only).
 //
 // 1. One session holds pg_advisory_lock for the whole run, so two Jobs never apply at once; the second waits.
 // 2. migrations.history (name, sha256, applied_at) records every applied file. A file in the history with another
-//    sha256 stops the run: an applied migration is a fact, never edited (ADR-013).
+//    sha256 stops the run: an applied migration is a fact, never edited (ADR-018).
 // 3. Files run in the order of meta/_journal.json. A plain file is one transaction (its statements split at drizzle's
 //    `--> statement-breakpoint`, then the history row). A `*.nTx.sql` file holds exactly one statement and runs
-//    without a transaction (ADR-092 item 5), then the history row.
+//    without a transaction (ADR-019 item 18), then the history row.
 // 4. Every file of repeatable/ runs after the migrations, each in one transaction, on every run; no hash is kept.
 //
 // The session's search_path is public: drizzle-kit qualifies every table outside public, so an unqualified name in a
@@ -103,7 +103,7 @@ export function plan(
     }
     if (migration.noTransaction && nonTransactionStatements(migration.sql).length !== 1) {
       problems.push(
-        `${migration.name}: a ${NO_TRANSACTION}.sql file holds exactly one statement (ADR-092 item 5)`,
+        `${migration.name}: a ${NO_TRANSACTION}.sql file holds exactly one statement (ADR-019 item 18)`,
       );
     }
     return { kind: 'apply', migration };
@@ -198,7 +198,7 @@ export async function run(client: pg.Client, dir: string, log: Log = () => {}): 
   }
 }
 
-/** The connection of the runner: the DB_* settings (ADR-061) with the search_path public. */
+/** The connection of the runner: the DB_* settings (ADR-018) with the search_path public. */
 export function connectionString(env: NodeJS.ProcessEnv): string {
   const config = readDbConfig(env);
   return buildConnectionUrl({ ...config, schema: 'public' });

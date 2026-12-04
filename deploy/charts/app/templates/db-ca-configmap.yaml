@@ -7,10 +7,10 @@ metadata:
   labels:
     {{- include "app.labels" . | nindent 4 }}
   annotations:
-    # Wave -1, with the secrets: the migration Job (wave 0) mounts it (ADR-047).
+    # Wave -1, with the secrets: the migration Job (wave 0) mounts it (ADR-026).
     argocd.argoproj.io/sync-wave: "-1"
 data:
-  # A public certificate, not a secret (ADR-053 item 5).
+  # A public certificate, not a secret (ADR-018 item 8).
   ca.crt: |
     {{- .Values.dbCa.pem | trim | nindent 4 }}
 {{- end }}

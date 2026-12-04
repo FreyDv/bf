@@ -1,5 +1,5 @@
 // Installs the pnpm that package.json pins, after checking the tarball against the hash pinned next to the version
-// (CI-3, ADR-072). `packageManager` is the one home of both (R4): `pnpm@<version>+sha512.<hex>`, the corepack format,
+// (CI-3, ADR-006). `packageManager` is the one home of both (R4): `pnpm@<version>+sha512.<hex>`, the corepack format,
 // which pnpm itself accepts. Node 26 does not bundle corepack, so this does what corepack would.
 //
 //   node scripts/install-pnpm.ts [--root <dir with package.json>] [--dry-run]

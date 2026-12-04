@@ -49,7 +49,7 @@ const isSslMode = (value: string): value is SslMode =>
   (SSL_MODES as readonly string[]).includes(value);
 
 /**
- * Reads the connection settings from environment variables (ADR-061). Reports every missing or invalid name
+ * Reads the connection settings from environment variables (ADR-018). Reports every missing or invalid name
  * in one error so a broken deployment is fixed in one round, and never prints a value.
  */
 export function readDbConfig(env: Env): DbConfig {

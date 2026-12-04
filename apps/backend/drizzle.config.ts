@@ -1,4 +1,4 @@
-// drizzle-kit (ADR-092 items 2-3): the schema is TypeScript, the migrations are generated into ./migrations and
+// drizzle-kit (ADR-019 items 9-11): the schema is TypeScript, the migrations are generated into ./migrations and
 // applied by our own runner (scripts/migrate.ts), never by `drizzle-kit migrate` or `push`. No database connection:
 // generate, check and export read the files only. The schemas migrations and debezium are SQL of custom migrations
 // and stay outside the snapshot.

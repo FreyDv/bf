@@ -1,5 +1,5 @@
 # A Sync hook: runs on every sync of this Application, that is on every change of the stream files; a failure marks
-# the sync failed (ADR-089 item 5, NATS-5).
+# the sync failed (ADR-021 item 16, NATS-5).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -14,7 +14,7 @@ spec:
   template:
     metadata:
       labels:
-        # The label the NetworkPolicy of nats admits (deploy/argocd/nats.yaml, ADR-081).
+        # The label the NetworkPolicy of nats admits (deploy/argocd/nats.yaml, ADR-022).
         app.kubernetes.io/name: nats-streams
     spec:
       restartPolicy: Never

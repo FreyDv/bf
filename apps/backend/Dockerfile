@@ -1,11 +1,11 @@
-# ADR-027: context is the monorepo root (`docker build -f apps/backend/Dockerfile .`); one image for every
+# ADR-025: context is the monorepo root (`docker build -f apps/backend/Dockerfile .`); one image for every
 # backend entry point, the process is chosen by the command in the Helm values (ADR-008).
 # The tag matches .nvmrc; the digest is what pins it. `pnpm image:pins bump` refreshes the digest after the 7-day
-# cooldown (ADR-005, ADR-076); `pnpm image:pins check` in CI keeps the tag equal to .nvmrc.
+# cooldown (ADR-006, ADR-025); `pnpm image:pins check` in CI keeps the tag equal to .nvmrc.
 FROM node:26.13.0-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072 AS base
 WORKDIR /repo
 # Tool versions come from package.json so that they have one home (R4). Node 26 does not bundle corepack, so the
-# script installs pnpm and checks the hash pinned in `packageManager` (CI-3, ADR-072).
+# script installs pnpm and checks the hash pinned in `packageManager` (CI-3, ADR-006).
 COPY package.json scripts/install-pnpm.ts ./
 RUN node install-pnpm.ts \
  && npm install --global "turbo@$(node -p "require('./package.json').devDependencies.turbo")"
@@ -30,10 +30,10 @@ WORKDIR /app
 COPY --from=build --chown=node:node /prod/backend/package.json ./package.json
 COPY --from=build --chown=node:node /prod/backend/node_modules ./node_modules
 COPY --from=build --chown=node:node /prod/backend/dist ./dist
-# What the migration Job runs (ADR-092 item 4): the runner with node directly, no build step (Node 26 strips the
+# What the migration Job runs (ADR-019 items 14-17, 20, 21): the runner with node directly, no build step (Node 26 strips the
 # types), and the migrations it applies.
 COPY --from=build --chown=node:node /repo/apps/backend/scripts ./scripts
 COPY --from=build --chown=node:node /repo/apps/backend/migrations ./migrations
 USER node
-# `node` directly, not `pnpm start`: SIGTERM must reach the process (ADR-027). No HEALTHCHECK: probes are in the chart (ADR-019).
+# `node` directly, not `pnpm start`: SIGTERM must reach the process (ADR-025). No HEALTHCHECK: probes are in the chart (ADR-026).
 CMD ["node", "dist/main.js"]

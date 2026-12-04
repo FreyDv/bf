@@ -1,6 +1,6 @@
 // `helm lint` and `helm template` for the shared chart with every fixture, for every application under deploy/apps
 // and for the chart of Debezium (deploy/debezium), and `helm template` for every third-party chart an Application in
-// deploy/argocd installs, at its pinned version and with its inline values (ADR-019, ADR-045). Helm is a local
+// deploy/argocd installs, at its pinned version and with its inline values (ADR-026, ADR-028). Helm is a local
 // requirement (AGENTS.md).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -50,7 +50,7 @@ for (const { name, values } of cases) {
   }
 }
 
-// The charts of this repository with one value set each: Debezium Server (ADR-023) and the streams (NATS-5).
+// The charts of this repository with one value set each: Debezium Server (ADR-021) and the streams (NATS-5).
 for (const name of ['debezium', 'nats-streams']) {
   const dir = `${deploy}/${name}`;
   for (const args of [
@@ -88,7 +88,7 @@ for (const app of applications) {
   }
 }
 
-// Every encryptedData value of an application is kubeseal ciphertext, never plaintext (ADR-060).
+// Every encryptedData value of an application is kubeseal ciphertext, never plaintext (ADR-028).
 const sealed = checkAll(resolve(deploy, '..'));
 if (sealed.errors.length > 0) {
   failed += 1;

@@ -1,6 +1,6 @@
 ---
 name: backlog-burndown
-description: Use when the owner wants to work the backlog down item by item - "close the backlog", "take the next item", "разгреби бэклог", "закрой следующий пункт". Opus orchestrates, Sonnet agents research and build through two workflows (at most 5 agents at once); every technical decision goes to the owner with options and a recommendation before it is taken (ADR-087), and each item lands in main as its own squash-merged PR, merged by the agent on green CI, before the next one starts.
+description: Use when the owner wants to work the backlog down item by item - "close the backlog", "take the next item", "разгреби бэклог", "закрой следующий пункт". Opus orchestrates, Sonnet agents research and build through two workflows (at most 5 agents at once); every technical decision goes to the owner with options and a recommendation before it is taken (ADR-005), and each item lands in main as its own squash-merged PR, merged by the agent on green CI, before the next one starts.
 ---
 
 # backlog-burndown
@@ -9,13 +9,13 @@ One item at a time, fully closed, then the next. You (the main session) are the 
 must run on Opus; every worker is a Sonnet agent inside `.claude/workflows/backlog-prepare.js` and
 `.claude/workflows/backlog-execute.js`, which cap themselves at 5 concurrent agents.
 
-**Who decides (ADR-087).** The owner decides every choice - technical ones included. You bring
+**Who decides (ADR-005).** The owner decides every choice - technical ones included. You bring
 each one before it is taken: the fork in plain words, the options with their cost, and your
 recommendation worded so that "yes" accepts it. Then wait; nothing is built on a choice the owner
 has not answered. Facts are yours to find (Sonnet agents, the repo, the docs) - never ask the owner
 for a fact. Record each answer where it belongs, an ADR with "Decided by: владелец" and the owner's
 words. A deferral ("decide later") is an answer: record it as a `[NEEDS DECISION]` marker or a
-backlog row, never drop it. Push, PR and the squash-merge on green CI stay yours (ADR-063 item 1).
+backlog row, never drop it. Push, PR and the squash-merge on green CI stay yours (ADR-005 item 6).
 
 Talk to the owner in Russian. Files follow AGENTS.md "Working language".
 
@@ -52,7 +52,7 @@ When it returns, read `brief` and `critique` yourself:
 
 ## Step 3 - Grill the owner (drill-me)
 
-Every entry of `brief.decisions` (after step 2's fixes) goes to the owner (ADR-087). If the list is
+Every entry of `brief.decisions` (after step 2's fixes) goes to the owner (ADR-005). If the list is
 empty, skip to step 5.
 
 Invoke the `drill-me` skill. The design tree is those decisions;
@@ -91,7 +91,7 @@ For interview-driven items (PERSONAS-1, PRODUCT-1, SPEC-1) run the owning skill
 (`personas-write`, `product-write`, `bdr-write`, `spec-specify`) here in the main session -
 the owner's words go in, not a draft - and use `mode: "review-only"` in step 6.
 
-The cluster is not production yet (ADR-059): the agent runs `kubectl`, `helm`, `argocd`,
+The cluster is not production yet (ADR-005): the agent runs `kubectl`, `helm`, `argocd`,
 `kubeseal` and `doctl kubernetes|registry` itself, without asking. Desired state still goes in as
 files through GitOps; direct commands are for diagnosis, bootstrap and verification. A remote DB,
 new paid DO resources and the rest of the DO account stay off limits; anything the owner must run
@@ -119,8 +119,8 @@ the owner relies on; an agent's "passed" is a claim until you saw it.
 
 In Russian, short: what changed (owner's decision -> file), checks you saw pass, what was not
 verified, backlog rows filed, `advice` worth their attention. A choice the build forced that the
-owner has not answered is not reported here as done - stop and take it to them (ADR-087). Otherwise
-go on to step 8 without asking (ADR-063 item 1).
+owner has not answered is not reported here as done - stop and take it to them (ADR-005). Otherwise
+go on to step 8 without asking (ADR-005 item 6).
 
 ## Step 8 - Push and PR
 
@@ -144,13 +144,13 @@ Right before merging, check what failed - the owner asked for this in place of t
    `gh run view <id> --log-failed` and fix it first, in this branch when it is caused here, otherwise as
    its own pull request (`image-pins` failing means a digest bump is due: `pnpm image:pins bump`).
 
-Then, every check green -> merge it yourself: `gh pr merge <n> --squash` (ADR-003, ADR-063).
+Then, every check green -> merge it yourself: `gh pr merge <n> --squash` (ADR-003, ADR-005).
 Never on a red or unfinished check, never `--delete-branch`, never `--admin` (AGENTS.md red
 flag 7). Then
 `git switch main && git pull --ff-only`.
 
 For items whose DoD is a state in the cluster (synced ArgoCD app, running pod), verify it after
-the merge yourself on the cluster (ADR-059); a miss reopens the row or files a new one.
+the merge yourself on the cluster (ADR-005); a miss reopens the row or files a new one.
 
 ## Step 10 - Next
 

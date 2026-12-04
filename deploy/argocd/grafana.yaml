@@ -1,11 +1,11 @@
-# Grafana (ADR-083, backlog MON-1): the one Grafana of the cluster, for metrics now and logs after OBS-2. It draws the
+# Grafana (ADR-017, backlog MON-1): the one Grafana of the cluster, for metrics now and logs after OBS-2. It draws the
 # graphs and, with the rules in its values file, sends the alerts to Telegram; it stores no metrics itself. The root
 # Application (root.yaml) reads this directory of `main`, so merging this file creates the Application.
 #
 # Chart grafana-community/grafana 14.4.1 (appVersion 13.3.1) was published 2026-11-10 and passed the 7 full days of
-# ADR-005 on 2026-11-17; it is the newest version past the window (14.4.2 is from 2026-11-16). The chart moved to the
+# ADR-006 on 2026-11-17; it is the newest version past the window (14.4.2 is from 2026-11-16). The chart moved to the
 # `grafana-community` repository (https://github.com/grafana-community/helm-charts); the old `grafana` repository stops at
-# 10.5.15. No digest is pinned for a third-party chart (ADR-076 covers only our own Dockerfiles).
+# 10.5.15. No digest is pinned for a third-party chart (ADR-025 covers only our own Dockerfiles).
 #
 # Three sources, one Application:
 # - the chart, with the values of deploy/monitoring/grafana-values.yaml (datasource, dashboard, alert rules, contact
@@ -16,9 +16,9 @@
 #   "Мониторинг"): until the file exists this source has no path and the sync fails, so Grafana never starts without
 #   its secret.
 #
-# Public at https://log.malinina.ca (ADR-083, which supersedes ADR-043 item 5): a login only through Google, one allowed
+# Public at https://log.malinina.ca (ADR-017): a login only through Google, one allowed
 # user, no sign-up. The name is the Helm release; the SealedSecret is sealed for exactly the name `grafana-env` and the
-# namespace `monitoring` (strict scope, ADR-060 item 7).
+# namespace `monitoring` (strict scope, ADR-028 item 19).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

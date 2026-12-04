@@ -1,4 +1,4 @@
-# Debezium Server on the cluster (ADR-023, ADR-089, ADR-093). One environment (ADR-038), so these are the values of the
+# Debezium Server on the cluster (ADR-021). One environment (ADR-027), so these are the values of the
 # cluster; compose.yaml runs the same settings file locally.
 
 # On since CDC-3 (2026-12-04): the slot, the publication and the offsets table are on bfdb (the migration Job,
@@ -8,11 +8,11 @@ replicas: 1
 
 image:
   repository: quay.io/debezium/server
-  # Pinned by digest (ADR-005); 3.7.0.Final was published 2026-11-06, past the 7-day cooldown.
+  # Pinned by digest (ADR-006); 3.7.0.Final was published 2026-11-06, past the 7-day cooldown.
   tag: 3.7.0.Final
   digest: sha256:f66869737e4dad136f75c5a5ada2211491e9c8296af98a3d56b79a6d56c386d7
 
-# bfdb over its private host, as doadmin, the one login (ADR-053, ADR-089 item 9); the certificate names the private
+# bfdb over its private host, as doadmin, the one login (ADR-018, ADR-021 item 12); the certificate names the private
 # host, so verify-full holds (runbook bfdb-postgres.md).
 database:
   host: private-bfdb-do-user-48015624-0.i.db.ondigitalocean.com

@@ -1,14 +1,14 @@
-# Application backend (DEPLOY-1, ADR-019, ADR-030, ADR-038). The root Application syncs this file, so merging it deploys
+# Application backend (DEPLOY-1, ADR-026, ADR-027). The root Application syncs this file, so merging it deploys
 # the app. One source: the shared chart of this repository with the value files of the app; image.yaml is the tag the
 # bot commits after every publish, so a rollout is a commit to main and a rollback is a revert of that commit.
 # The backend answers on /api of malinina.ca and reads bfdb as doadmin (DEPLOY-2): secrets.yaml, the CA and the
 # migration Job, which runs before every rollout.
 #
 # The name is the Helm release and must equal the directory in apps/ and deploy/apps/: the SealedSecrets of the
-# app are sealed for exactly that name and namespace (strict scope, ADR-060 item 7). secrets.yaml does not exist
+# app are sealed for exactly that name and namespace (strict scope, ADR-028 item 19). secrets.yaml does not exist
 # until the app has a secret, hence ignoreMissingValueFiles. The paths are relative to the chart path.
 #
-# Unlike the infrastructure Applications, these prune and self-heal (ADR-030 item 5): the app is wholly described
+# Unlike the infrastructure Applications, these prune and self-heal (ADR-026 items 11, 12, 21): the app is wholly described
 # in deploy/, and a hand edit in the cluster is drift that Git must win against.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

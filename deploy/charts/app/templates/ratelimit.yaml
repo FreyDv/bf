@@ -14,7 +14,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "-1"
 spec:
   # Per client IP and per Traefik replica: in memory of each pod, so N replicas let a client through about N times the
-  # rate (ADR-037).
+  # rate (ADR-030).
   rateLimit:
     average: {{ int $rl.average }}
     burst: {{ int $rl.burst }}
@@ -22,7 +22,7 @@ spec:
     sourceCriterion:
       ipStrategy:
         # The rightmost X-Forwarded-For entry: the one the DigitalOcean balancer appended. Traefik takes the header
-        # only from the balancer's VPC (forwardedHeaders.trustedIPs, ADR-038 item 6), so a client cannot choose it by
+        # only from the balancer's VPC (forwardedHeaders.trustedIPs, ADR-027 items 12, 13), so a client cannot choose it by
         # sending its own X-Forwarded-For; whatever it sends stands to the left. The check on the cluster: runbook
         # malinina-kubernetes.md, "Лимит частоты".
         depth: 1

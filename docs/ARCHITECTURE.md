@@ -4,7 +4,7 @@
 
 ## Overview
 
-Кода и технологического стека пока нет (ADR-006). Известна только форма: любой backend строится как Domain-Driven Hexagon по правилам [`.claude/rules/architecture-rules.md`](../.claude/rules/architecture-rules.md). Первая диаграмма (контекст и контейнеры) появится вместе со стековыми ADR (backlog STACK-1).
+Кода и технологического стека пока нет (ADR-001). Известна только форма: любой backend строится как Domain-Driven Hexagon по правилам [`.claude/rules/architecture-rules.md`](../.claude/rules/architecture-rules.md). Первая диаграмма (контекст и контейнеры) появится вместе со стековыми ADR (backlog STACK-1).
 
 ## Diagrams - the C4 model
 
@@ -21,7 +21,7 @@
 
 ## Boundaries and invariants
 
-Уже решённые границы (ADR-002): зависимости направлены внутрь; домен свободен от фреймворков и ввода-вывода; модули общаются через публичные фасады, порты или сообщения, не через внутренности; проверка границ - `.dependency-cruiser.mjs`, шаг CI `boundaries` (ENF-1, ADR-014). Остальные - в стековых ADR.
+Уже решённые границы (ADR-002): зависимости направлены внутрь; домен свободен от фреймворков и ввода-вывода; модули общаются через публичные фасады, порты или сообщения, не через внутренности; проверка границ - `.dependency-cruiser.mjs`, шаг CI `boundaries` (ENF-1, ADR-013). Остальные - в стековых ADR.
 
 ## Data
 
@@ -33,8 +33,8 @@
 
 ## Runtime and deploy
 
-Одно окружение `production` в кластере `malinina`, namespace `bf`; один хост, `/` во frontend и `/api` в backend; ingress - Traefik; TLS завершается на балансировщике DO. Решения и причины: [ADR-038](decision-records/adr/ADR-038-environments-ingress-edge-bot.md), [ADR-037](decision-records/adr/ADR-037-security-baseline.md), [ADR-019](decision-records/adr/ADR-019-deployment-helm-argocd.md). Traefik в кластере работает (с 2026-11-14), приложений за ним ещё нет (backlog DEPLOY-1).
+Одно окружение `production` в кластере `malinina`, namespace `bf`; один хост, `/` во frontend и `/api` в backend; ingress - Traefik; TLS завершается на балансировщике DO. Решения и причины: [ADR-027](decision-records/adr/ADR-027-environments-and-ingress.md), [ADR-030](decision-records/adr/ADR-030-security-baseline.md), [ADR-026](decision-records/adr/ADR-026-deployment.md). Traefik в кластере работает (с 2026-11-14), приложений за ним ещё нет (backlog DEPLOY-1).
 
 ## Key decisions
 
-[ADR](decision-records/adr/README.md): ADR-002 (Domain-Driven Hexagon), ADR-003 (ветвление), ADR-005 (зависимости), ADR-006 (чистый лист). Не пересказывать здесь - ссылаться.
+[ADR](decision-records/adr/README.md): ADR-002 (Domain-Driven Hexagon), ADR-003 (ветвление), ADR-006 (зависимости), ADR-001 (чистый лист). Не пересказывать здесь - ссылаться.

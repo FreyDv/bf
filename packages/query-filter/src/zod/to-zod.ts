@@ -79,7 +79,7 @@ const fieldSchema = (field: FieldSpec): z.ZodType => {
   if (isValueField(field)) return condition(field);
   const related = nodeSchema(field.spec);
   if (field.kind === 'relation-one') return related;
-  // `some`, `none`, `every`: exactly one (ADR-024 item 6).
+  // `some`, `none`, `every`: exactly one (ADR-014 items 4, 5).
   return z
     .strictObject({ some: related.optional(), none: related.optional(), every: related.optional() })
     .refine((value) => Object.values(value).filter((entry) => entry !== undefined).length === 1, {

@@ -1,4 +1,4 @@
-// The tables of the toolkit tests, in a schema of their own (ADR-071), and the bindings of the shared
+// The tables of the toolkit tests, in a schema of their own (ADR-015), and the bindings of the shared
 // specs. The foreign keys a relation filter uses are indexed (QRY-11).
 import { eq } from 'drizzle-orm';
 import {
