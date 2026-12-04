@@ -1,6 +1,7 @@
-// `helm lint` and `helm template` for the shared chart with every fixture and for every application
-// under deploy/apps, and `helm template` for every third-party chart an Application in deploy/argocd installs,
-// at its pinned version and with its inline values (ADR-019, ADR-045). Helm is a local requirement (AGENTS.md).
+// `helm lint` and `helm template` for the shared chart with every fixture, for every application under deploy/apps
+// and for the chart of Debezium (deploy/debezium), and `helm template` for every third-party chart an Application in
+// deploy/argocd installs, at its pinned version and with its inline values (ADR-019, ADR-045). Helm is a local
+// requirement (AGENTS.md).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -46,6 +47,23 @@ for (const { name, values } of cases) {
         `FAIL helm ${args[0]} ${name}\n${String((error as { stderr?: Buffer }).stderr)}`,
       );
     }
+  }
+}
+
+// The chart of Debezium Server (ADR-023): its own directory, one value set.
+const debezium = `${deploy}/debezium`;
+for (const args of [
+  ['lint', debezium],
+  ['template', 'debezium', debezium, '--namespace', 'bf'],
+]) {
+  try {
+    execFileSync('helm', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    if (args[0] === 'lint') cases.push({ name: 'debezium', values: [] });
+  } catch (error) {
+    failed += 1;
+    console.error(
+      `FAIL helm ${args[0]} debezium\n${String((error as { stderr?: Buffer }).stderr)}`,
+    );
   }
 }
 

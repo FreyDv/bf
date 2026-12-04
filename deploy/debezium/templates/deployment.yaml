@@ -1,0 +1,102 @@
+{{- if gt (int .Values.replicas) 1 }}
+{{- fail "replicas: a slot has one reader (ADR-023), so at most 1" }}
+{{- end }}
+{{- $db := .Values.database }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: debezium
+  labels:
+    app.kubernetes.io/name: debezium
+spec:
+  replicas: {{ .Values.replicas }}
+  # The old pod stops before the new one starts: two readers of one slot fail (ADR-023).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: debezium
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: debezium
+      annotations:
+        # A change of the settings file, the CA or the password restarts the pod (ADR-023).
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ .Files.Get "secret.yaml" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # jboss, the image's user, by number: Kubernetes cannot check a user given by name against runAsNonRoot.
+        runAsUser: 185
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: debezium
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}@{{ .Values.image.digest }}"
+          env:
+            # Puts lib_opt on the classpath: since 3.7 the outbox router (EventRouter) ships there; no script runs.
+            - name: ENABLE_DEBEZIUM_SCRIPTING
+              value: "true"
+            - name: DEBEZIUM_SOURCE_DATABASE_HOSTNAME
+              value: {{ $db.host | quote }}
+            - name: DEBEZIUM_SOURCE_DATABASE_PORT
+              value: {{ $db.port | quote }}
+            - name: DEBEZIUM_SOURCE_DATABASE_DBNAME
+              value: {{ $db.name | quote }}
+            - name: DEBEZIUM_SOURCE_DATABASE_USER
+              value: {{ $db.user | quote }}
+            - name: DEBEZIUM_SOURCE_DATABASE_SSLMODE
+              value: verify-full
+            - name: DEBEZIUM_SOURCE_DATABASE_SSLROOTCERT
+              value: /debezium/ca/ca.crt
+            # <database>_slot, as the migration names them (ADR-093 item 1).
+            - name: DEBEZIUM_SOURCE_SLOT_NAME
+              value: {{ printf "%s_slot" $db.name | quote }}
+            - name: DEBEZIUM_SOURCE_PUBLICATION_NAME
+              value: {{ printf "%s_slot" $db.name | quote }}
+            - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_URL
+              value: {{ printf "jdbc:postgresql://%s:%v/%s?currentSchema=debezium&sslmode=verify-full&sslrootcert=/debezium/ca/ca.crt" $db.host $db.port $db.name | quote }}
+            - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_USER
+              value: {{ $db.user | quote }}
+          # DEBEZIUM_SOURCE_DATABASE_PASSWORD and DEBEZIUM_SOURCE_OFFSET_STORAGE_JDBC_CONNECTION_PASSWORD.
+          envFrom:
+            - secretRef:
+                name: debezium
+          ports:
+            - name: http
+              containerPort: 8080
+          # The engine can die while the process keeps serving: liveness turns DOWN then (503), and the restart is the
+          # recovery; readiness waits for the connector.
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: http
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /debezium/config/application.properties
+              subPath: application.properties
+              readOnly: true
+            - name: config
+              mountPath: /debezium/ca/ca.crt
+              subPath: ca.crt
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: debezium
