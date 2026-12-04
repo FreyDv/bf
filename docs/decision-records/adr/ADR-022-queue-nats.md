@@ -50,7 +50,7 @@
 
 ## Confirmation
 - `scripts/charts.test.ts` (`pnpm charts:test`), блоки `nats Application` и `NetworkPolicy`; `pnpm charts` рендерит чарт с этими values.
-- Кластер: «Проверка (NATS-4)» в `docs/runbooks/malinina-kubernetes.md`.
+- Кластер: «Проверка доступа (NetworkPolicy)» в `docs/runbooks/malinina-kubernetes.md`.
 - e2e и `pnpm cdc:test` - против настоящего NATS из `compose.yaml` (ADR-024, ADR-029).
 
 ## Revisit when

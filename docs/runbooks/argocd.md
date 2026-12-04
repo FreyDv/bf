@@ -1,207 +1,220 @@
 # Runbook: ArgoCD
 
-Serves: владелец-оператор и агент, действующий за него. Как ArgoCD ставится с нуля, как открыть его UI, что сделать с начальным
-паролем и как устроено самоуправление из `deploy/argocd/` (ADR-026, ADR-027 п. 2-4, backlog RUNBOOK-1, RUNBOOK-2, ARGOCD-1, ARGOCD-2).
+Serves: владелец-оператор и агент, действующий за него. Установка ArgoCD с нуля, доступ к UI, пароль `admin`,
+самоуправление из `deploy/argocd/`, выкат приложений и разбор сбоев. Решения - ADR-026 (деплой), ADR-027 (адреса, бот),
+ADR-028 (секреты).
 
-Состояние на 2026-11-13: ArgoCD работает с 2026-11-11 (Helm-релиз `argocd`, chart `argo-cd` 10.11.6, app v3.5.6), есть только
-`AppProject default`; с 2026-11-13 ArgoCD управляет собой и всеми Application из `deploy/argocd/` (ARGOCD-2): `root`, `argo-cd`, `sealed-secrets`, `nats`. UI - только через port-forward, `argocd-initial-admin-secret` не менялся (RUNBOOK-2).
-Подробный снимок кластера и разбор неудачной первой установки - [malinina-kubernetes.md](malinina-kubernetes.md) («Что работает в
-кластере», «Разбор: почему ArgoCD не установился»). Команды ниже не выполнялись в том виде, как записаны: живой кластер агент не
-трогает, их запускает владелец. Три команды установки выполнялись 2026-11-11 и прошли.
+Текущее состояние:
+
+- Helm-релиз `argocd` (chart `argo-cd` 10.11.6, app v3.5.6), namespace `argocd`, контекст `kubectl` - `do-tor1-malinina`.
+- ArgoCD управляет собой и всеми Application из `deploy/argocd/` (ADR-026 п. 6-13): `root`, `argo-cd`, `sealed-secrets`,
+  `traefik`, `volumes`, `nats`, `nats-streams`, `debezium`, `prometheus`, `grafana`, `blackbox-exporter`,
+  `postgres-exporter`, `backend`, `frontend`.
+- UI только через port-forward. Пароль `admin` ещё начальный: `argocd-initial-admin-secret` на месте (RUNBOOK-2).
+- Снимок кластера - [malinina-kubernetes.md](malinina-kubernetes.md).
 
 ## Установка с нуля (bootstrap)
 
-ArgoCD ставится вручную один раз, дальше им управляют из git (ADR-026 п. 6; самоуправление - раздел ниже). Этот раздел нужен для кластера с нуля.
-Контекст `kubectl` - `do-tor1-malinina`, нужен Helm v4 (локальное требование, AGENTS.md, «Commands»). Namespace `argocd` должен
-существовать: на новом кластере `kubectl create namespace argocd` (как он появился в первый раз, не записано).
+Нужна только для нового кластера (потеря кластера - [recovery.md](recovery.md)); дальше ArgoCD управляется из git
+(ADR-026 п. 6). Нужен Helm v4 (AGENTS.md, «Commands»). CRD `applicationsets` (около 1,4 МБ) Helm 4 не ставит, поэтому
+CRD ставятся отдельно (ADR-026 п. 9).
 
-Chart берётся командами `helm repo add argo https://argoproj.github.io/argo-helm` и `helm pull argo/argo-cd --version 10.11.6 --untar`.
-Значения - `deploy/argocd/argocd-values.yaml` (`repoServer.replicas=2`, `server.replicas=2`, `ARGOCD_API_SERVER_REPLICAS=2`, `crds.install=false`, `configs.secret.createSecret=false`); те же значения читает Application `argo-cd`. Порядок
-важен: Helm 4 не справляется с CRD `applicationsets` (около 1,4 МБ), поэтому CRD ставятся отдельно от Helm.
-
-1. Если есть зависший релиз `pending-install` (так было 2026-11-03): `helm uninstall argocd -n argocd`. CRD `applications` и
-   `appprojects` остаются сами (`helm.sh/resource-policy: keep`). На чистом кластере шаг пропускается.
-2. CRD `applicationsets` серверным применением: `helm template argocd <каталог chart> -n argocd --show-only templates/crds/crd-applicationset.yaml > crd.yaml`,
-   затем `kubectl apply --server-side --force-conflicts -f crd.yaml`; проверка - у CRD `Established=True`.
-3. `helm install argocd <каталог chart> -n argocd -f deploy/argocd/argocd-values.yaml --set crds.install=false --set configs.secret.createSecret=true --wait --timeout 10m`.
-   2026-11-11 релиз стал `deployed`, все поды `Running` за 47 секунд (тогда без `createSecret`: до ARGOCD-1 файл значений его не задавал). `createSecret=true` в командной строке нужен, чтобы chart создал `argocd-secret` на новом кластере; в файле стоит `false`, чтобы самосинк не затирал хэш пароля. Не проверялось: что без этого флага `argocd-server` создал бы секрет сам.
-
-Проверка: `helm -n argocd status argocd`, `kubectl -n argocd get pods` - все `Running`.
-
-Обновление chart после ARGOCD-2: `helm upgrade` запрещён (раздел о самоуправлении); меняется `targetRevision` в `deploy/argocd/argo-cd.yaml`, до слияния в `main` выполняется шаг 2 (CRD вне Helm). Новая версия - не раньше чем через 7 дней после
-выхода (ADR-006). Версия 10.11.6 остаётся до отдельной работы над обновлением: сведения об актуальной версии chart на Artifact Hub
-противоречивы, проверять по релизам апстрима.
+1. Namespace: `kubectl create namespace argocd`.
+2. Chart: `helm repo add argo https://argoproj.github.io/argo-helm`, затем `helm pull argo/argo-cd --version 10.11.6 --untar`.
+3. Только если остался зависший релиз `pending-install`: `helm uninstall argocd -n argocd` (CRD `applications` и
+   `appprojects` остаются, у них `helm.sh/resource-policy: keep`).
+4. CRD `applicationsets` серверным применением:
+   `helm template argocd <каталог chart> -n argocd --show-only templates/crds/crd-applicationset.yaml > crd.yaml`, затем
+   `kubectl apply --server-side --force-conflicts -f crd.yaml`. Проверка: у CRD `Established=True`.
+5. `helm install argocd <каталог chart> -n argocd -f deploy/argocd/argocd-values.yaml --set crds.install=false --set configs.secret.createSecret=true --wait --timeout 10m`.
+   `createSecret=true` только здесь: chart создаёт `argocd-secret`; в файле значений `false`, чтобы самосинк не затирал
+   хэш пароля (ADR-026 п. 9).
+6. Проверка: `helm -n argocd status argocd` - `deployed`; `kubectl -n argocd get pods` - все `Running`.
+7. Пароль `admin` - раздел ниже; затем самоуправление - «Первое применение».
 
 ## Доступ к UI
 
-UI наружу не публикуется (ADR-027 п. 2-4), доступ через `kubectl port-forward`.
+UI наружу не публикуется (ADR-027 п. 4).
 
-1. Имя сервиса - проверка владельца: `kubectl -n argocd get svc argocd-server` (у chart такое имя по умолчанию; не проверялось).
-2. `kubectl -n argocd port-forward svc/argocd-server 8080:443`, затем `https://localhost:8080` (сертификат самоподписанный, браузер
-   может предупредить; не проверялось).
-3. Вход: пользователь `admin`; пароль - из менеджера паролей после смены (раздел ниже).
+1. `kubectl -n argocd port-forward svc/argocd-server 8080:443`.
+2. `https://localhost:8080`: сертификат самоподписанный (`O=Argo CD`), предупреждение браузера ожидаемо.
+3. Вход: `admin`, пароль из менеджера паролей (после смены).
 
-Окно `port-forward` держится открытым, пока идёт работа; в фоне и по расписанию не запускается.
+`port-forward` держать открытым только на время работы; в фоне и по расписанию не запускать.
 
 ## Начальный пароль admin
 
-Решение владельца 2026-11-12: пароль `admin` сменить, хранить в менеджере паролей, `argocd-initial-admin-secret` удалить; пользователь
-`admin` остаётся включённым. Общая учётка без SSO и без журнала по людям принята, владелец один; RBAC и локальные аккаунты не
-заводятся.
-
-Шаги владельца (в репозиторий и в чат значение пароля не попадает):
+Решение владельца: пароль `admin` сменить и хранить в менеджере паролей, `argocd-initial-admin-secret` удалить; `admin`
+остаётся включённым (владелец один; SSO, RBAC и локальные аккаунты не заводятся). Значение пароля не попадает ни в
+репозиторий, ни в чат.
 
 1. Начальный пароль в буфер: `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d | pbcopy`.
-2. Вход в UI (раздел выше), затем User Info -> Update Password: текущий пароль - из буфера, новый - сгенерировать в менеджере
-   паролей и сохранить туда же **до** подтверждения смены. Альтернатива через CLI `argocd account update-password` требует поставить
-   `argocd` на машину владельца; для одного шага это не обязательно, поэтому UI.
+2. Вход в UI, User Info -> Update Password: текущий - из буфера; новый сгенерировать в менеджере паролей и сохранить там
+   **до** подтверждения смены.
 3. Очистить буфер: `pbcopy < /dev/null`.
-4. Войти новым паролем; если вход прошёл - `kubectl -n argocd delete secret argocd-initial-admin-secret`. Начальный секрет не удалять,
-   пока новый пароль не проверен входом.
-5. Сообщить в строке RUNBOOK-2: дата смены, секрет удалён (проверка `kubectl -n argocd get secret argocd-initial-admin-secret` - `NotFound`).
+4. Войти новым паролем. Только после успешного входа: `kubectl -n argocd delete secret argocd-initial-admin-secret`.
+5. Проверка: `kubectl -n argocd get secret argocd-initial-admin-secret` - `NotFound`; дату смены записать в RUNBOOK-2.
 
-Если пароль потерян после удаления начального секрета: сброс - запись bcrypt-хэша в `argocd-secret` по документации апстрима
-(раздел про сброс пароля admin). Не проверялось; порядок - в документации ArgoCD той же версии, не по памяти.
+Пароль потерян после удаления начального секрета: записать bcrypt-хэш в `argocd-secret` по документации ArgoCD той же
+версии (сброс пароля admin) `[не проверено]`.
 
 ## Подключение репозитория
 
-Репозиторий публичный (решение владельца 2026-11-12): ArgoCD читает его по обычному HTTPS-адресу, **без учётных данных**. Ни
-deploy key, ни токена, ни Secret с репозиторием не нужно: адрес указывается в `source.repoURL` Application. Адрес репозитория на
-GitHub - `FreyDv/bf` (ADR-027 п. 14-16), то есть `https://github.com/FreyDv/bf` (в манифестах - форма без `.git`; ArgoCD её принимает: первая
-синхронизация `root` 2026-11-13 прошла, ARGOCD-2).
+Репозиторий `https://github.com/FreyDv/bf` публичный: ArgoCD читает его по HTTPS без учётных данных, Secret с
+репозиторием нет (ADR-026, Context). Проверка: `gh repo view FreyDv/bf --json visibility` - `PUBLIC`. Перевод в приватный
+требует сначала решить доступ ArgoCD (ADR-026, «Revisit when»).
 
-Проверка владельца: `gh repo view FreyDv/bf --json visibility` - `PUBLIC`. Смена видимости репозитория на приватную - условие пересмотра: до неё способ доступа выбирается
-записью (в схеме сейчас секрета нет).
+## Самоуправление из `deploy/argocd/` (ADR-026 п. 6-13)
 
-## Самоуправление из `deploy/argocd/` (ADR-026 п. 6)
+- `root.yaml` - корень: применяет каждый файл каталога, кроме `argocd-values.yaml` (файл значений). Новый файл
+  Application, слитый в `main`, - уже развёртывание.
+- `argo-cd.yaml` - сам ArgoCD: релиз `argocd`, значения из `argocd-values.yaml`, поэтому синк принимает существующие
+  объекты, а не создаёт второй ArgoCD.
+- Корень, `argo-cd` и сторонние чарты: без `prune` и `selfHeal`, без finalizer - удаление Application или файла из git
+  объекты не удаляет, удаляет человек (п. 11). Свои чарты (`backend`, `frontend`, `debezium`, `nats-streams`) - с `prune`
+  и `selfHeal` (п. 12).
+- Здоровье Application = здоровье, которое оно сообщает (`resource.customizations` в `argocd-values.yaml`): корень ждёт
+  `volumes` (волна -1, PV) до `nats`, `prometheus`, `grafana` (ADR-023 п. 8).
+- CRD вне Helm и вне синка, `argocd-secret` не рендерится: самосинк не трогает CRD и хэш пароля.
 
-Применено владельцем 2026-11-13 (ARGOCD-2, результат - ниже). Устройство:
+### Первое применение
 
-- `deploy/argocd/root.yaml` - корневое Application: смотрит `deploy/argocd/` в `https://github.com/FreyDv/bf`, ветка `main`, без учётных данных, и применяет каждое Application из каталога. Исключён только `argocd-values.yaml` (файл значений, не объект Kubernetes); `traefik.yaml` до TRAEFIK-2 тоже был исключён (плейсхолдер сертификата), теперь синкается как остальные.
-- `deploy/argocd/argo-cd.yaml` - Application самого ArgoCD: chart `argo-cd` 10.11.6, значения - файл `argocd-values.yaml` из этого же репозитория (второй источник `ref: values`), имя релиза `argocd`, namespace `argocd`, поэтому рендер даёт живые имена (`argocd-server`, ...) и первый синк принимает существующие объекты, а не создаёт второй ArgoCD.
-- Синк корня и `argo-cd`: автоматический, без `prune`, без `selfHeal`, `ServerSideApply=true`, без finalizer: удаление Application ничего не удаляет, а удалённый из git объект остаётся, пока его не удалит человек.
-- CRD вне Helm и вне синка (`crds.install=false`), `argocd-secret` не рендерится (`configs.secret.createSecret=false`): самосинк не затирает CRD и хэш пароля `admin`. Порядок со сменой пароля (RUNBOOK-2) любой: до ARGOCD-2 или после, хэш остаётся.
-- После ARGOCD-2 `kubectl apply` из `sealed-secrets.yaml` и `nats.yaml` не нужен: их применяет корень; новый файл Application в каталоге разворачивается слиянием в `main`.
+Для нового кластера, после установки с нуля. Предусловие: `gh repo view FreyDv/bf --json visibility` - `PUBLIC`;
+сертификат `malinina-ca` есть в аккаунте DO (синк `traefik` создаёт балансировщик, [malinina-kubernetes.md](malinina-kubernetes.md),
+«Миграция ingress»); ключи Sealed Secrets восстановлены ([recovery.md](recovery.md), шаг 4).
 
-### Первое применение (ARGOCD-2, выполнено 2026-11-13)
-
-Результат: `root`, `argo-cd`, `sealed-secrets` - `Synced` и `Healthy`; `nats` - `Healthy`, но `OutOfSync` из-за полей, которые API-сервер дописывает в `volumeClaimTemplates` (исправлено `ignoreDifferences` в `deploy/argocd/nats.yaml`); `traefik` в списке нет. Второго ArgoCD нет: те же 6 Deployment и 1 StatefulSet, все 9 подов `Running` без перезапусков, `helm -n argocd status argocd` - `deployed`, ревизия 1; вход `admin` прежним паролем работает. До применения `sealed-secrets` и `nats` руками не применялись, поэтому первый синк корня развернул их впервые. Шаги ниже - для повтора на новом кластере.
-
-Предусловие: изменения ARGOCD-1 слиты в `main` (ArgoCD читает `main`, не ветку); `gh repo view FreyDv/bf --json visibility` - `PUBLIC`.
-
-1. Перед применением, только чтение: `kubectl -n argocd get applications` (допустимы `sealed-secrets`, `nats`, если применялись руками), `kubectl -n argocd get deploy,sts` (список объектов ArgoCD запомнить).
+1. Только чтение: `kubectl -n argocd get applications`, `kubectl -n argocd get deploy,sts` (запомнить список).
 2. `kubectl apply -n argocd -f deploy/argocd/root.yaml -f deploy/argocd/argo-cd.yaml`.
-3. Ждать минуты три: `kubectl -n argocd get applications` - `root`, `argo-cd`, `sealed-secrets`, `nats` (корень разворачивает их, даже если руками они не применялись) в `Synced` и `Healthy`; `traefik` в списке тоже (на `malinina` с 2026-11-14, `Synced` и `Healthy`): его синк создаёт балансировщик DO, поэтому на новом кластере сертификат `malinina-ca` должен быть в аккаунте DO заранее (раздел «Миграция ingress» в `malinina-kubernetes.md`).
-4. Второго ArgoCD нет: `kubectl -n argocd get deploy,sts` показывает те же объекты, что в шаге 1, с теми же именами (`argocd-server`, `argocd-repo-server`, `argocd-application-controller`, ...) и без новых с префиксом `argo-cd-`; `kubectl -n argocd get pods` - все `Running`; `helm -n argocd status argocd` по-прежнему `deployed`.
-5. Что проверить глазами: `argocd-secret` на месте и вход `admin` работает прежним паролем; у `argo-cd` нет расхождений (`kubectl -n argocd describe application argo-cd`), особенно по Job `argocd-redis-secret-init` и по `argocd-notifications-secret`, которые chart рендерит и без `argocd-secret`.
-6. Если `argo-cd` в `OutOfSync` или `Degraded`: ничего не удалять и не править руками; откат - `kubectl -n argocd delete application argo-cd root` (без finalizer объекты остаются) и сообщить агенту.
-7. Сообщить в строке ARGOCD-2: дата, `Synced` и `Healthy`, второго ArgoCD нет.
+3. Минуты через три: `kubectl -n argocd get applications` - все Application каталога `Synced` и `Healthy`.
+4. Второго ArgoCD нет: `kubectl -n argocd get deploy,sts` - те же имена (`argocd-server`, `argocd-repo-server`,
+   `argocd-application-controller`, ...), нет новых с префиксом `argo-cd-`; поды `Running`; `helm -n argocd status argocd` - `deployed`.
+5. `argocd-secret` на месте, вход `admin` прежним паролем работает; у `argo-cd` нет расхождений
+   (`kubectl -n argocd describe application argo-cd`), особенно по Job `argocd-redis-secret-init` и `argocd-notifications-secret`.
+6. `argo-cd` в `OutOfSync` или `Degraded`: ничего не править руками; откат - `kubectl -n argocd delete application argo-cd root`
+   (без finalizer объекты остаются), сообщить агенту.
 
-### Дальше
+### Обновление и откат ArgoCD
 
-- **Обновление ArgoCD:** новая версия chart, прошедшая окно ADR-006, - смена `targetRevision` в `deploy/argocd/argo-cd.yaml` в PR; перед слиянием владелец выполняет шаг 2 установки (CRD).
-- **`helm upgrade`, `helm rollback` и `helm uninstall` для релиза `argocd` запрещены с ARGOCD-2:** Helm-запись остаётся как след установки, объекты принадлежат ArgoCD, команда Helm разойдётся с git.
-- **Откат конфигурации и версии:** `git revert` и слияние; синк применит.
-- **Удаление Application из `deploy/argocd/`** не удаляет объекты (нет `prune`): удалить вручную, если так и задумано.
+- **Обновление:** версия chart после кулдауна ADR-006 - смена `targetRevision` в `deploy/argocd/argo-cd.yaml` в PR; до
+  слияния - шаг 4 установки (CRD) с новым chart. Актуальную версию сверять по релизам апстрима, не по Artifact Hub.
+- **`helm upgrade`, `helm rollback`, `helm uninstall` релиза `argocd` запрещены** (ADR-026 п. 10): объекты принадлежат
+  ArgoCD, команда Helm разойдётся с git.
+- **Откат конфигурации и версии:** `git revert` и слияние в `main`. CRD вне Helm откатом не меняются.
 
-## Выкат приложения: от слияния до пода (DEPLOY-1, ADR-026, ADR-027)
+## Выкат приложения: от слияния до пода
 
-Приложения `backend` и `frontend` описаны в `deploy/apps/<app>/` (`values.yaml`, `image.yaml`, позже `secrets.yaml`) и общим чартом `deploy/charts/app`. Application каждого - файл `deploy/argocd/<app>.yaml`; корневой Application подхватывает его сам. Имя Application = каталог в `apps/` и `deploy/apps/` = релиз Helm: от него зависит расшифровка SealedSecret (ADR-028 п. 19). Источник один: путь `deploy/charts/app`, файлы значений `../../apps/<app>/values.yaml`, `image.yaml`, `secrets.yaml` (последнего нет, пока у приложения нет секрета, поэтому `ignoreMissingValueFiles`). Синк автоматический с `prune` и `selfHeal` (ADR-026 п. 11, 12, 21); namespace `bf` Application создаёт сам.
+Приложение - `deploy/apps/<app>/` (`values.yaml`, `image.yaml`, `secrets.yaml`), общий чарт `deploy/charts/app`,
+Application `deploy/argocd/<app>.yaml`, namespace `bf`. Имя Application = каталог `apps/<app>` = релиз Helm (ADR-026 п. 13,
+ADR-028 п. 19). Тег образа - ADR-026 п. 14-19.
 
-Путь изменения:
+1. Слияние PR в `main` -> workflow `ci`: job `ci` и `image`, затем `publish` пушит `ghcr.io/freydv/bf-<app>:<SHA>` и проверяет
+   анонимный pull (до пяти попыток: GHCR сразу после пуша может ответить `manifest unknown`).
+2. Job `tag` (только после успешного `publish`): токен App `bf-tag-bot`, `scripts/commit-image-tag.ts` пишет SHA в
+   `deploy/apps/*/image.yaml` и коммитит `chore(deploy): image <короткий SHA>` в `main`.
+3. Упал `publish` - тега нет, работает прежняя версия.
+4. ArgoCD опрашивает Git (около трёх минут) и катит новый тег.
 
-1. Слияние PR в `main` запускает workflow `ci`: `ci` и `image` проходят, `publish` собирает образы, сканирует, пушит `ghcr.io/freydv/bf-<app>:<SHA>` и проверяет анонимный pull (до пяти попыток с паузами 5, 10, 20, 40 с: GHCR сразу после пуша бывает отвечает `manifest unknown`).
-2. Job `tag` (нужен `publish`, запускается только после его успеха) берёт токен GitHub App `bf-tag-bot` (секреты `BOT_CLIENT_ID`, `BOT_APP_PRIVATE_KEY`, токен только на этот репозиторий) и запускает `scripts/commit-image-tag.ts`: пишет SHA в оба `deploy/apps/*/image.yaml`, отрисовывает каждое приложение `helm template` теми же файлами, что и Application, проверяет, что изменились только `image.yaml`, коммитит `chore(deploy): image <короткий SHA>` от имени бота и пушит в `main` (ruleset пускает в обход только App, BOT-1). Старый SHA поверх нового не пишется (тег, не являющийся предком SHA запуска, значит, что новее уже записал другой запуск), при отказе пуша скрипт берёт новый `main` и собирает коммит заново (до трёх попыток), очередь `deploy-tag` не отменяется.
-3. Если `publish` упал, `tag` не запускается: тега нет, прежняя версия работает.
-4. ArgoCD опрашивает Git (около трёх минут), видит новый тег и катит Deployment.
+Коммит тега не запускает `ci` (`paths-ignore`, ADR-026 п. 17); `spec-guard` и `gitleaks` на нём идут, но в `main` не пишут.
 
-Коммит тега не запускает `ci`: у `push` в `ci.yml` стоит `paths-ignore: deploy/apps/*/image.yaml` (ADR-026 п. 17), иначе бот бесконечно собирал бы и коммитил заново. Остальные workflow на `push` в `main` (`spec-guard`, `gitleaks`) запускаются и на коммите бота; они читают репозиторий, не публикуют и не пишут в `main`, цикла нет. `standards-update-watch` идёт по расписанию.
+Адреса (ADR-027 п. 2): frontend - `https://malinina.ca/`, backend - `https://malinina.ca/api/...` (tRPC -
+`/api/trpc/<модуль>.<процедура>`). Проверки: `curl -s https://malinina.ca/api/health` - 200; `curl -s https://malinina.ca/api/trpc/x` -
+JSON-ошибка tRPC `NOT_FOUND`, а не текстовый 404 Traefik; заголовки - `curl -sI https://malinina.ca/`.
 
-Адреса (ADR-027): frontend - `https://malinina.ca/`, backend - `https://malinina.ca/api/...` на том же хосте; Traefik префикс не срезает, backend сам отдаёт всё под `/api`, tRPC - под `/api/trpc/<модуль>.<процедура>` (`TRPCModule.forRoot({ basePath })` в `app.module.ts`, `setGlobalPrefix('api')` для будущих обычных маршрутов в `configure-app.ts`: `nestjs-trpc` монтируется через `app.use` и префикс не учитывает). Проверка: `curl -s https://malinina.ca/api/trpc/x` отвечает JSON-ошибкой tRPC `NOT_FOUND` от backend, а не текстовым 404 Traefik. Заголовки безопасности: `curl -sI https://malinina.ca/` (на 404 без маршрута Traefik их не ставит, TRAEFIK-2).
+Откат: `git revert` коммита тега (или правка `image.yaml` на прежний SHA) и слияние в `main`; ArgoCD применит при опросе.
+Откатывается образ, не схема БД (ADR-019 п. 1).
 
-Откат: `git revert` коммита тега (или ручная правка `image.yaml` на прежний SHA) и слияние PR в `main`; он не запускает `ci` (путь исключён), ArgoCD применит при ближайшем опросе. `git revert` откатывает образ, не схему БД (ADR-018).
+Под не поднялся:
 
-Первый выкат выполнен агентом 2026-11-15 (DEPLOY-1, слияние `fc794ca`). Корень подхватил `backend` и `frontend` (после ручного `refresh`, без него - при ближайшем опросе), относительные `valueFiles` ArgoCD 3.5.6 принял, оба приложения `Synced` и `Healthy`, поды `Ready` без рестартов. Сначала поднялся образ `ca4fd3af` (тег из PR): страница пустая, `/api/trpc/x` - 404 Nest (в том образе ещё нет `/api`). Run `ci` на `main` прошёл `ci`, `image`, `publish`, `tag`; бот закоммитил `2bf00da` (только два `image.yaml`), `ci` на нём не стартовал, ArgoCD выкатил `fc794ca`. После этого `https://malinina.ca/` - 200, `<main>Hello world</main>`, четыре заголовка безопасности на месте, `http://` - 307 на `https://`; `/api/trpc/x` - JSON tRPC `NOT_FOUND`, `/trpc/x` - 404.
-
-Если под не поднялся:
-
-- `kubectl -n argocd get applications backend frontend` и `kubectl -n argocd describe application <app>`: состояние синка и ошибка рендера (имя файла значений, тег).
+- `kubectl -n argocd describe application <app>`: состояние синка, ошибка рендера (файл значений, тег).
 - `kubectl -n bf get pods`, `kubectl -n bf describe pod <pod>`, `kubectl -n bf logs deploy/<app>`.
-- `ImagePullBackOff`: образ с этим SHA есть в GHCR и пакет публичный (`docker pull ghcr.io/freydv/bf-<app>:<SHA>` без входа, ADR-025). Тег написал бот только после успешного анонимного pull, так что это либо ручная правка, либо пакет закрыли.
-- `CrashLoopBackOff`: у чарта корневая ФС только на чтение, писать можно в `/tmp`; оба образа ca4fd3a проверены с `--read-only --tmpfs /tmp --user 1000:1000 --cap-drop ALL` и стартуют.
-- Пробы по умолчанию - TCP на порт 3000 (`probes.path` пуст): HTTP-пробы ждут эндпоинта здоровья.
-- Ingress не отвечает: `kubectl -n bf get ingress`, затем NetworkPolicy (вход разрешён только из namespace `traefik`).
+- `ImagePullBackOff`: есть ли образ и публичен ли пакет - `DOCKER_CONFIG=$(mktemp -d) docker pull ghcr.io/freydv/bf-<app>:<SHA>`
+  (ADR-025 п. 1, 3). Бот пишет тег только после анонимного pull: значит, ручная правка или пакет закрыли.
+- `CrashLoopBackOff`: корневая ФС только на чтение, писать можно только в `/tmp` (ADR-030 п. 19).
+- Пробы: HTTP на порт 3000 - backend `/api/health`, frontend `/healthz` (`probes.path`, ADR-026 п. 26-29).
+- Ingress не отвечает: `kubectl -n bf get ingress`, затем NetworkPolicy (вход только из namespace `traefik`).
 
-## Первый выкат приложения: порядок и проверки (ADR-026, CHART-2)
+## Первый выкат приложения: порядок и проверки
 
-Порядок задан в чарте `deploy/charts/app/`, приложение его не пишет. Все ресурсы идут в фазе Sync, по волнам (ArgoCD берёт следующую волну, когда предыдущая применена и здорова):
+Порядок задаёт чарт `deploy/charts/app` волнами фазы Sync (ADR-026 п. 21-25): `-1` - SealedSecret, ConfigMap CA,
+ServiceAccount, Middleware лимита; `0` - Job `<app>-migrate` (хук `Sync`, `BeforeHookCreation`), Service, Ingress,
+NetworkPolicy; `1` - Deployment, CronJob.
 
-| Волна | Что | Зачем раньше следующей |
-|---|---|---|
-| -1 | SealedSecret `<app>-secrets` (и любые другие `extraSecrets`), ConfigMap `<app>-db-ca` (если задан `dbCa.pem`), ServiceAccount | Job читает `<app>-secrets`, монтирует CA и работает под ServiceAccount; контроллер Sealed Secrets собирает Secret из каждого SealedSecret |
-| 0 | Job `<app>-migrate` (хук `Sync`, `BeforeHookCreation`), Service, Ingress | миграция до выката новой версии |
-| 1 | Deployment, CronJob | стартуют только после успешного Job |
+Секреты и CA (ADR-018 п. 10, 17, 18; ADR-028):
 
-Почему не `PreSync`: он идёт целиком до Sync, и на первом выкате секрета с ServiceAccount ещё нет.
-
-Один секрет БД и CA (ADR-018):
-
-- **Кто что читает.** Один логин `doadmin` (ADR-018): Job `<app>-migrate` - `<app>-secrets` и `env`; Deployment и CronJob - `<app>-secrets`, `env` и `envFromSecrets`. Другие `extraSecrets` рисуются, но подключены, только если их имя в `envFromSecrets`.
-- **Откуда секреты.** `pnpm secrets:seal` (ADR-028) пишет `deploy/apps/<app>/secrets.yaml` из `apps/<app>/.env.production` (`secret.encryptedData`). В файле все семь полей: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA`, `DB_SSL_MODE`, `DB_USER`, `DB_PASSWORD`; `DATABASE_URL` не используется. Чарт отказывается рисоваться без любого из семи, без `secret` при `migration.enabled` и без `dbCa.pem` (сообщение называет ключи, не значения).
-- **CA.** PEM в `dbCa.pem` значений приложения (`deploy/apps/<app>/values.yaml`; получение - `doctl databases get-ca <id>`, шаг DEPLOY-2). Чарт кладёт его в ConfigMap `<app>-db-ca` и монтирует файлом `/etc/bf/db-ca/ca.crt` (только чтение) в Job, Deployment и CronJob; путь в `DB_SSL_CA_FILE`.
-- **Перезапуск.** Смена главного секрета или CA перезапускает поды Deployment (`checksum/secret`, `checksum/db-ca`); Job читает новый секрет со следующего запуска.
+- `pnpm secrets:seal` пишет `deploy/apps/<app>/secrets.yaml` из `apps/<app>/.env.production`. Секрет БД несёт все семь
+  `DB_*`; иначе, и без `dbCa.pem` при секрете БД или `migration.enabled`, чарт не рисуется.
+- CA: `dbCa.pem` в `deploy/apps/<app>/values.yaml` (`doctl databases get-ca <id>`) -> ConfigMap `<app>-db-ca`, файл
+  `/etc/bf/db-ca/ca.crt`, путь в `DB_SSL_CA_FILE`.
+- `extraSecrets` подключаются, только если их имя в `envFromSecrets`.
+- Смена главного секрета или CA перезапускает Deployment (`checksum/secret`, `checksum/db-ca`); Job читает новый секрет
+  со следующего запуска.
 
 Как читать провал:
 
-- **Job упал или не уложился в `activeDeadlineSeconds`:** синк в `Failed`, волна 1 не применена, старый Deployment работает (на первом выкате его просто нет). Волна -1 остаётся: SealedSecret, Secret и ServiceAccount на месте, это ожидаемо. Причина: `kubectl -n <ns> logs job/<app>-migrate`, `kubectl -n <ns> describe job <app>-migrate`. Исправление - новый коммит и синк: `BeforeHookCreation` удалит старый Job перед созданием нового. Схема идёт только вперёд (ADR-018): частично применённую миграцию откатывает следующая миграция, не `git revert` образа.
-- **Под Job в `CreateContainerConfigError`:** Secret ещё нет. Смотреть `kubectl -n <ns> get sealedsecret,secret` и события `kubectl -n <ns> get events --sort-by=.lastTimestamp`: статус SealedSecret (`Synced` или ошибка расшифровки), логи `kubectl -n kube-system logs deploy/sealed-secrets-controller`. Типичная причина - SealedSecret запечатан другим ключом, с другим именем или namespace (строгий scope, ADR-028); имя `<app>-secrets` совпадает с именем каталога приложения и именем релиза (ADR-028 п. 19). Под Job без файла CA - ConfigMap `<app>-db-ca` (`kubectl -n <ns> get configmap`).
-- **Хук Sync выполняется на каждом синке,** в том числе при смене одной конфигурации; команда миграции обязана безопасно повторяться, когда новых миграций нет (выбор механизма - ADR-018, ADR-024).
+- **Job упал или превысил `activeDeadlineSeconds`:** синк `Failed`, волна 1 не применена, старый Deployment работает,
+  волна -1 остаётся. Причина: `kubectl -n bf logs job/<app>-migrate`, `kubectl -n bf describe job <app>-migrate`.
+  Исправление - новый коммит и синк; частично применённую миграцию чинит следующая миграция (ADR-019 п. 1).
+- **Под Job в `CreateContainerConfigError`:** нет Secret. `kubectl -n bf get sealedsecret,secret`,
+  `kubectl -n bf get events --sort-by=.lastTimestamp`, `kubectl -n kube-system logs deploy/sealed-secrets-controller`.
+  Обычная причина - SealedSecret запечатан другим ключом, именем или namespace (строгая область, ADR-028 п. 3, 19).
+  Нет файла CA - `kubectl -n bf get configmap`.
+- **Хук идёт на каждом синке:** миграция обязана безопасно повторяться (ADR-026 п. 24).
 
-### Проверки владельца на первом выкате (пп. 1-4 не выполнялись, они - DEPLOY-2; п. 5 выполнен 2026-11-15 в DEPLOY-1; выполняет агент, ADR-005)
+### Проверки владельца на первом выкате
 
-1. `argocd app sync <app>` (или автосинк): порядок - SealedSecret, ConfigMap с CA и ServiceAccount, Job `migrate`, затем Deployment и CronJob. Во время выката `kubectl -n <ns> get sealedsecret,secret,configmap` и `kubectl get events -n <ns>`: Secret появился до старта пода Job, под не завис в `CreateContainerConfigError`; под Job видит `/etc/bf/db-ca/ca.crt` и и под Deployment читают `<app>-secrets` (`kubectl -n <ns> get pod <pod> -o yaml`, раздел `envFrom`).
-2. Каждый SealedSecret получает статус `Synced`, и ArgoCD ждёт их перед волной 0 (ArgoCD v3.5.6, контроллер 0.41.2). Если Job стартовал раньше Secret - сообщить агенту: нужна собственная проверка здоровья SealedSecret (ADR-026, «Revisit when»).
+Выполняет агент (ADR-005). Пп. 1-3 и 5 проверены на кластере; п. 4 - нет (DEPLOY-2).
+
+1. Синк (`argocd app sync <app>` или автосинк). Во время выката `kubectl -n bf get sealedsecret,secret,configmap` и
+   `kubectl -n bf get events`: Secret появился до пода Job, под не завис в `CreateContainerConfigError`; под Job видит
+   `/etc/bf/db-ca/ca.crt`; поды Job и Deployment читают `<app>-secrets` (`kubectl -n bf get pod <pod> -o yaml`, `envFrom`).
+2. ArgoCD ждёт `Synced` у SealedSecret перед волной 0. Job стартовал раньше Secret - сообщить агенту: нужна своя проверка
+   здоровья (ADR-026, «Revisit when»).
 3. После синка приложение `Synced` и `Healthy`.
-4. Сломанная миграция (тестовое приложение или заведомо падающая команда) оставляет прежний Deployment на месте, волна 1 не применяется.
-   - **Результат 2026-12-04 (DEPLOY-2, `2cf9155`), пп. 1-3:** порядок SealedSecret и ConfigMap с CA (волна -1), Job `backend-migrate` (волна 0), Deployment (волна 1); Job завершился `Completed` (`migrate: OK (3 applied, 0 already applied, 1 repeatable)`), новый под backend `Running`, `/api/health` - 200, приложения `backend` и `debezium` - `Synced/Healthy`. П. 4 (сломанная миграция) не проверен: временное приложение `probe` с параметрами чарта не отрисовалось в ArgoCD и удалено; остаётся за DEPLOY-2.
-5. NetworkPolicy чарта `app` (CHART-3) применяется Cilium. Политика входа включена по умолчанию: под релиза принимает соединения на порт приложения только из namespace `traefik` (если у приложения `ingress.enabled`) и от peer из `networkPolicy.allowFrom`; egress чарт не ограничивает.
-   - Политика на месте, а namespace Traefik несёт метку, по которой она выбирает: `kubectl -n bf get networkpolicy <app> -o yaml` и `kubectl get namespace traefik --show-labels` (`kubernetes.io/metadata.name=traefik`).
-   - Cilium считает под защищённым: `kubectl -n kube-system exec ds/cilium -- cilium-dbg endpoint list`, у эндпоинта пода приложения `INGRESS POLICY` в `Enabled` (в старых версиях Cilium команда `cilium`, не `cilium-dbg`).
-   - Под вне списка не подключается: `kubectl -n bf run np-probe --rm -it --restart=Never --image=busybox:1.37 -- wget -qO- -T 3 http://<service>.<ns>.svc:<port>/` завершается таймаутом, а не ответом.
-   - Под из списка подключается: то же с пода, подходящего под `allowFrom` (если такого соседа у приложения ещё нет, пункт пропустить и записать это).
-   - Через Traefik работает: `curl -sI https://malinina.ca/` отвечает (запрос идёт через ingress-контроллер из namespace `traefik`).
-   - Пробы kubelet проходят: `kubectl -n bf get pods` показывает `Ready`, события пода без `Readiness probe failed` после старта.
-   - Если под вне списка всё же получил ответ - Cilium политику не применяет (режим принудительного применения или версия): сообщить агенту, это решается строкой бэклога, а не правкой чарта вслепую. Если не прошёл запрос через Traefik - сверить метку namespace и `networkPolicy.ingressControllerNamespace`.
-   - **Результат 2026-11-15 (DEPLOY-1):** политики `backend` и `frontend` на месте, у namespace `traefik` метка `kubernetes.io/metadata.name=traefik`; Cilium показывает у эндпоинтов обоих подов `INGRESS POLICY` `Enabled` (`cilium-dbg`, контейнер `cilium-agent` на узле пода). Под `busybox:1.37` в `bf` вне списка: `nc -z -w 3` к `backend:80` и `frontend:80` - нет соединения, к `nats:4222` (без политики) - соединение есть. Через Traefik отвечает, пробы проходят. Соседа из `allowFrom` нет - пункт пропущен. `EGRESS POLICY` тоже `Enabled`: это кластерная `CiliumClusterwideNetworkPolicy` DigitalOcean `deny-imds-egress` (закрывает метаданные узла), остальной выход открыт (из пода backend `https://github.com` - 200).
+4. Сломанная миграция оставляет прежний Deployment, волна 1 не применяется `[не проверено]`.
+5. NetworkPolicy чарта (ADR-030 п. 20, 21) применяет Cilium:
+   - политика и метка namespace: `kubectl -n bf get networkpolicy <app> -o yaml`, `kubectl get namespace traefik --show-labels`
+     (`kubernetes.io/metadata.name=traefik`);
+   - `kubectl -n kube-system exec <под cilium на узле пода приложения> -c cilium-agent -- cilium-dbg endpoint list`: у эндпоинта пода `INGRESS POLICY`
+     `Enabled`. `EGRESS POLICY` `Enabled` - это кластерная политика DO `deny-imds-egress` (закрывает метаданные узла), остальной
+     выход открыт;
+   - под вне списка не подключается: `kubectl -n bf run np-probe --rm -it --restart=Never --image=busybox:1.37 -- wget -qO- -T 3 http://<service>.bf.svc:<port>/` - таймаут;
+   - под из `networkPolicy.allowFrom` подключается (нет такого соседа - пропустить и записать);
+   - через Traefik отвечает: `curl -sI https://malinina.ca/`; пробы проходят (`kubectl -n bf get pods` - `Ready`).
+   - Под вне списка получил ответ - Cilium политику не применяет: сообщить агенту (строка бэклога, не правка чарта вслепую).
+     Не проходит через Traefik - сверить метку namespace и `networkPolicy.ingressControllerNamespace`.
 
 ## Diagnose
 
-- **Упавший хук не уступает новой ревизии.** Если Sync-хук (Job) упал и ArgoCD исчерпал повторы (`retried 5 times`), автосинк не берёт следующий коммит сам: `status.sync.revision` остаётся старым. Запуск синхронизации на нужный коммит: `kubectl -n argocd patch application <app> --type merge -p '{"operation":{"initiatedBy":{"username":"<кто>"},"sync":{"revision":"<полный SHA main>"}}}'` (или `argocd app sync <app>`). Видено 2026-12-04 на `nats-streams` (NATS-5).
-
 - Состояние: `helm -n argocd status argocd`, `kubectl -n argocd get pods`, `kubectl -n argocd get applications`.
-- Приложение не синхронизируется: `kubectl -n argocd describe application <имя>`; логи контроллера `kubectl -n argocd logs statefulset/argocd-application-controller`, репозитория `kubectl -n argocd logs deploy/argocd-repo-server`.
-- Три вероятные причины, по убыванию: ArgoCD не смотрит репозиторий (так до ARGOCD-2: файлы применяются руками); chart или значения расходятся с `deploy/argocd/`; CRD вне Helm не обновлены перед сменой версии chart.
+- Не синхронизируется: `kubectl -n argocd describe application <имя>`; логи
+  `kubectl -n argocd logs statefulset/argocd-application-controller`, `kubectl -n argocd logs deploy/argocd-repo-server`.
+- Упавший Sync-хук держит старую ревизию: после `retried 5 times` автосинк не берёт следующий коммит,
+  `status.sync.revision` старый. Запуск на нужный коммит:
+  `kubectl -n argocd patch application <app> --type merge -p '{"operation":{"initiatedBy":{"username":"<кто>"},"sync":{"revision":"<полный SHA main>"}}}'`
+  (или `argocd app sync <app>`).
+- Частые причины: chart или значения расходятся с `deploy/argocd/`; CRD не обновлены перед сменой версии chart.
 
 ## Common failures
 
 | Симптом | Причина | Что делать |
 |---|---|---|
-| `helm install` зависает в `pending-install` | CRD `applicationsets` слишком большой для Helm 4 | шаги 1-3 установки |
-| синк `argo-cd` падает на CRD после смены версии chart | CRD вне Helm не обновлены | шаг 2 установки, затем повторить синк (`helm upgrade` с ARGOCD-2 запрещён) |
-| UI не открывается через `port-forward` | неверное имя сервиса или порт | `kubectl -n argocd get svc`; предупреждение о сертификате в браузере ожидаемо |
-| Вход `admin` не проходит после смены | начальный секрет удалён до проверки нового пароля | сброс пароля по документации апстрима (раздел выше) |
+| `helm install` зависает в `pending-install` | CRD `applicationsets` слишком большой для Helm 4 | шаги 3-5 установки |
+| синк `argo-cd` падает на CRD после смены версии chart | CRD вне Helm не обновлены | шаг 4 установки, повторить синк (`helm upgrade` запрещён) |
+| UI не открывается через `port-forward` | неверное имя сервиса или порт | `kubectl -n argocd get svc` |
+| вход `admin` не проходит после смены | начальный секрет удалён до проверки нового пароля | сброс пароля (раздел «Начальный пароль admin») |
 
 ## Rollback
 
-Откат приложения - раздел «Выкат приложения»: `git revert` коммита тега. Откат конфигурации и самого ArgoCD - `git revert` и слияние в `main`; синк применит (ADR-026). До ARGOCD-2, пока корень не применён, откат ArgoCD - `helm -n argocd rollback argocd <ревизия>`; после - запрещён. CRD вне Helm откатом не меняются. Потеря кластера - порядок в [recovery.md](recovery.md).
+- Приложение: `git revert` коммита тега (раздел «Выкат приложения»).
+- Конфигурация и сам ArgoCD: `git revert` и слияние в `main`; Helm-откат запрещён.
+- Потеря кластера: [recovery.md](recovery.md).
 
 ## Не проверено
 
-- Имя сервиса `argocd-server` и поведение `port-forward` на этом кластере.
-- Видимость репозитория сейчас (`gh repo view`): решение исходит из того, что он публичный.
-- Сброс пароля после удаления начального секрета и работа User Info -> Update Password в версии 10.11.6.
-- Порядок волн первого выката и ожидание расшифровки SealedSecret: проверено только `helm template`, `pnpm charts:test` и `kubectl apply --dry-run=server` отрисованных манифестов (CHART-5, ничего не создаётся), на кластере с настоящими секретами нет (проверки - DEPLOY-2, раздел «Первый выкат приложения»).
-- Выкат `backend` и `frontend` (DEPLOY-1) проверен на кластере 2026-11-15 (раздел «Выкат приложения»). Не проверялось: откат `git revert` коммита тега и поведение двух слияний подряд (очередь `deploy-tag`, повтор push).
-- Самоуправление на кластере проверено 2026-11-13 (ARGOCD-2): объекты Helm приняты без пересоздания, адрес без `.git` работает. Не проверялось: поведение хуков chart при смене версии `argo-cd`.
+- Сброс пароля `admin` после удаления начального секрета; смена пароля через User Info в 10.11.6.
+- Остановка выката сломанной миграцией (п. 4 проверок первого выката, DEPLOY-2).
+- Откат `git revert` коммита тега; два слияния подряд (очередь `deploy-tag`, повтор push).
+- Хуки chart `argo-cd` при смене его версии.
 
-Связано: [malinina-kubernetes.md](malinina-kubernetes.md), [recovery.md](recovery.md), ADR-006, ADR-018, ADR-026, ADR-027, ADR-028, ADR-030.
+Связано: [malinina-kubernetes.md](malinina-kubernetes.md), [recovery.md](recovery.md), ADR-006, ADR-018, ADR-019, ADR-023,
+ADR-025, ADR-026, ADR-027, ADR-028, ADR-030.
