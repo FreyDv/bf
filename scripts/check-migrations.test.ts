@@ -1,12 +1,15 @@
-// Proves the migration check on fixtures (ADR-036): it skips when nothing changed, refuses `down` files and edits of
-// applied migrations, and applies base then pull request to a real clean Postgres. The database cases need Docker.
+// Proves the migration check on fixtures (ADR-036, ADR-092 item 7): it skips when nothing changed, refuses `down` files,
+// edits of applied migrations and a journal that disagrees with the files, and applies base then pull request with the
+// runner to a real clean Postgres, twice. The runner's own guarantees (an edited applied file stops it, a second
+// runner waits for the first) are proved here too, on the same container. The database cases need Docker.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { applyCommand, CONTRACT, plan, statements } from './check-migrations.ts';
+import { migrate } from '../apps/backend/scripts/migrate.ts';
+import { CONTRACT, plan, statements, withDatabase } from './check-migrations.ts';
 
 const here = import.meta.dirname;
 const fixtures = join(here, 'fixtures/migrations');
@@ -22,7 +25,20 @@ const git = (cwd: string, ...args: string[]) =>
     stdio: 'pipe',
   });
 
-// A repository with `main` holding `<fixture>/base` and a branch `pr` holding `<fixture>/pr`.
+// The journal drizzle-kit would write for the SQL files of a directory, in name order.
+function writeJournal(dir: string): void {
+  const tags = readdirSync(dir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .map((name) => name.slice(0, -'.sql'.length));
+  mkdirSync(join(dir, 'meta'), { recursive: true });
+  writeFileSync(join(dir, 'meta/_journal.json'), journal(tags));
+}
+
+const journal = (tags: string[]) =>
+  JSON.stringify({ version: '7', dialect: 'postgresql', entries: tags.map((tag) => ({ tag })) });
+
+// A repository with `main` holding `<fixture>/base` and a branch `pr` holding `<fixture>/pr`, each with its journal.
 function repository(name: string, edit?: (root: string) => void): string {
   const root = mkdtempSync(join(tmpdir(), 'check-migrations-'));
   const dir = join(root, CONTRACT.dir);
@@ -30,12 +46,14 @@ function repository(name: string, edit?: (root: string) => void): string {
   cpSync(compose, join(root, 'compose.yaml'));
   mkdirSync(dir, { recursive: true });
   cpSync(join(fixtures, name, 'base'), dir, { recursive: true });
+  writeJournal(dir);
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   git(root, 'checkout', '-q', '-b', 'pr');
   rmSync(dir, { recursive: true });
   mkdirSync(dir, { recursive: true });
   cpSync(join(fixtures, name, 'pr'), dir, { recursive: true });
+  writeJournal(dir);
   edit?.(root);
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'pr');
@@ -57,65 +75,99 @@ const make = (name: string, edit?: (root: string) => void) => {
 };
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
 
+// A tree with the journal listing its SQL files, as drizzle-kit leaves it.
+const tree = (entries: [string, string][]) => {
+  const tags = entries.filter(([name]) => name.endsWith('.sql')).map(([name]) => name.slice(0, -4));
+  return new Map([...entries, ['meta/_journal.json', journal(tags.sort())]]);
+};
+
 describe('plan: what a pull request may do to the history', () => {
-  const base = new Map([['0000_a.sql', 'select 1;']]);
+  const base = tree([['0000_a.sql', 'select 1;']]);
 
   it('applies the base, then only what the pull request adds, in name order', () => {
-    const head = new Map([...base, ['0002_c.sql', 'select 3;'], ['0001_b.sql', 'select 2;']]);
+    const head = tree([
+      ['0000_a.sql', 'select 1;'],
+      ['0002_c.sql', 'select 3;'],
+      ['0001_b.sql', 'select 2;'],
+    ]);
     assert.deepEqual(plan(base, head), {
       errors: [],
-      applyFirst: ['0000_a.sql'],
-      applyThen: ['0001_b.sql', '0002_c.sql'],
+      base: ['0000_a.sql'],
+      added: ['0001_b.sql', '0002_c.sql'],
     });
+  });
+
+  it('refuses a file missing from the journal and a journal entry without a file', () => {
+    const head = new Map([...base, ['0001_b.sql', 'select 2;']]);
+    assert.match(plan(base, head).errors.join('\n'), /0001_b\.sql: not in meta\/_journal\.json/);
+    const ghost = new Map([
+      ['0000_a.sql', 'select 1;'],
+      ['meta/_journal.json', journal(['0000_a', '0001_x'])],
+    ]);
+    assert.match(
+      plan(base, ghost).errors.join('\n'),
+      /0001_x\.sql: in meta\/_journal\.json but missing/,
+    );
+  });
+
+  it('lets a repeatable file change: it is not a migration', () => {
+    const head = new Map([...base, ['repeatable/publication.sql', 'select 2;']]);
+    const next = new Map([...head, ['repeatable/publication.sql', 'select 3;']]);
+    assert.deepEqual(plan(head, next).errors, []);
   });
 
   it('refuses a down file, in any spelling', () => {
     for (const name of ['0001_b.down.sql', '0001_b_down.sql', 'down/0001_b.sql', 'down.sql']) {
       const { errors } = plan(base, new Map([...base, [name, 'select 2;']]));
-      assert.equal(errors.length, 1, name);
-      assert.match(errors[0] ?? '', /down migrations are forbidden/);
+      assert.match(errors[0] ?? '', /down migrations are forbidden/, name);
     }
   });
 
   it('does not take a word that merely contains "down" for a down file', () => {
-    assert.deepEqual(plan(base, new Map([...base, ['0001_markdown.sql', 'select 2;']])).errors, []);
+    const head = tree([
+      ['0000_a.sql', 'select 1;'],
+      ['0001_markdown.sql', 'select 2;'],
+    ]);
+    assert.deepEqual(plan(base, head).errors, []);
   });
 
   it('refuses an edited and a deleted migration of the base branch', () => {
-    assert.match(plan(base, new Map([['0000_a.sql', 'select 9;']])).errors[0] ?? '', /edited/);
-    assert.match(plan(base, new Map()).errors[0] ?? '', /deleted/);
+    assert.match(plan(base, tree([['0000_a.sql', 'select 9;']])).errors[0] ?? '', /edited/);
+    assert.match(plan(base, tree([])).errors[0] ?? '', /deleted/);
   });
 });
 
-describe('plan: a migration that cannot run in a transaction (ADR-075)', () => {
-  const base = new Map([['0000_a.sql', 'create table a (x int);']]);
-  const added = (name: string, sql: string) => plan(base, new Map([...base, [name, sql]])).errors;
+describe('plan: a migration that cannot run in a transaction (ADR-092 item 5)', () => {
+  const first: [string, string] = ['0000_a.sql', 'create table a (x int);'];
+  const base = tree([first]);
+  const added = (name: string, sql: string) => plan(base, tree([first, [name, sql]])).errors;
 
-  it('accepts one CONCURRENTLY statement in a .no-transaction.sql file, comments aside', () => {
+  it('accepts one CONCURRENTLY statement or the slot in a .nTx.sql file, comments aside', () => {
     for (const sql of [
       '-- why\nCREATE INDEX CONCURRENTLY a_x ON a (x);',
       'create unique index concurrently if not exists a_x on a (x)',
       'DROP INDEX CONCURRENTLY a_x;',
       '/* rebuild */ REINDEX INDEX CONCURRENTLY a_x;',
+      "SELECT pg_create_logical_replication_slot('s', 'pgoutput');",
     ]) {
-      assert.deepEqual(added('0001_a_x.no-transaction.sql', sql), [], sql);
+      assert.deepEqual(added('0001_a_x.nTx.sql', sql), [], sql);
     }
   });
 
-  it('refuses a .no-transaction.sql file with more than one statement or another statement', () => {
+  it('refuses a .nTx.sql file with more than one statement or another statement', () => {
     for (const sql of [
       'CREATE INDEX CONCURRENTLY a_x ON a (x); CREATE INDEX CONCURRENTLY a_y ON a (x);',
       'CREATE INDEX a_x ON a (x);',
       'alter table a add column y int;',
     ]) {
-      assert.match(added('0001_a.no-transaction.sql', sql)[0] ?? '', /exactly one/, sql);
+      assert.match(added('0001_a.nTx.sql', sql)[0] ?? '', /exactly one/, sql);
     }
   });
 
   it('refuses CONCURRENTLY in an ordinary file and names the way out', () => {
     assert.match(
       added('0001_a_x.sql', 'CREATE INDEX CONCURRENTLY a_x ON a (x);')[0] ?? '',
-      /no-transaction\.sql/,
+      /nTx\.sql/,
     );
   });
 
@@ -126,15 +178,13 @@ describe('plan: a migration that cannot run in a transaction (ADR-075)', () => {
     );
   });
 
-  it('applies a .no-transaction.sql file without --single-transaction, and every other file with it', () => {
-    assert.ok(applyCommand('0001_a.sql').includes('--single-transaction'));
-    assert.ok(!applyCommand('0001_a.no-transaction.sql').includes('--single-transaction'));
+  it('reads statements without their comments', () => {
     assert.deepEqual(statements('a; -- b;\n /* c; */ d;'), ['a', 'd']);
   });
 });
 
 describe('check-migrations: without a database', () => {
-  it('skips when the pull request does not touch the migrations directory', () => {
+  it('skips when the pull request touches neither the migrations nor the schema', () => {
     const root = make('no-change', (repo) =>
       writeFileSync(join(repo, 'NOTE.md'), 'outside the migrations directory\n'),
     );
@@ -159,30 +209,82 @@ describe('check-migrations: on a clean Postgres', database, () => {
   it('applies the base and then a migration that depends on it', () => {
     const { status, output } = run(make('valid'));
     assert.equal(status, 0, output);
-    assert.match(output, /OK \(1 of the base branch, then 1 of the pull request\)/);
+    assert.match(
+      output,
+      /OK \(1 of the base branch, then 1 of the pull request, a second run applied nothing\)/,
+    );
   });
 
-  it('builds an index CONCURRENTLY from a .no-transaction.sql file', () => {
+  it('builds an index CONCURRENTLY from a .nTx.sql file', () => {
     const { status, output } = run(make('concurrent-index'));
     assert.equal(status, 0, output);
-    assert.match(output, /OK \(1 of the base branch, then 1 of the pull request\)/);
+    assert.match(
+      output,
+      /OK \(1 of the base branch, then 1 of the pull request, a second run applied nothing\)/,
+    );
   });
 
-  it('runs as doadmin with the search_path app, so a table without a schema lands in app (ADR-061)', () => {
-    const { status, output } = run(make('lands-in-app'));
+  it('runs as doadmin with the search_path public, so a table without a schema lands in public (ADR-092 item 4)', () => {
+    const { status, output } = run(make('unqualified-in-public'));
     assert.equal(status, 0, output);
   });
 
   it('fails on a migration that needs more than doadmin has, as on bfdb', () => {
     const { status, output } = run(make('beyond-doadmin'));
     assert.equal(status, 1);
-    assert.match(output, /pull request: 0001_role\.sql: .*permission denied to create role/);
+    assert.match(output, /pull request: 0001_role\.sql failed: .*permission denied to create role/);
   });
 
   it('fails on a migration that errors, and names the file and the error', () => {
     const { status, output } = run(make('sql-error'));
     assert.equal(status, 1);
-    assert.match(output, /pull request: 0001_orders\.sql: .*customers/);
+    assert.match(output, /pull request: 0001_orders\.sql failed: .*customers/);
+  });
+});
+
+describe('the runner on a clean Postgres (ADR-092 item 4)', database, () => {
+  const dir = (files: Record<string, string>) => {
+    const at = mkdtempSync(join(tmpdir(), 'runner-'));
+    roots.push(at);
+    for (const [name, sql] of Object.entries(files)) writeFileSync(join(at, name), sql);
+    writeJournal(at);
+    return at;
+  };
+
+  it('stops on an applied file that was edited, and names it', async () => {
+    await withDatabase('postgres:18.6', async (url) => {
+      const at = dir({ '0000_a.sql': 'CREATE TABLE a (x int);' });
+      await migrate(url, at);
+      writeFileSync(join(at, '0000_a.sql'), 'CREATE TABLE a (x bigint);');
+      await assert.rejects(
+        migrate(url, at),
+        /0000_a\.sql: applied with sha256 \w+, the file now has \w+/,
+      );
+    });
+  });
+
+  it('lets a second runner wait for the first, so a file is applied once', async () => {
+    await withDatabase('postgres:18.6', async (url) => {
+      const at = dir({ '0000_slow.sql': 'SELECT pg_sleep(1);\nCREATE TABLE slow (x int);' });
+      const runs = await Promise.all([migrate(url, at), migrate(url, at)]);
+      assert.deepEqual(runs.map((r) => r.applied.length).sort(), [0, 1]);
+    });
+  });
+
+  it('runs a .nTx.sql file outside a transaction and rolls back a failing plain file whole', async () => {
+    await withDatabase('postgres:18.6', async (url) => {
+      const at = dir({
+        '0000_t.sql': 'CREATE TABLE t (x int);',
+        '0001_t_x.nTx.sql': 'CREATE INDEX CONCURRENTLY t_x ON t (x);',
+        '0002_bad.sql':
+          'CREATE TABLE half (x int);\n--> statement-breakpoint\nSELECT * FROM missing;',
+      });
+      await assert.rejects(migrate(url, at), /0002_bad\.sql failed: .*missing/);
+      rmSync(join(at, '0002_bad.sql'));
+      writeJournal(at);
+      const again = await migrate(url, at);
+      assert.deepEqual(again.applied, [], 'the index and the table were recorded on the first run');
+    });
   });
 });
 

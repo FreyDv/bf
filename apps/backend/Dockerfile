@@ -30,6 +30,10 @@ WORKDIR /app
 COPY --from=build --chown=node:node /prod/backend/package.json ./package.json
 COPY --from=build --chown=node:node /prod/backend/node_modules ./node_modules
 COPY --from=build --chown=node:node /prod/backend/dist ./dist
+# What the migration Job runs (ADR-092 item 4): the runner with node directly, no build step (Node 26 strips the
+# types), and the migrations it applies.
+COPY --from=build --chown=node:node /repo/apps/backend/scripts ./scripts
+COPY --from=build --chown=node:node /repo/apps/backend/migrations ./migrations
 USER node
 # `node` directly, not `pnpm start`: SIGTERM must reach the process (ADR-027). No HEALTHCHECK: probes are in the chart (ADR-019).
 CMD ["node", "dist/main.js"]

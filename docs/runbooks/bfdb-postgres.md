@@ -169,6 +169,20 @@ CA: `curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/datab
 
 Подключение `doadmin` для ручных проверок (чтение) без ручного ввода пароля: `U=$(curl -s -H "Authorization: Bearer $T" https://api.digitalocean.com/v2/databases/<cluster> | jq -r .database.connection.uri | sed 's#/defaultdb?#/bf?#'); psql "$U" -v ON_ERROR_STOP=1 -f <файл>` (публичный хост, адрес ноутбука должен быть доверенным источником).
 
+## Миграции, слот и публикация (ADR-092, ADR-093)
+
+| Что | Где |
+|---|---|
+| Раннер | `apps/backend/scripts/migrate.ts`, его запускает Job миграций при деплое (DEPLOY-2); история - `migrations.history` |
+| Таблицы CDC | `app.deo`, `public.cdc_heartbeat` (строка `id = 1`), `debezium.debezium_offsets` |
+| Слот | `bf_slot` (`pgoutput`), миграция `0002_slot.nTx.sql`; локально `bf_dev_slot`, в CI `bf_test_slot` |
+| Публикация | `bf_slot`: все таблицы `app` и `public.cdc_heartbeat`; её приводит к цели `migrations/repeatable/publication.sql` на каждом прогоне |
+| Алерты | «Слот bf_slot держит больше 5 ГБ WAL» (warning) и «... больше 15 ГБ WAL» (critical), метрика `pg_replication_slots_pg_wal_lsn_diff` |
+
+Проверка чтением под `doadmin` в `bf`: `select slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) from pg_replication_slots;`, `select * from pg_publication_tables;`, `select name, applied_at from migrations.history order by applied_at;`.
+
+Слот держит WAL без предела, пока Debezium не подтвердил позицию. Если Debezium долго не поднимается, а диск подходит к концу, владелец удаляет слот: `select pg_drop_replication_slot('bf_slot');`. CDC теряет позицию: изменения между удалением и новым слотом не доставляются. Миграция слота уже в истории и сама его не вернёт; новый слот владелец создаёт тем же оператором, что в `0002_slot.nTx.sql`.
+
 ## Паритет с локальной средой
 
 `compose.yaml` и `deploy/local/postgres/init/` повторяют: версию 18.6, UTF8 и `en_US.UTF-8`, `wal_level`, слоты, WAL, `synchronous_commit`, память, планировщик, таймауты и роль `doadmin` с её членством. Сверено запросами к `pg_settings` и `pg_roles` на чистом томе 2026-11-11.

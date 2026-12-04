@@ -57,7 +57,8 @@ checks them ([self-verify.md](docs/standards/vendor/repository-standards-core/me
 
 | Path | Purpose |
 |------|---------|
-| `apps/`, `packages/` | backend (NestJS), frontend (Next.js), shared config package (ADR-008, ADR-009); `packages/db-utils` reads the `DB_*` settings and builds the connection URL (ADR-061); `packages/kernel` (`@bf/kernel`) holds the Logger and RequestContext ports and `Result` (ADR-070); `packages/test-db` (`@bf/test-db`, devDependency only, test files only) is the guarded connection to `bf_test` for tests (ADR-071) |
+| `apps/`, `packages/` | backend (NestJS), frontend (Next.js), shared config package (ADR-008, ADR-009); `packages/db-utils` reads the `DB_*` settings and builds the connection URL (ADR-061); `apps/backend/migrations/` (drizzle-kit journal, `*.nTx.sql`, `repeatable/`) and `apps/backend/scripts/` (the runner and the schema export, run by `node` directly in the Job) (ADR-092); `packages/kernel` (`@bf/kernel`) holds the Logger and RequestContext ports and `Result` (ADR-070); `packages/test-db` (`@bf/test-db`, devDependency only, test files only) is the guarded connection to `bf_test` for tests (ADR-071) |
+| `database/schema/` | the DDL of each persistence model with its typed pair (R24), written by `pnpm db:schema` (ADR-092 item 6) |
 | `compose.yaml`, `deploy/` | local environment (ADR-033), ArgoCD bootstrap values; Helm charts and manifests arrive with CHART-1 |
 | `docs/PRODUCT.md`, `docs/personas.md` | what we build and for whom; personas confirmed by the owner (BDR-001), success defined in the owner's words, metrics deferred (METRICS-1) |
 | `docs/decision-records/` | ADR (technical why) and BDR (business why), MADR form |
@@ -92,8 +93,11 @@ pnpm local:up | local:cdc | local:down | local:reset   # docker compose: Postgre
 pnpm charts                             # helm lint + helm template for the shared chart and every app under deploy/apps (ADR-019); also `seal-secret --check` (secrets.yaml holds ciphertext only)
 pnpm charts:test                        # chart behaviour: what it renders and refuses; needs `helm` on PATH
 pnpm test:e2e                           # turbo run test:e2e --concurrency=1 (one package at a time on the shared bf_test, ADR-071) against bf_test and NATS; start them with `pnpm local:up` first (ADR-036); the database comes from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA`, `DB_SSL_MODE`, `DB_USER`, `DB_PASSWORD` (`@bf/db-utils`, ADR-061, no single connection-string variable), CI sets them; locally 127.0.0.1, 5432, bf_test, app, disable, doadmin, bf_local_only (one login for the app, the migrations, the tests and Debezium, ADR-053)
-pnpm migrations:check                   # applies the migrations of main, then of this branch, to a clean Postgres; skips when none changed (ADR-036); needs Docker
-pnpm migrations:test                    # the migration check on fixtures; needs Docker
+pnpm db:generate --name=<name>          # drizzle-kit generate: a migration from the persistence models into apps/backend/migrations (ADR-092); `--custom` for hand-written SQL; never edit a generated file
+pnpm db:migrate                         # the runner apps/backend/scripts/migrate.ts as the DB_* login: journal order, sha256 history, `*.nTx.sql` without a transaction, then repeatable/ (ADR-092 item 4); the Job runs it on the cluster, never an agent against bfdb (red flag 1)
+pnpm db:schema                          # database/schema/<name>.sql from drizzle-kit export with its `-- pair:` (R24, ADR-092 item 6); `node scripts/schema-pair.mjs --block` checks the pair
+pnpm migrations:check                   # history rules, drizzle-kit generate and check, database/schema, then the runner on a clean Postgres: main, this branch, once more applying nothing; skips when nothing changed (ADR-092 item 7); needs Docker
+pnpm migrations:test                    # the migration check and the runner on fixtures; needs Docker
 pnpm secrets:seal                       # from the root: each app's `.env.production` -> deploy/apps/<app>/secrets.yaml (kubeseal on PATH; ADR-060); fails when an app has none
 pnpm secrets:seal:test                  # the script on fake and (when on PATH) real kubeseal; no value may reach argv, output or a file
 pnpm image:check lint|secrets|vulns|affected   # hadolint and Trivy as pinned Docker images, and which apps need an image (ADR-036); needs Docker
