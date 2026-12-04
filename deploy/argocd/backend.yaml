@@ -1,8 +1,8 @@
 # Application backend (DEPLOY-1, ADR-019, ADR-030, ADR-038). The root Application syncs this file, so merging it deploys
 # the app. One source: the shared chart of this repository with the value files of the app; image.yaml is the tag the
 # bot commits after every publish, so a rollout is a commit to main and a rollback is a revert of that commit.
-# The backend answers on /api of malinina.ca and has no database yet; DEPLOY-2 adds the CA, the two database
-# secrets and the migration Job.
+# The backend answers on /api of malinina.ca and reads bfdb as doadmin (DEPLOY-2): secrets.yaml, the CA and the
+# migration Job, which runs before every rollout.
 #
 # The name is the Helm release and must equal the directory in apps/ and deploy/apps/: the SealedSecrets of the
 # app are sealed for exactly that name and namespace (strict scope, ADR-060 item 7). secrets.yaml does not exist

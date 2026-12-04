@@ -6,6 +6,10 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### The backend reaches bfdb, migrations run on every rollout, Debezium's password sealed (DEPLOY-2, 2026-12-04)
+
+For the owner: the switch to one login is finished on bfdb (DigitalOcean handed the deleted logins' objects to `doadmin`; checked). The backend now has its seven database settings sealed in git, the database's CA, and a migration Job that runs before each new version: the first sync creates the outbox, the heartbeat table, Debezium's offsets table, the slot `bf_slot` and its publication on bfdb. If a migration fails, the running version stays. Debezium's password is sealed too; Debezium itself stays off until the streams exist (NATS-5, CDC-3).
+
 ### CDC delivery tested in CI (TEST-5, ADR-089 item 12, 2026-12-04)
 
 For the owner: every CI run now proves the path from the database to NATS. It applies the migrations to the test database, starts Debezium with the cluster's settings file, writes an outbox row and a row of another table, and checks that the first arrives in its stream under its own subject with the event id for deduplication, the second arrives in `CDC`, and no outbox row leaks into `CDC`. If the routing breaks, the test fails (checked). Locally: `pnpm local:up && pnpm cdc:test`.

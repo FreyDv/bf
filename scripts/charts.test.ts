@@ -31,6 +31,12 @@ function render(values: string[], set: string[] = []): string {
   return execFileSync('helm', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
+// The value files of an app as its Application lists them; secrets.yaml exists once the app has a secret.
+const appFiles = (app: string) =>
+  ['values.yaml', 'image.yaml', 'secrets.yaml']
+    .map((file) => `${deploy}/apps/${app}/${file}`)
+    .filter((file) => existsSync(file));
+
 function renderFails(values: string[], set: string[] = []): string {
   try {
     render(values, set);
@@ -295,10 +301,7 @@ describe('app chart: rate limit (ADR-037, ADR-038 item 6, backlog INGRESS-1)', (
 
   for (const app of ['backend', 'frontend']) {
     it(`limits ${app}, the public application on malinina.ca`, () => {
-      const output = render([
-        `${deploy}/apps/${app}/values.yaml`,
-        `${deploy}/apps/${app}/image.yaml`,
-      ]);
+      const output = render(appFiles(app));
       assert.match(find(output, 'Middleware'), /average: [1-9]\d*\n\s+burst: [1-9]\d*\n/);
       assert.match(
         find(output, 'Ingress'),
@@ -333,10 +336,7 @@ describe('app chart: probes (ADR-080, backlog PROBE-1)', () => {
     ['frontend', '/healthz'],
   ]) {
     it(`gives ${app} HTTP probes on ${path}, on the named port that is 3000`, () => {
-      const output = render([
-        `${deploy}/apps/${app}/values.yaml`,
-        `${deploy}/apps/${app}/image.yaml`,
-      ]);
+      const output = render(appFiles(app));
       const found = probes(output);
       assert.deepEqual(found.readiness, [path, 'http']);
       assert.deepEqual(found.liveness, [path, 'http']);
@@ -1624,27 +1624,36 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-019, ADR-030, ADR-038
     }
   });
 
-  it('renders each app with the files its Application lists: no database objects, the ingress of ADR-038 with its rate limit, a SHA tag', () => {
+  it('renders each app with the files its Application lists: the database of the backend, the ingress of ADR-038 with its rate limit, a SHA tag', () => {
     const paths: Record<string, string> = { backend: '/api', frontend: '/' };
     for (const { source } of own) {
       const app = nameOf(source) as string;
-      const files = ['values.yaml', 'image.yaml', 'secrets.yaml']
-        .map((file) => `${deploy}/apps/${app}/${file}`)
-        .filter((file) => existsSync(file));
+      const files = appFiles(app);
       const output = execFileSync(
         'helm',
         ['template', app, chart, '--namespace', 'bf', ...files.flatMap((file) => ['-f', file])],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
       );
-      assert.deepEqual(kinds(output), [
-        'Deployment',
-        'Ingress',
-        'Middleware',
-        'NetworkPolicy',
-        'Service',
-        'ServiceAccount',
-      ]);
-      assert.doesNotMatch(output, /DB_|db-ca|migrate/, 'DEPLOY-2 owns the database');
+      // The backend has the database (DEPLOY-2): its sealed DB_* secret, the CA and the migration Job; the frontend none.
+      const database = app === 'backend' ? ['ConfigMap', 'Job', 'SealedSecret'] : [];
+      assert.deepEqual(
+        kinds(output),
+        [
+          'Deployment',
+          'Ingress',
+          'Middleware',
+          'NetworkPolicy',
+          'Service',
+          'ServiceAccount',
+          ...database,
+        ].sort(),
+      );
+      if (app === 'backend') {
+        assert.match(find(output, 'Job'), /- node\n\s+- scripts\/migrate\.ts\n/);
+        assert.match(find(output, 'Deployment'), /name: DB_SSL_CA_FILE/);
+      } else {
+        assert.doesNotMatch(output, /DB_|db-ca|migrate/, 'the frontend has no database');
+      }
       const ingress = find(output, 'Ingress');
       assert.match(ingress, /ingressClassName: traefik\n/);
       // The name Traefik resolves: <namespace>-<Middleware name>@kubernetescrd (INGRESS-1).
@@ -1684,20 +1693,12 @@ describe('debezium chart (ADR-023, ADR-089, ADR-093, backlog CDC-2)', () => {
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
-  const failsDbz = (set: string[]) => {
-    try {
-      renderDbz(set);
-    } catch (error) {
-      return String((error as { stderr?: Buffer }).stderr);
-    }
-    assert.fail(`helm template accepted ${set.join(' ')}`);
-  };
   const output = renderDbz();
   const deployment = find(output, 'Deployment');
   const properties = readFileSync(`${dbz}/application.properties`, 'utf8');
 
   it('is one Deployment with Recreate, off until CDC-3, under the label the NATS policy admits', () => {
-    assert.deepEqual(kinds(output), ['ConfigMap', 'Deployment']);
+    assert.deepEqual(kinds(output), ['ConfigMap', 'Deployment', 'SealedSecret']);
     assert.match(deployment, /^ {2}replicas: 0$/m);
     assert.match(deployment, /type: Recreate/);
     assert.match(deployment, /app\.kubernetes\.io\/name: debezium/);
@@ -1709,7 +1710,20 @@ describe('debezium chart (ADR-023, ADR-089, ADR-093, backlog CDC-2)', () => {
   });
 
   it('refuses a running pod without its sealed password, and a second reader of the slot', () => {
-    assert.match(failsDbz(['replicas=1']), /deploy\/debezium\/secret\.yaml is missing/);
+    const bare = mkdtempSync(join(tmpdir(), 'dbz-'));
+    cpSync(dbz, bare, { recursive: true });
+    rmSync(`${bare}/secret.yaml`, { force: true });
+    assert.throws(
+      () =>
+        execFileSync(
+          'helm',
+          ['template', 'debezium', bare, '--namespace', 'bf', '--set', 'replicas=1'],
+          {
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        ),
+      /deploy\/debezium\/secret\.yaml is missing/,
+    );
     const copy = mkdtempSync(join(tmpdir(), 'dbz-'));
     cpSync(dbz, copy, { recursive: true });
     writeFileSync(
