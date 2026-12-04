@@ -109,80 +109,6 @@ describe('readDbConfig', () => {
   });
 });
 
-const adminEnv = {
-  DB_ADMIN_HOST: 'private-bfdb.example',
-  DB_ADMIN_PORT: '25060',
-  DB_ADMIN_NAME: 'bf',
-  DB_ADMIN_SSL_MODE: 'verify-full',
-  DB_ADMIN_USER: 'doadmin',
-  DB_ADMIN_PASSWORD: 'admin-secret',
-};
-const admin = { prefix: 'DB_ADMIN', schema: false } as const;
-
-const failAdmin = (values: Record<string, string | undefined>): DbConfigError => {
-  try {
-    readDbConfig(values, admin);
-  } catch (error) {
-    if (error instanceof DbConfigError) return error;
-    throw error;
-  }
-  throw new Error('readDbConfig was expected to throw');
-};
-
-describe('readDbConfig with a prefix and no schema (ADR-094 item 7)', () => {
-  it('reads the six fields of the admin login, and no schema', () => {
-    const config = readDbConfig(adminEnv, admin);
-    expect(config).toEqual({
-      host: 'private-bfdb.example',
-      port: 25060,
-      name: 'bf',
-      sslMode: 'verify-full',
-      user: 'doadmin',
-      password: 'admin-secret',
-    });
-    expect(config).not.toHaveProperty('schema');
-  });
-
-  it('reads the optional CA file under the same prefix, and treats an empty one as absent', () => {
-    expect(
-      readDbConfig({ ...adminEnv, DB_ADMIN_SSL_CA_FILE: '/etc/bf/db-ca/ca.crt' }, admin).sslCaFile,
-    ).toBe('/etc/bf/db-ca/ca.crt');
-    expect(readDbConfig({ ...adminEnv, DB_ADMIN_SSL_CA_FILE: '' }, admin)).not.toHaveProperty(
-      'sslCaFile',
-    );
-  });
-
-  it('does not read the DB_* names, and the DB_* reader does not read the admin names', () => {
-    expect(failAdmin(env).missing).toEqual([
-      'DB_ADMIN_HOST',
-      'DB_ADMIN_PORT',
-      'DB_ADMIN_NAME',
-      'DB_ADMIN_SSL_MODE',
-      'DB_ADMIN_USER',
-      'DB_ADMIN_PASSWORD',
-    ]);
-    expect(fail(adminEnv).missing).toContain('DB_HOST');
-  });
-
-  it('reports missing and invalid names with the prefix, and never a value', () => {
-    const error = failAdmin({
-      ...adminEnv,
-      DB_ADMIN_PORT: 'x',
-      DB_ADMIN_USER: undefined,
-      DB_ADMIN_SSL_MODE: 'nope',
-    });
-    expect(error.missing).toEqual(['DB_ADMIN_USER']);
-    expect(error.invalid).toEqual(['DB_ADMIN_PORT', 'DB_ADMIN_SSL_MODE']);
-    expect(error.message).not.toContain('admin-secret');
-  });
-
-  it('refuses a prefix that is not a plain upper-case name', () => {
-    expect(() => readDbConfig(adminEnv, { prefix: 'db admin', schema: false })).toThrow(
-      /invalid variable prefix/,
-    );
-  });
-});
-
 const config = (patch: Partial<DbConfig> = {}): DbConfig => ({
   ...readDbConfig(env),
   ...patch,
@@ -232,25 +158,6 @@ describe('buildConnectionUrl', () => {
     expect(buildConnectionUrl(config({ schema: 'bf_app' }))).toContain(
       'options=-c%20search_path%3Dbf_app',
     );
-  });
-
-  it('builds a URL without a schema from the admin login: no options parameter at all', () => {
-    const url = buildConnectionUrl(readDbConfig(adminEnv, admin));
-    expect([...new URL(url).searchParams.keys()]).toEqual(['sslmode']);
-    expect(url).toBe(
-      'postgres://doadmin:admin-secret@private-bfdb.example:25060/bf?sslmode=verify-full',
-    );
-  });
-
-  it('puts the role into the options parameter next to the search path, as start parameters', () => {
-    const both = new URL(buildConnectionUrl(config({ schema: 'app' }), { role: 'bf' }));
-    expect(both.searchParams.get('options')).toBe('-c search_path=app -c role=bf');
-    const only = new URL(buildConnectionUrl(readDbConfig(adminEnv, admin), { role: 'bf' }));
-    expect(only.searchParams.get('options')).toBe('-c role=bf');
-  });
-
-  it.each(['bf x', 'bf;x', '"bf"', '', '1bf'])('refuses the role %j', (role) => {
-    expect(() => buildConnectionUrl(config(), { role })).toThrow('role must be a plain identifier');
   });
 
   it('puts an IPv6 host in brackets', () => {

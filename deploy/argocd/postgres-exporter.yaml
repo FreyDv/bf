@@ -9,8 +9,7 @@
 # the newest version. No digest is pinned for a third-party chart (ADR-076 covers only our own Dockerfiles).
 # `pnpm charts` renders exactly this chart with exactly these values (scripts/charts-check.ts).
 #
-# It logs in as the role monitor (what database/bootstrap/04-monitor.sql grants to its successor bf_monitor: pg_monitor or the
-# parts DigitalOcean allows, no data, no writes; `user` changes in the rollout of DEPLOY-2, ADR-091) over the
+# It logs in as doadmin, the one login of bfdb (ADR-053, ADR-086), over the
 # private host with `verify-full` against the CA of the DigitalOcean project. The password (Secret bfdb-monitoring) and
 # the CA (ConfigMap bfdb-ca) come from deploy/monitoring/bfdb/, a source of the Application prometheus, which needs
 # both too; this pod waits until they exist.
@@ -43,14 +42,14 @@ spec:
             host: private-bfdb-do-user-48015624-0.i.db.ondigitalocean.com
             port: "25060"
             database: bf
-            user: monitor
+            user: doadmin
             passwordSecret:
               name: bfdb-monitoring
               key: DATA_SOURCE_PASS
             # The certificate names the private host (runbook bfdb-postgres.md), so the name is checked too (ADR-053).
             sslmode: verify-full
             extraParams: sslrootcert=/etc/bfdb-ca/ca.crt
-          # _dodb is DigitalOcean's own database: monitor may not connect to it, and its size is not ours to watch.
+          # _dodb is DigitalOcean's own database: doadmin may not connect to it, and its size is not ours to watch.
           extraArgs:
             - --exclude-databases=_dodb,template0,template1
         extraVolumes:

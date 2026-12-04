@@ -168,13 +168,13 @@ describe('check-migrations: on a clean Postgres', database, () => {
     assert.match(output, /OK \(1 of the base branch, then 1 of the pull request\)/);
   });
 
-  it('runs as bf_migrator acting as bf, so a table without a schema lands in app (ADR-094 item 12)', () => {
+  it('runs as doadmin with the search_path app, so a table without a schema lands in app (ADR-061)', () => {
     const { status, output } = run(make('lands-in-app'));
     assert.equal(status, 0, output);
   });
 
-  it('fails on a migration that needs more than bf has, as on bfdb', () => {
-    const { status, output } = run(make('beyond-migrator'));
+  it('fails on a migration that needs more than doadmin has, as on bfdb', () => {
+    const { status, output } = run(make('beyond-doadmin'));
     assert.equal(status, 1);
     assert.match(output, /pull request: 0001_role\.sql: .*permission denied to create role/);
   });

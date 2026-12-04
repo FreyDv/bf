@@ -86,7 +86,6 @@ describe('app chart: what it renders', () => {
       'NetworkPolicy',
       'SealedSecret',
       'SealedSecret',
-      'SealedSecret',
       'Service',
       'ServiceAccount',
     ]);
@@ -99,13 +98,9 @@ describe('app chart: what it renders', () => {
     assert.match(job, /argocd\.argoproj\.io\/hook-delete-policy: BeforeHookCreation/);
     assert.doesNotMatch(output, /hook: PreSync/, 'PreSync runs before wave -1 exists');
     const secrets = all(output, 'SealedSecret');
-    assert.equal(secrets.length, 3, 'the main secret and both extraSecrets entries');
+    assert.equal(secrets.length, 2, 'the main secret and the extraSecrets entry');
     const early = [...secrets, find(output, 'ConfigMap'), find(output, 'ServiceAccount')];
-    assert.deepEqual(
-      early.map(wave),
-      [-1, -1, -1, -1, -1],
-      'three SealedSecrets, the CA, the account',
-    );
+    assert.deepEqual(early.map(wave), [-1, -1, -1, -1], 'two SealedSecrets, the CA, the account');
     assert.equal(wave(job), 0);
     assert.deepEqual(
       ['Deployment', 'CronJob'].map((kind) => wave(find(output, kind))),
@@ -122,7 +117,6 @@ describe('app chart: what it renders', () => {
     const output = render([full]);
     for (const [name, key] of [
       ['web-secrets', 'OPENAI_API_KEY'],
-      ['web-migrator-secrets', 'DB_PASSWORD'],
       ['web-reports-secrets', 'REPORTS_TOKEN'],
     ]) {
       const doc = named(output, 'SealedSecret', name);
@@ -134,27 +128,27 @@ describe('app chart: what it renders', () => {
     assert.doesNotMatch(named(output, 'SealedSecret', 'web-secrets'), /REPORTS_TOKEN/);
   });
 
-  it('gives the Deployment and the CronJob the app secret and the named ones, never the migrator secret', () => {
+  it('gives the Deployment and the CronJob the app secret and the named ones', () => {
     const output = render([full]);
     for (const kind of ['Deployment', 'CronJob']) {
       assert.deepEqual(envFromNames(find(output, kind)), ['web-secrets', 'shared-config'], kind);
     }
   });
 
-  it('gives the migration Job the migrator secret only, not the app secret and not envFromSecrets', () => {
+  it('gives the migration Job the app secret only, the one database login, not envFromSecrets', () => {
     const job = find(render([full]), 'Job');
-    assert.deepEqual(envFromNames(job), ['web-migrator-secrets']);
+    assert.deepEqual(envFromNames(job), ['web-secrets']);
     assert.ok(envNames(job).includes('LOG_LEVEL'), 'the plain env still reaches the Job');
   });
 
-  it('attaches an extraSecrets entry other than migrator only when envFromSecrets names it', () => {
+  it('attaches an extraSecrets entry only when envFromSecrets names it', () => {
     const output = render([full], ['envFromSecrets[1]=web-reports-secrets']);
     const expected = ['web-secrets', 'shared-config', 'web-reports-secrets'];
     assert.deepEqual(envFromNames(find(output, 'Deployment')), expected);
     assert.deepEqual(envFromNames(find(output, 'CronJob')), expected);
     assert.deepEqual(
       envFromNames(find(output, 'Job')),
-      ['web-migrator-secrets'],
+      ['web-secrets'],
       'the Job never reads envFromSecrets',
     );
   });
@@ -189,24 +183,15 @@ describe('app chart: what it renders', () => {
     ]);
   });
 
-  it('puts the seven DB_* names in each database secret of the fixture and DATABASE_URL nowhere', () => {
+  it('puts the seven DB_* names in the database secret of the fixture and DATABASE_URL nowhere', () => {
     const output = render([full]);
-    for (const name of ['web-secrets', 'web-migrator-secrets']) {
+    for (const name of ['web-secrets']) {
       const doc = named(output, 'SealedSecret', name);
       for (const key of DB_KEYS) {
         assert.match(doc, new RegExp(`\\n {4}${key}: `), `${name} ${key}`);
       }
     }
     assert.doesNotMatch(output, /DATABASE_URL/);
-  });
-
-  it('never names doadmin: not in the values, not in a fixture, not in a rendered manifest (ADR-053 item 1)', () => {
-    for (const file of [`${chart}/values.yaml`, minimal, full]) {
-      assert.doesNotMatch(readFileSync(file, 'utf8'), /doadmin/i, file);
-    }
-    for (const output of [render([minimal]), render([full])]) {
-      assert.doesNotMatch(output, /doadmin/i);
-    }
   });
 
   it('runs as non-root with no extra privileges and a read-only root filesystem', () => {
@@ -244,18 +229,6 @@ describe('app chart: restart hash in the Deployment', () => {
     assert.ok(checksum(before, 'db-ca'));
     assert.notEqual(checksum(before, 'db-ca'), checksum(after, 'db-ca'));
     assert.equal(checksum(before), checksum(after));
-  });
-
-  it('keeps every hash when only the migrator secret changes: the Deployment does not get it', () => {
-    const before = render([full]);
-    const after = render([full], ['extraSecrets.migrator.encryptedData.DB_PASSWORD=AgBchanged']);
-    assert.notEqual(
-      named(before, 'SealedSecret', 'web-migrator-secrets'),
-      named(after, 'SealedSecret', 'web-migrator-secrets'),
-      'the change reaches the migrator secret',
-    );
-    assert.equal(checksum(before), checksum(after));
-    assert.equal(checksum(before, 'db-ca'), checksum(after, 'db-ca'));
   });
 
   it('keeps every hash when only an unattached extra secret changes', () => {
@@ -437,11 +410,6 @@ describe('app chart: what it refuses (ADR-061)', () => {
     assert.match(failure, /migration\.enabled requires secret\.encryptedData/);
   });
 
-  it('refuses the migration without extraSecrets.migrator', () => {
-    const failure = renderFails([full], ['extraSecrets.migrator=null']);
-    assert.match(failure, /migration\.enabled requires extraSecrets\.migrator\.encryptedData/);
-  });
-
   it('refuses the migration without the CA', () => {
     assert.match(renderFails([full], ['dbCa.pem=']), /dbCa\.pem is required/);
   });
@@ -452,7 +420,7 @@ describe('app chart: what it refuses (ADR-061)', () => {
   const migration = ['migration.enabled=true', 'dbCa.pem=ca'];
 
   it('refuses a key that is absent or null as missing', () => {
-    const base = [...migration, ...sets('extraSecrets.migrator.encryptedData')];
+    const base = migration;
     render([minimal], [...base, ...sets('secret.encryptedData')]);
     const absent = renderFails([minimal], [...base, ...sets('secret.encryptedData', ['DB_HOST'])]);
     assert.match(absent, /secret\.encryptedData must carry all of .*; missing: DB_HOST\b/);
@@ -466,17 +434,11 @@ describe('app chart: what it refuses (ADR-061)', () => {
       app,
       new RegExp(`secret\\.encryptedData must carry all of ${dbKeysText}; missing: DB_PORT\\b`),
     );
-    const migrator = renderFails(
+    const two = renderFails(
       [full],
-      [
-        'extraSecrets.migrator.encryptedData.DB_USER=null',
-        'extraSecrets.migrator.encryptedData.DB_SSL_MODE=null',
-      ],
+      ['secret.encryptedData.DB_USER=null', 'secret.encryptedData.DB_SSL_MODE=null'],
     );
-    assert.match(
-      migrator,
-      /extraSecrets\.migrator\.encryptedData must carry all of .*; missing: DB_SSL_MODE, DB_USER/,
-    );
+    assert.match(two, /secret\.encryptedData must carry all of .*; missing: DB_SSL_MODE, DB_USER/);
   });
 
   it('refuses another extra secret that holds a DB_* key, by the same rule', () => {
@@ -506,7 +468,7 @@ describe('app chart: what it refuses (ADR-061)', () => {
     const failures = [
       renderFails([full], ['secret.encryptedData.DB_PORT=null']),
       renderFails([full], ['dbCa.pem=']),
-      renderFails([full], ['extraSecrets.migrator=null']),
+      renderFails([minimal], ['migration.enabled=true']),
     ];
     for (const failure of failures) {
       assert.doesNotMatch(failure, /AgBexampleciphertext|BEGIN CERTIFICATE/);
@@ -1014,12 +976,12 @@ describe('monitoring Applications (ADR-083, backlog MON-1)', () => {
     const output = renderApplication(postgresExporter);
     const deployment = find(output, 'Deployment');
 
-    it('logs in as monitor over the private host with verify-full, the password from the sealed Secret', () => {
+    it('logs in as doadmin, the one login, over the private host with verify-full, the password from the sealed Secret', () => {
       assert.match(
         deployment,
         /value: "private-bfdb-do-user-48015624-0\.i\.db\.ondigitalocean\.com:25060\/bf\?sslmode=verify-full&sslrootcert=\/etc\/bfdb-ca\/ca\.crt"/,
       );
-      assert.match(deployment, /name: DATA_SOURCE_USER\n\s+value: monitor\n/);
+      assert.match(deployment, /name: DATA_SOURCE_USER\n\s+value: doadmin\n/);
       assert.match(deployment, /secretKeyRef:\n\s+name: bfdb-monitoring\n\s+key: DATA_SOURCE_PASS/);
       assert.match(deployment, /--exclude-databases=_dodb,template0,template1/);
       assert.match(deployment, /configMap:\n\s+name: bfdb-ca/);
@@ -1727,7 +1689,7 @@ describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
       ...(role === 'app' ? ['OPENAI_API_KEY=dummy-key'] : []),
     ].join('\n');
 
-  it('renders the secrets.yaml of two env files as the two secrets of the Deployment and the Job', () => {
+  it('renders the secrets.yaml of one env file as the one secret of the Deployment and the Job', () => {
     const root = join(scratch, 'repo');
     mkdirSync(join(root, 'apps/web'), { recursive: true });
     mkdirSync(join(root, 'deploy/sealed-secrets'), { recursive: true });
@@ -1742,7 +1704,6 @@ describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
       { stdio: 'ignore' },
     );
     writeFileSync(join(root, 'apps/web/.env.production'), `${envFile('app')}\n`);
-    writeFileSync(join(root, 'apps/web/.env.migrator.production'), `${envFile('migrator')}\n`);
     const text: string[] = [];
     const code = run([], {
       cwd: join(root, 'apps/web'),
@@ -1782,9 +1743,9 @@ describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
     // Every value the sealer saw comes back under the name and namespace it was sealed for (strict scope).
     assert.deepEqual(
       [...new Set(calls.map((call) => `${call.namespace}/${call.name}`))],
-      ['bf/web-secrets', 'bf/web-migrator-secrets'],
+      ['bf/web-secrets'],
     );
-    for (const name of ['web-secrets', 'web-migrator-secrets']) {
+    for (const name of ['web-secrets']) {
       const doc = named(output, 'SealedSecret', name);
       assert.match(doc, /namespace: bf\n/);
       for (const key of DB_KEYS) {
@@ -1792,7 +1753,7 @@ describe('seal-secret output rendered by the chart (ADR-060, ADR-061)', () => {
       }
     }
     assert.deepEqual(envFromNames(find(output, 'Deployment')), ['web-secrets']);
-    assert.deepEqual(envFromNames(find(output, 'Job')), ['web-migrator-secrets']);
-    assert.doesNotMatch(output, /doadmin|DATABASE_URL|dummy-key|app-db_|migrator-db_/i);
+    assert.deepEqual(envFromNames(find(output, 'Job')), ['web-secrets']);
+    assert.doesNotMatch(output, /DATABASE_URL|dummy-key|app-db_/i);
   });
 });

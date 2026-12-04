@@ -9,27 +9,16 @@ export const SSL_MODES = [
 
 export type SslMode = (typeof SSL_MODES)[number];
 
-/** What a login needs to reach a database. The admin login of the bootstrap has no schema (ADR-094 item 7). */
-export interface DbConnectionConfig {
+export interface DbConfig {
   host: string;
   port: number;
   name: string;
+  schema: string;
   sslMode: SslMode;
   user: string;
   password: string;
   /** Path of the CA certificate file; set only when the server certificate is checked against it. */
   sslCaFile?: string;
-}
-
-export interface DbConfig extends DbConnectionConfig {
-  schema: string;
-}
-
-/** A second set of the same fields under another prefix, without a schema: `DB_ADMIN_HOST`, `DB_ADMIN_PORT`, ... */
-export interface PrefixedDbOptions {
-  /** The variable prefix without the trailing underscore, for example `DB_ADMIN`. */
-  prefix: string;
-  schema: false;
 }
 
 /** Names of the variables that are missing or invalid; never their values (they may be secrets). */
@@ -59,27 +48,14 @@ const HOST = /^[^\s/?#@]+$/;
 const isSslMode = (value: string): value is SslMode =>
   (SSL_MODES as readonly string[]).includes(value);
 
-const PREFIX = /^[A-Z][A-Z0-9]*(_[A-Z][A-Z0-9]*)*$/;
-
 /**
  * Reads the connection settings from environment variables (ADR-061). Reports every missing or invalid name
  * in one error so a broken deployment is fixed in one round, and never prints a value.
- *
- * With `{ prefix: 'DB_ADMIN', schema: false }` it reads the same fields under another prefix and without a schema
- * (`DB_ADMIN_HOST`, `DB_ADMIN_PORT`, `DB_ADMIN_NAME`, `DB_ADMIN_SSL_MODE`, `DB_ADMIN_USER`, `DB_ADMIN_PASSWORD`, and
- * the optional `DB_ADMIN_SSL_CA_FILE`): the login of the bootstrap, ADR-094 item 7. There is still no connection URL
- * in the environment.
  */
-export function readDbConfig(env: Env): DbConfig;
-export function readDbConfig(env: Env, options: PrefixedDbOptions): DbConnectionConfig;
-export function readDbConfig(env: Env, options?: PrefixedDbOptions): DbConfig | DbConnectionConfig {
-  const prefix = options?.prefix ?? 'DB';
-  if (!PREFIX.test(prefix)) throw new Error(`invalid variable prefix "${prefix}"`);
-  const withSchema = options === undefined;
+export function readDbConfig(env: Env): DbConfig {
   const missing: string[] = [];
   const invalid: string[] = [];
-  const read = (suffix: string): string | undefined => {
-    const name = `${prefix}_${suffix}`;
+  const read = (name: string): string | undefined => {
     const value = env[name];
     if (value === undefined || value === '') {
       missing.push(name);
@@ -88,35 +64,34 @@ export function readDbConfig(env: Env, options?: PrefixedDbOptions): DbConfig | 
     return value;
   };
 
-  const host = read('HOST');
-  const portText = read('PORT');
-  const name = read('NAME');
-  const schema = withSchema ? read('SCHEMA') : undefined;
-  const sslText = read('SSL_MODE');
-  const user = read('USER');
-  const password = read('PASSWORD');
-  const caName = `${prefix}_SSL_CA_FILE`;
-  const caFile = env[caName] === '' ? undefined : env[caName];
+  const host = read('DB_HOST');
+  const portText = read('DB_PORT');
+  const name = read('DB_NAME');
+  const schema = read('DB_SCHEMA');
+  const sslText = read('DB_SSL_MODE');
+  const user = read('DB_USER');
+  const password = read('DB_PASSWORD');
+  const caFile = env['DB_SSL_CA_FILE'] === '' ? undefined : env['DB_SSL_CA_FILE'];
 
-  if (host !== undefined && !HOST.test(host)) invalid.push(`${prefix}_HOST`);
+  if (host !== undefined && !HOST.test(host)) invalid.push('DB_HOST');
   let port = 0;
   if (portText !== undefined) {
     port = PORT.test(portText) ? Number(portText) : 0;
-    if (port < 1 || port > 65535) invalid.push(`${prefix}_PORT`);
+    if (port < 1 || port > 65535) invalid.push('DB_PORT');
   }
-  if (schema !== undefined && !SCHEMA.test(schema)) invalid.push(`${prefix}_SCHEMA`);
-  if (sslText !== undefined && !isSslMode(sslText)) invalid.push(`${prefix}_SSL_MODE`);
+  if (schema !== undefined && !SCHEMA.test(schema)) invalid.push('DB_SCHEMA');
+  if (sslText !== undefined && !isSslMode(sslText)) invalid.push('DB_SSL_MODE');
 
   if (missing.length > 0 || invalid.length > 0) throw new DbConfigError(missing, invalid);
 
-  const connection: DbConnectionConfig = {
+  return {
     host: host!,
     port,
     name: name!,
+    schema: schema!,
     sslMode: sslText as SslMode,
     user: user!,
     password: password!,
     ...(caFile === undefined ? {} : { sslCaFile: caFile }),
   };
-  return withSchema ? { ...connection, schema: schema! } : connection;
 }

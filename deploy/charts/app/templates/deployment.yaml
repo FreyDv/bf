@@ -19,7 +19,7 @@ spec:
       {{- if or .Values.secret.encryptedData .Values.dbCa.pem }}
       annotations:
         # A new secret or CA restarts the pods: environment is read once at start (ADR-019). Only what the Deployment
-        # itself gets is hashed: the migrator secret goes to the migration Job alone, so changing it restarts nothing (ADR-061).
+        # itself gets is hashed: an extra secret it does not read restarts nothing (ADR-061).
         {{- if .Values.secret.encryptedData }}
         checksum/secret: {{ toYaml .Values.secret.encryptedData | sha256sum }}
         {{- end }}

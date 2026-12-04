@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-11-16 |
 | **Author** | агент |
-| **Decided by** | агент по поручению владельца, ADR-063 п. 2 (технические развилки решает агент) |
+| **Decided by** | агент по поручению владельца, ADR-063 п. 2 (технические развилки решает агент); владелец 2026-12-03: один кред для всех, без ролей |
 | **Tags** | test, process, boundaries, database |
 
 ## Context
@@ -54,7 +54,7 @@
 | Защита | те же две проверки п. 2 до первого оператора; импортирует их из `@bf/test-db` (`scripts/` вне области `pnpm deps`, `apps packages`) |
 | Локально | корневой скрипт `pnpm` перед `test:e2e` у `apps/backend`; на постоянном томе сначала удаляет схему приложения и создаёт её заново (`bf_test` одноразовая) |
 | CI | шаг в `ci.yml` между `Postgres and NATS` и `End-to-end tests` |
-| Роль DDL | `migrator`, когда LOCAL-3 заведёт роли ADR-053; до этого `doadmin` |
+| Роль DDL | `doadmin`, единственный логин (ADR-053 п. 1, ADR-033 п. 3) |
 
 6. **Пресеты Vitest** (`@bf/config/vitest`, ADR-039 п. 3.3). `nestVitest` (юнит): `src/**/*.test.ts` без `**/*.e2e.test.ts`. `nestVitestE2e` (для Nest-приложений): только `src/**/*.e2e.test.ts`, `fileParallelism: false`, `testTimeout` и `hookTimeout` по 20 с. `apps/backend` остаётся на `nestVitest`: e2e в нём нет. `@bf/query-filter` остаётся на обычном Vitest (нет декораторов) и держит свой `vitest.e2e.config.ts`.
 7. **Конкуренция.** Корневой `test:e2e` и шаг `End-to-end tests` в `ci.yml` запускают `turbo run test:e2e --concurrency=1`: задачи разных пакетов не идут одновременно на общей `bf_test`. Счёт задач в шаге `Is there an e2e task` не меняется.
@@ -87,11 +87,10 @@
 ## Revisit when
 
 - Первая миграция: скрипт п. 5, режим «общая схема» получает первого пользователя; проверить п. 3 и п. 5 на настоящем каталоге.
-- Появились роли `migrator` и `app` (LOCAL-3): п. 5, роль DDL.
 - Прогон `test:e2e` стал самым долгим шагом `ci`: п. 7, БД на воркер (ADR-039, Revisit when).
 - Появился пакет, которому нужен тест с БД в `*.test.ts`, или `*.e2e.test.ts` вне пакета-потребителя: п. 12.
 - Нужен coverage-провайдер или `tsd` для публичных типов пакета: п. 10, зависимость и ADR.
 
 ## Related
 
-ADR-094 (п. 5 заменён), ADR-005, ADR-014, ADR-016, ADR-033, ADR-036, ADR-039, ADR-050, ADR-051, ADR-053, ADR-061, ADR-063, ADR-070; TST-1..5, QRY-18, ENF-1, PRG-3; backlog TEST-2, SCHEMA-1, LOCAL-3.
+ADR-005, ADR-014, ADR-016, ADR-033, ADR-036, ADR-039, ADR-050, ADR-051, ADR-053, ADR-061, ADR-063, ADR-070, ADR-092; TST-1..5, QRY-18, ENF-1, PRG-3; backlog TEST-2, SCHEMA-1.

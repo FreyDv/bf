@@ -1,5 +1,5 @@
 {
   "extends": "@bf/config/tsconfig/nest.json",
-  "compilerOptions": { "outDir": "dist", "rootDir": ".", "allowImportingTsExtensions": true },
-  "include": ["src", "scripts", "*.ts"]
+  "compilerOptions": { "outDir": "dist", "rootDir": "." },
+  "include": ["src", "*.ts"]
 }
