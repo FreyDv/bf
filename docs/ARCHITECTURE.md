@@ -4,7 +4,7 @@
 
 ## Overview
 
-Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: в каждом backend только `health`, `logging` и persistence-модели outbox (`deo`) и heartbeat CDC; их место - пакеты каркаса (ADR-008 п. 7-9, SHELL-1).
+Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: каждый backend - точка входа и `AppModule` с каркасом из пакетов `@bf/nest-bootstrap` (логирование `@bf/logging`, проба `@bf/health`, tRPC) и `@bf/migrate` (раннер и миграции платформы: outbox `deo`, heartbeat CDC, слот, публикация) (ADR-008 п. 7, ADR-019); каркас frontend - в приложениях до второй половины SHELL-1.
 
 ## Diagrams - the C4 model
 

@@ -1,17 +1,7 @@
-import { Logger, Module } from '@nestjs/common';
-import { TRPCModule } from 'nestjs-trpc';
-import { API_PREFIX } from './configure-app.js';
-import { HealthModule } from './health/health.module.js';
-import { LoggingModule } from './logging/logging.module.js';
+import { Module } from '@nestjs/common';
+import { ShellModule } from '@bf/nest-bootstrap';
 
-@Module({
-  // nestjs-trpc mounts with `app.use(basePath)` and ignores the global prefix, so the prefix is repeated here (ADR-027).
-  // Without `logger` it writes its start lines through its own ConsoleLogger as plain text; Nest's Logger forwards to
-  // the logger installed by `app.useLogger`, which is pino (ADR-016, LOG-3), and buffers until then.
-  imports: [
-    LoggingModule,
-    HealthModule,
-    TRPCModule.forRoot({ basePath: `/${API_PREFIX}/trpc`, logger: new Logger() }),
-  ],
-})
+// The shell every backend runs (@bf/nest-bootstrap: logging, the health probe, tRPC under /api/trpc) and this backend's
+// business modules, of which there are none yet (ADR-008 item 7).
+@Module({ imports: [ShellModule] })
 export class AppModule {}

@@ -42,6 +42,32 @@ pre-commit:
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
 
+    # The shell packages hold what the backends ran until SHELL-1 (ADR-008 item 7), so they are linted on commit as the
+    # backends are.
+    - name: eslint nest-bootstrap
+      root: packages/nest-bootstrap/
+      glob: '*.{ts,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
+    - name: eslint logging
+      root: packages/logging/
+      glob: '*.{ts,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
+    - name: eslint health
+      root: packages/health/
+      glob: '*.{ts,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
+    - name: eslint migrate
+      root: packages/migrate/
+      glob: '*.{ts,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
     - name: contracts of a malbe DTO change
       # ADR-012: `--affected` above does not reach contracts and the frontend from backend DTO files (ADR-012 p. 6).
       # Same command as command() in scripts/contracts-typecheck.ts, suffixes as BACKEND_CONTRACT_FILES.

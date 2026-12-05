@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796360052733,
+      "tag": "0000_outbox_and_heartbeat",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796360128996,
+      "tag": "0001_heartbeat_row_and_debezium_offsets",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796360129554,
+      "tag": "0002_slot.nTx",
+      "breakpoints": true
+    }
+  ]
+}

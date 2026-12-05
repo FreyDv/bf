@@ -30,8 +30,9 @@ WORKDIR /app
 COPY --from=build --chown=node:node /prod/cpbe/package.json ./package.json
 COPY --from=build --chown=node:node /prod/cpbe/node_modules ./node_modules
 COPY --from=build --chown=node:node /prod/cpbe/dist ./dist
-# What the migration Job runs (ADR-019 items 14-17, 20, 21): the runner with node directly, no build step (Node 26 strips the
-# types), and the migrations it applies.
+# What the migration Job runs (ADR-019 items 14-17, 20, 21): scripts/migrate.ts with node directly, no build step (Node 26
+# strips the types), and this backend's migrations. It calls the runner of @bf/migrate, which `deploy` put in
+# node_modules built, with the platform migrations it applies first.
 COPY --from=build --chown=node:node /repo/apps/cpbe/scripts ./scripts
 COPY --from=build --chown=node:node /repo/apps/cpbe/migrations ./migrations
 USER node
