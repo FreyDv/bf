@@ -14,6 +14,12 @@ import {
   type Options,
 } from './commit-image-tag.ts';
 
+// A git hook of a linked worktree runs with GIT_DIR set. Inherited by `git init` in a scratch directory, it would
+// re-initialise the real repository and write core.worktree into its config; the scratch repositories see no GIT_*.
+for (const key of Object.keys(process.env).filter((name) => name.startsWith('GIT_'))) {
+  Reflect.deleteProperty(process.env, key);
+}
+
 const scratch = mkdtempSync(join(tmpdir(), 'commit-image-tag-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 

@@ -8,6 +8,12 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { KEEP_DAYS, KEEP_SHAS, plan, tagHistory, type Version } from './ghcr-retention.ts';
 
+// A git hook of a linked worktree runs with GIT_DIR set. Inherited by `git init` in a scratch directory, it would
+// re-initialise the real repository and write core.worktree into its config; the scratch repositories see no GIT_*.
+for (const key of Object.keys(process.env).filter((name) => name.startsWith('GIT_'))) {
+  Reflect.deleteProperty(process.env, key);
+}
+
 const NOW = new Date('2026-12-31T00:00:00Z');
 const old = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
 const sha = (n: number) => n.toString(16).padStart(40, '0');

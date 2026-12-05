@@ -14,6 +14,12 @@ import {
 } from './lib/backend-contract-files.ts';
 import { command, matching } from './contracts-typecheck.ts';
 
+// A git hook of a linked worktree runs with GIT_DIR set. Inherited by `git init` in a scratch directory, it would
+// re-initialise the real repository and write core.worktree into its config; the scratch repositories see no GIT_*.
+for (const key of Object.keys(process.env).filter((name) => name.startsWith('GIT_'))) {
+  Reflect.deleteProperty(process.env, key);
+}
+
 const script = join(import.meta.dirname, 'contracts-typecheck.ts');
 const S = 'apps/malbe/src';
 const CP = 'apps/cpbe/src';
