@@ -37,6 +37,8 @@ loki:
     reject_old_samples: true
     reject_old_samples_max_age: 168h
     volume_enabled: true
+    # Loki would add a service_name label of its own; the labels are those Alloy sends (ADR-016 item 10).
+    discover_service_name: []
   # The ruler would need storage of its own; alerts are Grafana's (ADR-017).
   rulerConfig: {}
 
