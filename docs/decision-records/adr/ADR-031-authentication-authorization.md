@@ -70,7 +70,7 @@
 
 ## Confirmation
 - Пока review only: кода нет (AUTH-3, AUTH-4).
-- `pnpm deps` держит `node:crypto` и драйвер вне domain и application (ADR-013); `apps/<backend>/src/logging/infrastructure/log-redaction.ts` скрывает `password`, `token`, `cookie`.
+- `pnpm deps` держит `node:crypto` и драйвер вне domain и application (ADR-013); `packages/logging/src/infrastructure/log-redaction.ts` скрывает `password`, `token`, `cookie`.
 - С кодом: use-case тест с дублем счётчика (`rejected` коммитит, `err` откатывает, секрета в результате нет); поведенческие тесты на тестовой базе продукта: нет сессии, нет разрешения, чужой scope, отзыв, задержка, нет строк outbox, `SHOW synchronous_commit` = `on`.
 - `ddd-review` (AIP-6.5): токен не в результате, проверка прав в обработчике, `err` не для отказа со следом.
 

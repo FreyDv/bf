@@ -143,8 +143,8 @@ node scripts/seal-secret.ts --env $F --name bfdb-monitoring --namespace monitori
 
 | Что | Где |
 |---|---|
-| Раннер | `apps/<backend>/scripts/migrate.ts` (`malbe` - база `mal`, `cpbe` - `cp`), Job миграций при деплое (ADR-019 п. 7, 14-20); история - `migrations.history` |
-| Миграции | `apps/malbe/migrations/`, `apps/cpbe/migrations/` (`0000`, `0001`, `0002_slot.nTx.sql`), публикация - `repeatable/publication.sql` |
+| Раннер | `@bf/migrate` (`packages/migrate/src/migrate.ts`); Job миграций при деплое запускает `apps/<backend>/scripts/migrate.ts` (`malbe` - база `mal`, `cpbe` - `cp`, ADR-019 п. 7, 14-20); история - `migrations.history` |
+| Миграции | платформы - `packages/migrate/migrations/` (`0000`, `0001`, `0002_slot.nTx.sql`, в истории `platform/<файл>`), публикация - `packages/migrate/migrations/repeatable/publication.sql`; затем свои - `apps/malbe/migrations/`, `apps/cpbe/migrations/` (пока пусты) |
 | Слот | `mal_slot`, `cp_slot`; локально `mal_dev_slot`, `cp_dev_slot`, в CI `mal_test_slot`, `cp_test_slot` |
 | Алерты | `bfdb-slot-wal-warning-<база>` (> 5 GiB), `bfdb-slot-wal-critical-<база>` (> 15 GiB), метрика `pg_replication_slots_pg_wal_lsn_diff` |
 
@@ -161,7 +161,66 @@ select name, applied_at from migrations.history order by applied_at;
 1. Сначала поднять Debezium («Debezium Server»): WAL освободится, когда он догонит.
 2. Если Debezium не поднять, а диск подходит к концу - владелец удаляет слот своей базы: `select pg_drop_replication_slot('<база>_slot');`.
    **CDC теряет позицию: изменения между удалением и новым слотом не доставляются.**
-3. Миграция слота уже в истории и сама его не вернёт: новый слот владелец создаёт оператором из `0002_slot.nTx.sql`.
+3. Миграция слота уже в истории и сама его не вернёт: новый слот владелец создаёт оператором из `packages/migrate/migrations/0002_slot.nTx.sql`.
+
+### Перенос истории платформы (разово, SHELL-1)
+
+Миграции `0000`, `0001`, `0002_slot.nTx.sql` переехали из `apps/<backend>/migrations/` в `@bf/migrate`; раннер ищет их в
+истории под именами `platform/<файл>`. `0002` теперь один файл на обе базы с общим комментарием, его sha256 другой.
+Владелец выполняет блок ниже **до merge PR SHELL-1** в `mal` и в `cp` (один и тот же текст), под `doadmin`
+(«Подключение для ручных запросов»). Агент его не выполняет (красный флаг 1).
+
+```sql
+DO $$
+BEGIN
+  UPDATE migrations.history
+    SET name = 'platform/0000_outbox_and_heartbeat.sql',
+        sha256 = 'e875b29b81137bdf639220d14f7dc7396e77f3f4e78ac27508eeebda04ec49ee'
+    WHERE name = '0000_outbox_and_heartbeat.sql'
+      AND sha256 = 'e875b29b81137bdf639220d14f7dc7396e77f3f4e78ac27508eeebda04ec49ee';
+  UPDATE migrations.history
+    SET name = 'platform/0001_heartbeat_row_and_debezium_offsets.sql',
+        sha256 = '679cee7808302059cd8631c6390ae740f14eb5f5eb7253b6c346c2cc36d7de6c'
+    WHERE name = '0001_heartbeat_row_and_debezium_offsets.sql'
+      AND sha256 = '679cee7808302059cd8631c6390ae740f14eb5f5eb7253b6c346c2cc36d7de6c';
+  -- The old hash is the file of mal or of cp: the two differed in a comment only.
+  UPDATE migrations.history
+    SET name = 'platform/0002_slot.nTx.sql',
+        sha256 = '324e4261bda389cf511a5f2ff6051cf5fa904e321844868bfeac766d1c468fb6'
+    WHERE name = '0002_slot.nTx.sql'
+      AND sha256 IN ('da78da0fce5213e108c460617bd2141cabf82ada699396fe4cd97c4703064bf8',
+                     '986420d7d983d4f59069fdf8e5403a0e59f660cad277dee2baf193a16e4dda3c');
+  IF (SELECT count(*) FROM migrations.history WHERE name LIKE 'platform/%') <> 3
+     OR EXISTS (SELECT 1 FROM migrations.history WHERE name NOT LIKE 'platform/%') THEN
+    RAISE EXCEPTION 'migrations.history is not the one SHELL-1 expects; nothing was changed';
+  END IF;
+END
+$$;
+```
+
+- Блок - один оператор: ошибка откатывает всё. Повтор после успеха ничего не меняет и проходит.
+- Проверка (чтение): `select name, sha256, applied_at from migrations.history order by name;` - ровно три строки, все
+  `platform/...`, хеши как в блоке; `applied_at` прежние.
+- Если блок упал с `is not the one SHELL-1 expects`: в истории другие строки или хеши; ничего не изменено, merge ждёт
+  разбора.
+- Job нового образа без переноса останавливается до применения: `<файл>: applied under its bare name, the platform
+  file is now platform/<файл>`; ничего не создаёт и не меняет, синк стоит, работает прежняя версия (ADR-026 п. 23).
+  После переноса - повторить синк.
+- Между переносом и выкатом нового образа синк прежней версии тоже падает на своём Job (`relation "cdc_heartbeat"
+  already exists`, транзакция откатывается): переносить непосредственно перед merge.
+- Откат самого SHELL-1 (образ до него) требует обратного переноса, иначе его Job падает так же (`already exists`),
+  ничего не меняя. Обратный блок - в той базе, где откатывают; `<старый хеш 0002>` - `da78da0fce5213e108c460617bd2141cabf82ada699396fe4cd97c4703064bf8`
+  для `mal`, `986420d7d983d4f59069fdf8e5403a0e59f660cad277dee2baf193a16e4dda3c` для `cp`:
+
+  ```sql
+  BEGIN;
+  UPDATE migrations.history SET name = substr(name, 10) WHERE name IN
+    ('platform/0000_outbox_and_heartbeat.sql', 'platform/0001_heartbeat_row_and_debezium_offsets.sql');
+  UPDATE migrations.history SET name = '0002_slot.nTx.sql', sha256 = '<старый хеш 0002>'
+    WHERE name = 'platform/0002_slot.nTx.sql';
+  COMMIT;
+  ```
+- Локальные базы (`mal_dev`, `cp_dev`, `mal_test`, `cp_test`) - тот же блок или `pnpm local:reset && pnpm local:up`.
 
 ## Debezium Server
 

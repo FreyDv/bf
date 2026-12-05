@@ -48,7 +48,7 @@
 - Минус: два сообщения на одно изменение (состояние и бизнес-событие); длинный flow держит транзакцию.
 
 ## Confirmation
-- `CHECK` формата subject (`apps/<backend>/migrations/0000_outbox_and_heartbeat.sql`); `pnpm cdc:test:<backend>` - строка `deo` приходит на свой subject с `Nats-Msg-Id`.
+- `CHECK` формата subject (`packages/migrate/migrations/0000_outbox_and_heartbeat.sql`); `pnpm cdc:test:<backend>` - строка `deo` приходит на свой subject с `Nats-Msg-Id`.
 - Кода портов нет - ревью `ddd-review`. С кодом: откат не оставляет строк в `deo`, `change` попадает в `changed`, `record` отклоняет `STATE`.
 
 ## Revisit when

@@ -8,9 +8,11 @@ import {
   GENERATED_FILE_IMPORTS,
 } from './scripts/lib/backend-contract-files.ts';
 
-// The backends whose modules these layer rules read (ADR-008): malbe and cpbe. Non-capturing, so `$1` in a rule
-// below is the module, as with one backend.
-const SRC = '^apps/(?:malbe|cpbe)/src';
+// The roots whose modules these layer rules read (ADR-008): the backends malbe and cpbe, whose modules are the folders
+// of src/, and the Nest shell packages logging and health (ADR-008 item 7), whose one module is their src/ - so a
+// controller, an infrastructure file or a slice inside them keeps the rules it had in a backend. Non-capturing, so
+// `$1` in a rule below is the module.
+const SRC = '^(?:apps/(?:malbe|cpbe)/src|packages/(?:logging|health))';
 const MODULE = `${SRC}/([^/]+)`;
 
 const ADAPTER =
@@ -56,6 +58,15 @@ const FILTER_COMPILER = `${SRC}/[^/]+/public/.*\\.filter-compiler\\.ts$`;
 const FILTER_COMPILER_FILE = '\\.filter-compiler\\.ts$';
 // What public/ may import (ADR-014): other public/ files, the toolkit core entry, specs and enum files.
 const PUBLIC_IMPORTS = [PUBLIC, TOOLKIT_CORE, FILTER_SPEC_IMPORT_TARGETS.source];
+
+// ADR-008 item 7: the app shell of the backends, one package per topic. A backend imports each through its package entry
+// only. The patterns read the package name as well as the path, so a rule holds before the package is built.
+const SHELL = '(?:nest-bootstrap|logging|health|migrate)';
+const SHELL_PACKAGE = `^packages/${SHELL}/`;
+const SHELL_NAME = `^@bf/${SHELL}(/|$)`;
+const SHELL_ENTRY = `^packages/${SHELL}/dist/index\\.(js|d\\.ts)$`;
+// ADR-016: the pino adapter and the wiring of the logging module, now the package @bf/logging.
+const LOGGING_INFRASTRUCTURE = '^packages/logging/src/(infrastructure/|logging\\.module\\.ts$)';
 
 const NPM = [
   'npm',
@@ -153,9 +164,11 @@ export default {
     {
       name: 'dep-4-pino-only-in-infrastructure-and-module-wiring',
       comment:
-        'DEP-4, DEP-3, ADR-016 items 1, 15, 16, 21: pino, nestjs-pino and pino-http are imported only by an adapter in infrastructure/ and by the wiring file of a module (<module>/<module>.module.ts); application code writes through the Logger port of @bf/kernel. The pattern also matches the bare name, so the rule holds before the package is installed.',
+        'DEP-4, DEP-3, ADR-016 items 1, 15, 16, 21: pino, nestjs-pino and pino-http are imported only by an adapter in infrastructure/ and by the wiring file of a module (<module>/<module>.module.ts), in a backend or in the package @bf/logging (ADR-008 item 7); application code writes through the Logger port of @bf/kernel. The pattern also matches the bare name, so the rule holds before the package is installed.',
       severity: 'error',
-      from: { pathNot: [INFRASTRUCTURE, `${SRC}/[^/]+/[^/]+\\.module\\.ts$`] },
+      from: {
+        pathNot: [INFRASTRUCTURE, `${SRC}/[^/]+/[^/]+\\.module\\.ts$`, LOGGING_INFRASTRUCTURE],
+      },
       to: {
         path: '(^|/)node_modules/(pino|nestjs-pino|pino-http)/|^(pino|nestjs-pino|pino-http)(/|$)',
       },
@@ -431,6 +444,45 @@ export default {
       to: { path: '^apps/' },
     },
     {
+      name: 'shell-packages-no-apps',
+      comment:
+        'ADR-008 item 7: the shell packages (@bf/nest-bootstrap, @bf/logging, @bf/health, @bf/migrate) serve every backend, so they import nothing from an application.',
+      severity: 'error',
+      from: { path: SHELL_PACKAGE },
+      to: { path: '^apps/' },
+    },
+    {
+      name: 'shell-packages-only-through-entry-points',
+      comment:
+        'ADR-008 item 7: an application or another package imports a shell package by its name, which resolves to the entry of its exports; its src/ and its other built files are internal. A package imports its own files freely.',
+      severity: 'error',
+      from: { path: '^((?:apps|packages)/[^/]+)/' },
+      to: { path: SHELL_PACKAGE, pathNot: [SHELL_ENTRY, '^$1/'] },
+    },
+    {
+      name: 'migrate-plain-node',
+      comment:
+        'ADR-019, ADR-008 item 7: @bf/migrate is what the migration Job runs before the application starts, with plain Node: no NestJS, nothing of the other shell packages. The pattern also matches the bare name.',
+      severity: 'error',
+      from: { path: '^packages/migrate/' },
+      to: {
+        path: [
+          '(^|/)node_modules/(@nestjs/|nestjs-[^/]+/|reflect-metadata/)',
+          '^(@nestjs/|nestjs-|reflect-metadata$)',
+          '^packages/(?:nest-bootstrap|logging|health)/',
+          '^@bf/(?:nest-bootstrap|logging|health)(/|$)',
+        ],
+      },
+    },
+    {
+      name: 'domain-no-shell-packages',
+      comment:
+        'DEP-3, ENF-4, ADR-008 item 7: the domain imports no shell package; domain-packages-only-kernel catches the resolved path, this one also the package name, so it holds when the package is not built.',
+      severity: 'error',
+      from: { path: DOMAIN_ANY },
+      to: { path: [SHELL_NAME, SHELL_PACKAGE] },
+    },
+    {
       name: 'not-to-unresolvable',
       comment: 'An import the checker cannot resolve is an import it cannot check.',
       severity: 'error',
@@ -439,9 +491,13 @@ export default {
     },
     {
       name: 'not-to-dev-dep-from-prod',
-      comment: 'Production code does not import devDependencies.',
+      comment:
+        'Production code does not import devDependencies: an image installs none (ADR-025). The source of the shell packages is production code of every backend.',
       severity: 'error',
-      from: { path: '^apps/[^/]+/(src|app)/', pathNot: '\\.test\\.tsx?$' },
+      from: {
+        path: ['^apps/[^/]+/(src|app)/', `^packages/${SHELL}/src/`],
+        pathNot: '\\.test\\.tsx?$',
+      },
       to: { dependencyTypes: ['npm-dev'] },
     },
   ],

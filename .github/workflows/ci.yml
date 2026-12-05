@@ -133,7 +133,7 @@ jobs:
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm turbo run test:e2e --concurrency=1 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       - name: CDC delivery malbe
-        # ADR-021 item 25 (TEST-5): the migrations of the backend on its test database, Debezium of compose.yaml with the
+        # ADR-021 item 25 (TEST-5): the platform migrations of @bf/migrate and the backend's on its test database, Debezium of compose.yaml with the
         # settings file of the cluster and the backend's topic prefix, an outbox row to its stream and a table change to
         # the backend's CDC stream. doadmin, as on the cluster (ADR-021 item 12).
         env:
@@ -159,7 +159,8 @@ jobs:
           NATS_URL: nats://127.0.0.1:4222
         run: pnpm local:up && pnpm cdc:test:cpbe
       - name: Migrations
-        # Only a pull request, and the script itself skips when no migration file changed (ADR-024).
+        # Only a pull request, and the script itself skips when no migration file changed (ADR-024); a change to the
+        # platform migrations of @bf/migrate checks the database of every backend.
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: origin/${{ github.base_ref }}
