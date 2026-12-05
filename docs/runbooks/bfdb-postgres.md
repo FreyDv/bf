@@ -10,7 +10,7 @@ Serves: владелец-оператор и агент, действующий 
 
 Параметры DO - `doctl databases get | configuration get | firewalls list | backups` и `pg_catalog` под `doadmin`
 (2026-11-11); база `bf` - после первого выката миграций (2026-12-04). С 2026-12-04 целевое состояние - базы `mal` и `cp`
-вместо `bf` (ADR-018 п. 4); до перехода («Переход на базы mal и cp») на сервере ещё `bf` и `bf_slot`.
+вместо `bf` (ADR-018 п. 4); переход выполнен 2026-12-04, `bf` и `bf_slot` удалены (CUTOVER-1).
 
 | Что | Значение |
 |---|---|
@@ -22,7 +22,7 @@ Serves: владелец-оператор и агент, действующий 
 | CA проекта | `CN=3c2fc18c-71f4-4f2f-8987-b43a7ddfa6b7 Project CA`, до 2036-11-03; где лежит - «Секреты и CA» |
 | Базы | `mal` (`malbe`) и `cp` (`cpbe`): владелец `doadmin`, схема `app` у `doadmin`, `pg_default_acl` пуст; `defaultdb` не используется (ADR-018 п. 4); служебная `_dodb`. Снимок `bf` (2026-12-04): ACL `{doadmin=CTc/doadmin}` - так же ждём у `mal` и `cp` |
 | Объекты в каждой базе | `migrations.history`, `app.deo`, `public.cdc_heartbeat`, `debezium.debezium_offsets`; слот и публикация `<база>_slot` (ADR-021 п. 2-3) |
-| Слоты | `pghoard_local` (physical, бэкапы DO), `mal_slot` и `cp_slot` (`pgoutput`, Debezium); до перехода - `bf_slot` |
+| Слоты | `pghoard_local` (physical, бэкапы DO), `mal_slot` и `cp_slot` (`pgoutput`, Debezium) |
 | Расширения | `plpgsql`, `aiven_extras 1.1.22` (схема `aiven_extras`, владелец `postgres`); доступны ещё 73 (`pgcrypto`, `pg_trgm`, `vector`, `pg_stat_statements`, `pg_cron`, `postgis` и др.) |
 | Реплики | нет |
 | Доверенные источники | `k8s` (кластер `malinina`) и один `ip_addr` (адрес владельца, «Доступ с ноутбука») |
@@ -180,60 +180,6 @@ select name, applied_at from migrations.history order by applied_at;
 - Доставку проверяют `pnpm cdc:test:malbe` и `pnpm cdc:test:cpbe` в CI; локально - `pnpm local:cdc`, затем они же.
 - Заголовок `Nats-Msg-Id` - строка JSON в кавычках (Debezium Server пишет заголовки только как JSON); служебный
   heartbeat Debezium идёт на `<база>.debezium.<база>` (`mal.debezium.mal`, `cp.debezium.cp`; ADR-021 п. 17, 20).
-
-## Переход на базы mal и cp
-
-Один раз, CUTOVER-1 (решение владельца 2026-12-04, ADR-018 п. 4, ADR-021). Запись в `bfdb` - только владелец (red
-flag 1): шаги 1 и 6. Остальное - агент (`kubectl`, `nats` в кластере, ADR-005) и владелец в GitHub (шаг 3).
-Бизнес-данных в `bf` нет (только `deo` и `cdc_heartbeat`), переносить нечего: `mal` и `cp` наполняют миграции. Id
-кластера `bfdb` - `f74f65e6-0691-4550-bdad-a9fa5e108bc1`. Пароль - в окружении `psql` (`PGPASSWORD`), не в строке
-подключения.
-
-1. Владелец, до слияния PR: пустые базы (сделано 2026-12-04). Схему `app` создаёт раннер миграций (ADR-019 п. 4).
-
-   ```zsh
-   doctl databases db create f74f65e6-0691-4550-bdad-a9fa5e108bc1 mal
-   doctl databases db create f74f65e6-0691-4550-bdad-a9fa5e108bc1 cp
-   ```
-
-2. Агент, до слияния PR: старые стримы. JetStream резервирует `max_bytes` каждого стрима в пределах тома 10 GiB:
-   при `BF` (6 GiB) и `CDC` (2 GiB) новый стрим в 3 GiB не помещается, Job `nats-streams` падает, а хук для той же
-   ревизии не повторяется. Старый Debezium после этого не доставляет события; его убирает шаг 5.
-   `kubectl -n bf exec deploy/nats-box -- nats stream rm BF -f`, то же для `CDC`.
-3. Владелец: пакеты GHCR `bf-malbe`, `bf-malfe`, `bf-cpbe`, `bf-cpfe` создаются первой публикацией из `main`
-   приватными; шаг CI «Pull the images anonymously» называет каждый такой пакет. Каждому - видимость Public
-   (runbook `github-settings.md`, «Сделать пакет образа публичным», ADR-025), затем Re-run failed jobs.
-4. Слияние PR: root создаёт `malbe`, `malfe`, `cpbe`, `cpfe`, `debezium-mal`, `debezium-cp`; `nats-streams` создаёт
-   `MAL`, `MAL_CDC`, `CP`, `CP_CDC`. Пока бот не записал SHA новых образов в `deploy/apps/<app>/image.yaml`, поды
-   новых приложений в `ImagePullBackOff`, а Debezium перезапускается без слота. После коммита бота Job миграций
-   создаёт в `mal` и `cp` схему `app`, таблицы, `<база>_slot` и публикацию, и Debezium подключается. Ожидаемо до
-   шага 5: `cdc-heartbeat-stale-mal` и `-cp` горят, пока нет образов и миграций; старые Ingress `backend` и
-   `frontend` делят хост и путь с `malbe` и `malfe`, Traefik отвечает любым из них. Поэтому шаг 5 - сразу после
-   коммита бота.
-5. Агент: старые Application и их объекты. У Application нет finalizer: удаление файла или Application объекты не
-   удаляет (ADR-026 п. 11). Старый Debezium останавливается до шага 6 - активный слот не удалить.
-
-   ```zsh
-   kubectl -n argocd delete application backend frontend debezium
-   kubectl -n bf delete deploy/backend deploy/frontend deploy/debezium svc/backend svc/frontend \
-     ingress/backend ingress/frontend middleware.traefik.io/backend-rate-limit middleware.traefik.io/frontend-rate-limit \
-     networkpolicy/backend networkpolicy/frontend sa/backend sa/frontend job/backend-migrate \
-     configmap/backend-db-ca configmap/debezium sealedsecret/backend-secrets sealedsecret/debezium
-   ```
-
-6. Владелец: слот и база `bf`. Слот - первым: брошенный, он держит WAL без предела; алерты `bfdb-slot-wal-*` идут по
-   каждому `slot_name` и до этого шага сработают на `bf_slot`.
-
-   ```zsh
-   db_env sh -c 'PGPASSWORD="$DB_PASSWORD" psql "host=$DB_HOST port=$DB_PORT dbname=defaultdb user=$DB_USERNAME sslmode=$DB_SSLMODE" -c "SELECT pg_drop_replication_slot(\$\$bf_slot\$\$)"'
-   doctl databases db delete f74f65e6-0691-4550-bdad-a9fa5e108bc1 bf
-   ```
-
-7. Агент, проверка: `kubectl -n argocd get applications` - все `Synced` и `Healthy`; `https://malinina.ca/healthz`,
-   `https://malinina.ca/api/health`, `https://cp.malinina.ca/healthz`, `https://cp.malinina.ca/api/health` - 200;
-   `select slot_name, active from pg_replication_slots` - `mal_slot` и `cp_slot` активны, `bf_slot` нет;
-   `nats stream ls` - ровно `MAL`, `MAL_CDC`, `CP`, `CP_CDC`; алерты `cdc-heartbeat-stale-mal` и `-cp` в норме.
-   Затем владелец удаляет пакеты GHCR `bf-backend` и `bf-frontend`; CUTOVER-1 уходит в архив.
 
 ## Паритет с локальной средой
 
