@@ -1370,6 +1370,71 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
   });
 });
 
+// OBS-2, ADR-016: logs. Loki keeps them on a retained volume, Alloy reads pods through the API of three namespaces only.
+describe('log Applications (ADR-016, backlog OBS-2)', () => {
+  const dir = `${deploy}/argocd`;
+  const applications = readChartApplications(dir);
+  const byChart = (chartName: string) => {
+    const item = applications.find((candidate) => candidate.chart === chartName);
+    assert.ok(item, `deploy/argocd has an Application for ${chartName}`);
+    return item;
+  };
+  const loki = byChart('loki');
+  const alloy = byChart('alloy');
+  const lokiOutput = renderApplication(loki);
+  const alloyOutput = renderApplication(alloy);
+
+  it('pins exact chart versions in the namespace monitoring', () => {
+    for (const item of [loki, alloy]) {
+      assert.match(item.version, /^\d+\.\d+\.\d+$/);
+      assert.equal(item.namespace, 'monitoring');
+    }
+  });
+
+  it('runs one Loki pod that keeps 30 days on a 10Gi retained volume, deleted only by the compactor', () => {
+    const statefulSet = named(lokiOutput, 'StatefulSet', 'loki');
+    assert.match(statefulSet, /\n {2}replicas: 1\n/);
+    assert.match(statefulSet, /storageClassName: do-block-storage-retain\n/);
+    assert.match(statefulSet, /storage: "?10Gi"?\n/);
+    assert.doesNotMatch(statefulSet, /persistentVolumeClaimRetentionPolicy/);
+    const config = named(lokiOutput, 'ConfigMap', 'loki');
+    assert.match(config, /retention_period: 720h\n/);
+    assert.match(config, /retention_enabled: true\n/);
+    assert.match(config, /auth_enabled: false\n/);
+    assert.equal(all(lokiOutput, 'Deployment').length, 0, 'no gateway, cache or canary');
+  });
+
+  it('gives neither chart a cluster-wide role', () => {
+    for (const output of [lokiOutput, alloyOutput]) {
+      assert.equal(all(output, 'ClusterRole').length, 0);
+      assert.equal(all(output, 'ClusterRoleBinding').length, 0);
+    }
+  });
+
+  it('lets Alloy read pod logs of bf, traefik and argocd only, as one Deployment without hostPath', () => {
+    const roles = all(alloyOutput, 'Role');
+    assert.deepEqual(roles.map((doc) => /\n {2}namespace: (\S+)/.exec(doc)?.[1]).sort(), [
+      'argocd',
+      'bf',
+      'traefik',
+    ]);
+    for (const role of roles) {
+      assert.doesNotMatch(role, /secrets|configmaps/);
+    }
+    const deployment = find(alloyOutput, 'Deployment');
+    assert.match(deployment, /\n {2}replicas: 1\n/);
+    assert.equal(all(alloyOutput, 'DaemonSet').length, 0);
+    assert.doesNotMatch(deployment, /hostPath/);
+  });
+
+  it('labels log streams with namespace, app and container only (ADR-016 item 10)', () => {
+    const config = find(alloyOutput, 'ConfigMap');
+    const labels = [...config.matchAll(/target_label\s+= "(\w+)"/g)].map((match) => match[1]);
+    assert.deepEqual(labels.sort(), ['app', 'container', 'namespace']);
+    assert.match(config, /url = "http:\/\/loki\.monitoring\.svc:3100\/loki\/api\/v1\/push"/);
+  });
+});
+
 describe('ArgoCD self-management (ADR-026, backlog ARGOCD-1)', () => {
   const dir = `${deploy}/argocd`;
   const [app] = readChartApplications(dir).filter((item) => item.chart === 'argo-cd');
@@ -1439,6 +1504,7 @@ describe('ArgoCD self-management (ADR-026, backlog ARGOCD-1)', () => {
       (name) => name.endsWith('.yaml') && !exclude.includes(name),
     );
     assert.deepEqual(synced.sort(), [
+      'alloy.yaml',
       'argo-cd.yaml',
       'blackbox-exporter.yaml',
       'cpbe.yaml',
@@ -1446,6 +1512,7 @@ describe('ArgoCD self-management (ADR-026, backlog ARGOCD-1)', () => {
       'debezium-cp.yaml',
       'debezium-mal.yaml',
       'grafana.yaml',
+      'loki.yaml',
       'malbe.yaml',
       'malfe.yaml',
       'nats-streams.yaml',

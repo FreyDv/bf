@@ -1,0 +1,86 @@
+# Values of the loki chart, read by deploy/argocd/loki.yaml (ADR-016, backlog OBS-2). This is a values file, not a
+# Kubernetes object: the root Application reads only deploy/argocd.
+#
+# One single-binary pod in monitoring with its chunks, index, WAL and compactor state on one retained 10Gi volume
+# (owner 2026-12-05, ADR-016 item 2: a volume, not Spaces - about $1 a month instead of a new $5 subscription, the same
+# durability as the metrics of Prometheus). Grafana reads it at http://loki:3100; Alloy writes to the same address.
+deploymentMode: SingleBinary
+
+loki:
+  # One tenant: nothing but Alloy and Grafana inside the cluster talk to it, and there is no Service outside it.
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: '2026-12-01'
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  # 30 days, and the compactor is the only thing that deletes (ADR-016 item 6).
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  limits_config:
+    retention_period: 720h
+    # Ingest ceiling (ADR-016 item 9): far above three namespaces of JSON lines; a runaway logger is cut here instead
+    # of filling the volume. A longer line is truncated, not dropped.
+    ingestion_rate_mb: 4
+    ingestion_burst_size_mb: 8
+    max_line_size: 256KB
+    max_line_size_truncate: true
+    reject_old_samples: true
+    reject_old_samples_max_age: 168h
+    volume_enabled: true
+  # The ruler would need storage of its own; alerts are Grafana's (ADR-017).
+  rulerConfig: {}
+
+singleBinary:
+  replicas: 1
+  # No requests until 7 days of measurement (ADR-016 item 8, runbook malinina-kubernetes.md, «Замеры»); no limits, as
+  # for Prometheus (an OOM kill at a guessed ceiling loses the WAL head).
+  persistence:
+    enabled: true
+    size: 10Gi
+    # Retain, as every volume of the cluster (ADR-023): deleting the PVC or the Application keeps the disk.
+    storageClass: do-block-storage-retain
+    # The chart default deletes the PVC with the StatefulSet; the logs must outlive a re-created StatefulSet.
+    enableStatefulSetAutoDeletePVC: false
+
+# The simple-scalable targets and every cache are off: one pod serves writes, reads and compaction.
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+ruler:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+memcached:
+  enabled: false
+memcachedExporter:
+  enabled: false
+# Grafana and Alloy reach the pod's Service directly; an nginx in front adds a pod and nothing for one tenant.
+gateway:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+# The rules sidecar watches ConfigMaps and Secrets of the whole cluster through a ClusterRole; no rule is loaded from
+# them (alerts are Grafana's, ADR-017), so neither the sidecar nor the role exists.
+sidecar:
+  rules:
+    enabled: false
+# Without it the chart still renders an (unused) ClusterRole and its binding.
+rbac:
+  namespaced: true
