@@ -23,7 +23,7 @@
 | Debezium Server | релиз на базу (`debezium-mal`, `debezium-cp`): WAL -> NATS, outbox `app.deo` в стрим `MAL` / `CP`, изменения таблиц в `MAL_CDC` / `CP_CDC` | ADR-020, ADR-021 |
 | NATS JetStream | события и задачи воркеров, `nats://nats.bf.svc:4222` | ADR-022 |
 | Traefik | ingress за балансировщиком DO (TLS на балансировщике), заголовки, лимиты | ADR-027 |
-| Мониторинг | Prometheus, Grafana (`log.malinina.ca`, алерты в Telegram), blackbox, `postgres_exporter`; Loki и Alloy - OBS-2 | ADR-016, ADR-017 |
+| Мониторинг | Prometheus, Grafana (`log.malinina.ca`, алерты в Telegram), blackbox, `postgres_exporter`; логи - Loki на томе и Alloy, поиск в Grafana | ADR-016, ADR-017 |
 
 ## Boundaries and invariants
 

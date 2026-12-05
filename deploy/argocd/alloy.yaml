@@ -1,0 +1,27 @@
+# Alloy, the log collector that feeds Loki (ADR-016 item 3, backlog OBS-2). Values in deploy/monitoring/alloy-values.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.16.0
+      helm:
+        valueFiles:
+          - $values/deploy/monitoring/alloy-values.yaml
+    - repoURL: https://github.com/FreyDv/bf
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

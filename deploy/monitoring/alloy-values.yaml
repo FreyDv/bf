@@ -1,0 +1,72 @@
+# Values of the alloy chart, read by deploy/argocd/alloy.yaml (ADR-016 items 3-5, 9-10, backlog OBS-2). This is a values
+# file, not a Kubernetes object: the root Application reads only deploy/argocd.
+#
+# One pod reads pod logs through the Kubernetes API, the way kubectl logs does (owner 2026-12-05, ADR-016 item 9): no
+# hostPath, no root, no pod per node. It may read only the namespaces of ADR-016 item 4 - the chart renders a Role and a
+# RoleBinding in each instead of a ClusterRole.
+controller:
+  type: deployment
+  replicas: 1
+
+crds:
+  # PodLogs and the operator CRDs are for discovery this config does not use.
+  create: false
+
+rbac:
+  create: true
+  namespaces: [bf, traefik, argocd]
+  rules:
+    - apiGroups: ['']
+      resources: [pods, pods/log]
+      verbs: [get, list, watch]
+  clusterRules: []
+
+alloy:
+  # No requests until 7 days of measurement (ADR-016 item 8, runbook malinina-kubernetes.md, «Замеры»).
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 473
+    runAsGroup: 473
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+  configMap:
+    content: |
+      discovery.kubernetes "pods" {
+        role = "pod"
+        namespaces {
+          names = ["bf", "traefik", "argocd"]
+        }
+      }
+
+      // Labels have a bounded set of values only (ADR-016 item 10): namespace, app, container. The pod name, the
+      // correlation id and the rest stay in the JSON body.
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app"]
+          separator     = ""
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+      }
+
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      loki.write "loki" {
+        endpoint {
+          url = "http://loki.monitoring.svc:3100/loki/api/v1/push"
+        }
+      }
