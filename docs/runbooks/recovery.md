@@ -65,12 +65,12 @@ Serves: владелец-оператор и агент, действующий 
 
 | Application | Что важно при восстановлении |
 |---|---|
-| `volumes` | волна -1: PV из `deploy/volumes/` подключают старые диски DO NATS, Prometheus, Grafana, а не создают пустые (ADR-023 п. 6-8). Диск подключается к одной машине. Порядок, если старый кластер жив: `kubectl -n bf scale sts nats --replicas=0`, `kubectl -n monitoring scale deploy prometheus-server grafana --replicas=0`; `doctl compute volume list` - у трёх дисков пустой `Droplet IDs`; затем корень на новом кластере, `kubectl get pv` - три `Bound`. Старый кластер удалять без `--dangerous` (с ним DO удалит и тома). Не отрепетировано (владелец 2026-12-04) |
+| `volumes` | волна -1: PV из `deploy/volumes/` подключают старые диски DO NATS, Prometheus, Grafana, Loki, а не создают пустые (ADR-023 п. 6-8). Диск подключается к одной машине. Порядок, если старый кластер жив: `kubectl -n bf scale sts nats --replicas=0`, `kubectl -n monitoring scale deploy prometheus-server grafana --replicas=0`; `doctl compute volume list` - у трёх дисков пустой `Droplet IDs`; затем корень на новом кластере, `kubectl get pv` - три `Bound`. Старый кластер удалять без `--dangerous` (с ним DO удалит и тома). Не отрепетировано (владелец 2026-12-04) |
 | `nats`, `nats-streams` | стримы `MAL`, `MAL_CDC`, `CP`, `CP_CDC` создаёт Job `nats-streams` из `deploy/nats-streams/streams/` ([malinina-kubernetes.md](malinina-kubernetes.md), «NATS JetStream») |
 | `debezium-mal`, `debezium-cp` | каждый продолжает со своего слота на `bfdb` (шаг 1) |
 | `prometheus`, `grafana` | данные на старых дисках; первый пользователь Grafana - [malinina-kubernetes.md](malinina-kubernetes.md), «Мониторинг» |
 | `malfe`, `malbe`, `cpfe`, `cpbe` | у `malbe` и `cpbe` Job миграций перед Deployment; секреты расшифрует восстановленный ключ (шаг 4) |
-| `loki`, `alloy` | логи на старом диске Loki, если его PV в `deploy/volumes/`; иначе Loki начнёт с пустого тома |
+| `loki`, `alloy` | логи на старом диске Loki (PV в `deploy/volumes/loki-pv.yaml`) |
 
 ### 6. Балансировщик, сертификат, DNS
 

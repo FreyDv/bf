@@ -31,7 +31,7 @@
 
 ### Тома
 6. Каждый постоянный том - PersistentVolume в `deploy/volumes/`: `csi.volumeHandle` диска DO, `claimRef` PVC, `do-block-storage-retain`, Retain; новый кластер в том же регионе подключает старый диск сам.
-7. Тома: NATS, Prometheus, Grafana - по 10 GiB.
+7. Тома: NATS, Prometheus, Grafana, Loki - по 10 GiB.
 8. Application `volumes`: волна синка -1, без prune и selfHeal.
 9. Шага runbook про ручную привязку тома нет.
 
