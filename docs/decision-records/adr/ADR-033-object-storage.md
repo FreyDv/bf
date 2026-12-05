@@ -9,8 +9,8 @@
 | **Tags** | stack, storage, security |
 
 ## Context
-- Spaces не заведён: на 2026-12-04 бакетов, ключей и подписки нет (панель DO, владелец); `doctl` их не видит. Бакет медиа и его проверки - STORAGE-1.
-- Медиа - видео и аудио курсов, которые разбирает AI-провайдер (ADR-032). Логи Loki хранит на томе, не в Spaces (ADR-016 п. 2).
+- Spaces создан руками вместе с кластером (ADR-023); бакеты не сверены: `doctl` их не видит, сверка за владельцем (OBS-2, STORAGE-1).
+- Медиа - видео и аудио курсов, которые разбирает AI-провайдер (ADR-032); Loki кладёт чанки в Spaces (ADR-016).
 - Права проверяет приложение (ADR-031); один origin `malinina.ca` (ADR-027), прямая загрузка в Spaces - второй.
 - Документация DO (2026-11-12): ACL только `private` или `public-read`; presigned URL не работают через CDN; Limited-ключи несовместимы с политикой бакета; шифрования уровня бакета нет.
 
@@ -24,14 +24,14 @@
 
 ## Decision
 ### Хранилище и доступ
-1. Хранилище - DigitalOcean Spaces по S3 API, для медиа курсов.
+1. Хранилище - DigitalOcean Spaces по S3 API, для медиа курсов и чанков Loki.
 2. Только приватные бакеты; `public-read` и CDN не используются.
 3. Загрузка - из браузера напрямую в Spaces по presigned PUT, который бэкенд выдаёт после проверки прав (ADR-031, QRY-17).
 4. Если CORS на Spaces не работает - загрузка через бэкенд, без новой записи.
 5. Показ (presigned GET; адрес Spaces и `media-src` в CSP, ADR-011), TTL ссылок, лимиты размера, multipart и проверка файлов - в спеке курсов (SPEC-2).
 
 ### Ключи
-6. Бакет на назначение (сейчас одно - медиа курсов); имена и регион - в `docs/runbooks/spaces.md`.
+6. Бакет на назначение: медиа курсов и чанки Loki; имена и регион - в `docs/runbooks/spaces.md`.
 7. Limited-ключ на бакет и потребителя, в SealedSecret потребителя (ADR-028); ключ получает только процесс, которому он нужен.
 8. Full-access ключ (CORS, lifecycle, multipart) - только в менеджере паролей владельца, не в кластере, репозитории и GitHub Secrets.
 9. Утечка ключа - новый ключ в панели и перезапечатывание (ADR-028).
@@ -52,7 +52,7 @@
 - Минус: объём видео не оценён, бюджета нет - расходы сверять не с чем.
 
 ## Confirmation
-- `packages/logging/src/infrastructure/pino-logger.adapter.test.ts`: подписанная ссылка маскируется.
+- `apps/<backend>/src/logging/infrastructure/pino-logger.adapter.test.ts`: подписанная ссылка маскируется.
 - `pnpm deps` ловит клиент в `domain/`; в других слоях - после STORAGE-1. Ревью `ddd-review` первой спеки курсов.
 - Вручную: проверки владельца в `docs/runbooks/spaces.md`.
 
@@ -65,4 +65,4 @@
 
 ## Related
 - ADR-006, ADR-011, ADR-015, ADR-016, ADR-023, ADR-027, ADR-028, ADR-031, ADR-032.
-- `docs/runbooks/spaces.md`; backlog STORAGE-1, SPEC-2, BACKUP-1.
+- `docs/runbooks/spaces.md`; backlog STORAGE-1, SPEC-2, BACKUP-1, OBS-2, STORAGE-1, OBS-2.

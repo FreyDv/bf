@@ -31,10 +31,10 @@ Serves: владелец-оператор и агент, действующий 
 | `traefik` | Traefik, 2 пода, Service `traefik` держит балансировщик | `traefik` |
 | `kube-system` | компоненты DO (Cilium, CoreDNS, Hubble, CSI, konnectivity, агенты); контроллер Sealed Secrets | `sealed-secrets` |
 | `bf` | `malfe`, `malbe`, `cpfe`, `cpbe` (чарт `app`), `debezium-mal` и `debezium-cp` (по 1 реплике), NATS (`nats-0`, `nats-box`), Job `nats-streams`, `malbe-migrate`, `cpbe-migrate` | `malfe`, `malbe`, `cpfe`, `cpbe`, `debezium-mal`, `debezium-cp`, `nats`, `nats-streams` |
-| `monitoring` | Prometheus (с kube-state-metrics и node-exporter), blackbox_exporter, postgres_exporter, Grafana, Loki (`loki-0`), Alloy | `prometheus`, `blackbox-exporter`, `postgres-exporter`, `grafana`, `loki`, `alloy` |
+| `monitoring` | Prometheus (с kube-state-metrics и node-exporter), blackbox_exporter, postgres_exporter, Grafana | `prometheus`, `blackbox-exporter`, `postgres-exporter`, `grafana` |
 | cluster | PV томов | `volumes` (волна -1) |
 
-Не установлено: metrics-server.
+Не установлено: Loki и Alloy (OBS-2), metrics-server.
 
 ## Вход в кластер: Load Balancer, сертификат, DNS
 
@@ -283,38 +283,12 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 - Requests и размеры - «Замеры» выше.
 - Плагин Business Charts (ADR-017 п. 30) ставится с grafana.com при старте пода. Виджеты пишут «плагин не найден» - `kubectl -n monitoring logs deploy/grafana | grep -i plugin`; чаще всего под не достучался до grafana.com.
 
-## Логи: Loki и Alloy
-
-Решение, срок, лимиты, метки - ADR-016 (здесь не повторяются). Application `deploy/argocd/{loki,alloy}.yaml`; значения
-`deploy/monitoring/{loki,alloy}-values.yaml`. Loki - один под `loki-0`, все данные на томе 10Gi `-retain` (PVC
-`storage-loki-0`); Alloy - одна Deployment, читает логи подов `bf`, `traefik`, `argocd` через API.
-
-### Поиск
-
-Grafana `https://log.malinina.ca` -> «Explore» -> источник `Loki`. Метки: `namespace`, `app`, `container`; остальное -
-поля JSON. Примеры:
-
-- `{namespace="bf", app="malbe"} | json | level="error"` - ошибки backend;
-- `{namespace="bf"} | json | correlationId="<id>"` - всё по одному запросу (id - из заголовка `x-request-id`).
-
-### Проверки после синка
-
-1. `kubectl -n argocd get applications loki alloy` - `Synced` и `Healthy`; `kubectl -n monitoring get pods,pvc -l app.kubernetes.io/name=loki` - `loki-0` `Running`, PVC `Bound`.
-2. `kubectl -n monitoring logs deploy/alloy -c alloy | grep -i error` - пусто.
-3. Логи идут: `kubectl -n monitoring port-forward svc/loki 3100:3100`, затем `curl -s localhost:3100/loki/api/v1/label/namespace/values` - `argocd`, `bf`, `traefik`.
-
-### Откат и сопровождение
-
-- Удаление Application тома не удаляет (`-retain`); убрать совсем - как у Prometheus выше (`storage-loki-0`).
-- Обновление: `targetRevision` Application, не раньше 7 дней после выхода (ADR-006).
-- Место: `kubectl -n monitoring exec loki-0 -c loki -- df -h /var/loki`; общий алерт на заполнение томов (ADR-017).
-
 ## Обновление кластера вручную
 
 Автообновление выключено: control plane без HA, восстановление не проверено ([recovery.md](recovery.md)); версию меняет человек в окно обслуживания. [не проверено: команды не выполнялись]
 
 1. Раз в месяц: `doctl kubernetes cluster get malinina --format Name,Version` и `doctl kubernetes options versions` - новая патч-версия или конец поддержки; заметки к выпуску DO.
-2. Перед: `kubectl get pods -A` без ошибок; решить, что будет с томами NATS, Prometheus, Grafana и Loki при замене узлов (surge, узлы по одному).
+2. Перед: `kubectl get pods -A` без ошибок; решить, что будет с томами NATS, Prometheus и Grafana при замене узлов (surge, узлы по одному).
 3. `doctl kubernetes cluster upgrade malinina --version <версия>`; API кластера может быть недоступен (HA нет), работающие поды живут.
 4. После: `kubectl get nodes -o wide` (все `Ready` на новой версии), `kubectl -n argocd get applications`, `helm list -A`.
 5. Включение автообновления - отдельная запись (восстановление кластера не отрепетировано).
@@ -344,7 +318,6 @@ Grafana `https://log.malinina.ca` -> «Explore» -> источник `Loki`. М�
 - Вход: `doctl compute load-balancer get 77882fbb-5a96-4620-bacf-549e1dba0bee`, `kubectl -n traefik get svc,pods`, `kubectl -n bf get ingress`.
 - Сайт недоступен, по убыванию вероятности: Traefik или его Service (у балансировщика нет здоровых узлов); сертификат или DNS; узлы.
 - Мониторинг: `kubectl -n monitoring get pods,pvc,ingress`.
-- Логов нет в Grafana, по убыванию вероятности: Alloy (`kubectl -n monitoring logs deploy/alloy -c alloy`, 403 - Role в namespace); Loki (`kubectl -n monitoring logs loki-0 -c loki`, лимит приёма - строки `rate limit`); том полон.
 - NATS: `kubectl -n bf get pods,pvc -l app.kubernetes.io/name=nats`; `kubectl -n bf logs nats-0 -c nats`; `kubectl -n bf exec deploy/nats-box -- nats stream info MAL`, `nats server report jetstream`; монитор: `kubectl -n bf port-forward pod/nats-0 8222:8222`, `curl -s localhost:8222/jsz`.
 
 ## Rollback

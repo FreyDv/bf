@@ -120,13 +120,6 @@ datasources:
         editable: false
         jsonData:
           timeInterval: 30s
-      # Logs of bf, traefik and argocd, 30 days (ADR-016, backlog OBS-2); Explore -> Loki.
-      - name: Loki
-        uid: loki
-        type: loki
-        access: proxy
-        url: http://loki.monitoring.svc.cluster.local:3100
-        editable: false
 
 dashboardProviders:
   dashboardproviders.yaml:
