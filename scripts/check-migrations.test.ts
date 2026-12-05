@@ -11,6 +11,12 @@ import { after, describe, it } from 'node:test';
 import { migrate } from '../apps/malbe/scripts/migrate.ts';
 import { contract, plan, statements, withDatabase } from './check-migrations.ts';
 
+// A git hook of a linked worktree runs with GIT_DIR set. Inherited by `git init` in a scratch directory, it would
+// re-initialise the real repository and write core.worktree into its config; the scratch repositories see no GIT_*.
+for (const key of Object.keys(process.env).filter((name) => name.startsWith('GIT_'))) {
+  Reflect.deleteProperty(process.env, key);
+}
+
 // The fixtures are histories of one backend; the other has no change and is skipped.
 const CONTRACT = contract('malbe');
 
