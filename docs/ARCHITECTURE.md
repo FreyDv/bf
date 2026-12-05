@@ -4,7 +4,7 @@
 
 ## Overview
 
-Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: в каждом backend только `health`, `logging` и persistence-модели outbox (`deo`) и heartbeat CDC; их место - пакеты каркаса (ADR-008 п. 7-9, SHELL-1).
+Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: каждый backend - точка входа и `AppModule` с каркасом из пакетов `@bf/nest-bootstrap` (логирование `@bf/logging`, проба `@bf/health`, tRPC) и `@bf/migrate` (раннер и миграции платформы: outbox `deo`, heartbeat CDC, слот, публикация) (ADR-008 п. 7, ADR-019); каркас frontend - в приложениях до второй половины SHELL-1.
 
 ## Diagrams - the C4 model
 
@@ -23,19 +23,19 @@
 | Debezium Server | релиз на базу (`debezium-mal`, `debezium-cp`): WAL -> NATS, outbox `app.deo` в стрим `MAL` / `CP`, изменения таблиц в `MAL_CDC` / `CP_CDC` | ADR-020, ADR-021 |
 | NATS JetStream | события и задачи воркеров, `nats://nats.bf.svc:4222` | ADR-022 |
 | Traefik | ingress за балансировщиком DO (TLS на балансировщике), заголовки, лимиты | ADR-027 |
-| Мониторинг | Prometheus, Grafana (`log.malinina.ca`, алерты в Telegram), blackbox, `postgres_exporter`; Loki и Alloy - OBS-2 | ADR-016, ADR-017 |
+| Мониторинг | Prometheus, Grafana (`log.malinina.ca`, алерты в Telegram), blackbox, `postgres_exporter`; логи - Loki на томе и Alloy, поиск в Grafana | ADR-016, ADR-017 |
 
 ## Boundaries and invariants
 
 - Зависимости внутрь, домен без фреймворков и ввода-вывода, модули общаются через `public/`, порты или сообщения (ADR-002). Проверка - `pnpm deps` и шаг CI `Architecture boundaries` (ENF-1, ADR-013).
-- Общий код - только пакеты `packages/*`, приложения друг друга не импортируют (ADR-008 п. 5); shared kernel - `@bf/kernel` (ADR-013).
+- Общий код - только пакеты `packages/*`, приложения друг друга не импортируют (ADR-008 п. 5); shared kernel - `@bf/kernel` (ADR-013). Пакеты каркаса не импортируют приложения, приложения берут их только через вход пакета, `@bf/migrate` без NestJS (ADR-008 п. 7).
 - Продукты не делят ни базу, ни стримы: backend читает и пишет только свою базу (ADR-018 п. 4).
 - Фильтры query - QRY (ADR-014).
 - Команда - одна транзакция; события пишутся в outbox в ней же (ADR-020).
 
 ## Data
 
-- Postgres `bfdb` - единственное хранилище состояния, база на продукт; Drizzle, persistence-модель отдельно от домена (ADR-018); миграции только вперёд (ADR-019); DDL - `database/schema/`.
+- Postgres `bfdb` - единственное хранилище состояния, база на продукт; Drizzle, persistence-модель отдельно от домена (ADR-018); миграции только вперёд, в каждой базе сначала миграции платформы `@bf/migrate`, затем своего backend (ADR-019); DDL - `database/schema/`.
 - Медиа - приватные бакеты DO Spaces (ADR-033).
 - Тома кластера (NATS, Prometheus, Grafana) - `deploy/volumes/` (ADR-023).
 

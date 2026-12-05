@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-12-03 |
 | **Author** | владелец |
-| **Decided by** | владелец, 2026-11-06..23 и 2026-12-03: «все что мы создаем в DB должно идти через миграции»; SQL - из TypeScript-схемы; 2026-12-04: «пусть раннер создаёт app» |
+| **Decided by** | владелец, 2026-11-06..23 и 2026-12-03: «все что мы создаем в DB должно идти через миграции»; SQL - из TypeScript-схемы; 2026-12-04: «пусть раннер создаёт app»; 2026-12-05: у миграций платформы своя история в `@bf/migrate`, применяется до миграций приложения, строки `mal` и `cp` переносит разовый UPDATE владельца |
 | **Tags** | database, migrations, dependencies |
 
 ## Context
@@ -13,6 +13,7 @@
 - `drizzle-kit 0.31.11`: `check` ловит две ветки от одного снимка; `export --sql` даёт полный DDL; `pgSchema` пишет `CREATE SCHEMA` без `IF NOT EXISTS`.
 - Postgres не выполняет `CONCURRENTLY` и создание логического слота внутри транзакции с записью; индекс без `CONCURRENTLY` блокирует запись.
 - Один логин `doadmin` (ADR-018) может создать слот.
+- Служебные объекты (outbox `deo`, `cdc_heartbeat`, смещения Debezium, слот, публикация) нужны базе каждого backend одинаково; бизнес-таблицы - только своей (ADR-008 п. 7).
 
 ## Options considered
 | Развилка | Выбрано | Отклонено и почему |
@@ -23,49 +24,52 @@
 | Повторяемый шаг | SQL-файл | event trigger: нужен суперпользователь |
 | R24 | DDL из `drizzle-kit export` | DDL руками; исключение из R24 |
 | Объекты базы | только миграциями | руками; слот создаёт Debezium - отклонено владельцем |
+| Миграции платформы | своя история в `@bf/migrate` (`platform/<файл>`), до миграций приложения | копия в каждом приложении: правка дважды; общая история с приложением: платформа и бизнес в одном журнале |
+| Перенос применённых строк | разовый UPDATE владельца до merge | раннер переименовывает сам: код на один раз навсегда в раннере; повторное применение: таблицы уже есть |
 
 ## Decision
 ### Правила
 1. Только вперёд, файлов `down` нет; откат - новая миграция; применённый файл не правится и не удаляется.
 2. Опасное изменение - в два шага (расширить, затем сузить): прежняя версия приложения работает с новой схемой.
-3. Все объекты базы (схемы, таблицы, `REPLICA IDENTITY`, слот, публикация) создают только миграции её приложения: `mal` - `apps/malbe/migrations/`, `cp` - `apps/cpbe/migrations/`; у каждой базы своя история миграций. Сами базы создаёт владелец (ADR-018 п. 4).
+3. Все объекты базы (схемы, таблицы, `REPLICA IDENTITY`, слот, публикация) создают только миграции. Служебные, нужные каждой базе (`cdc_heartbeat`, `deo`, смещения Debezium, слот, публикация), - миграции платформы `packages/migrate/migrations/` (`@bf/migrate`, ADR-008 п. 7); бизнес-таблицы - миграции приложения базы: `mal` - `apps/malbe/migrations/`, `cp` - `apps/cpbe/migrations/`. В каждой базе две истории в одной таблице: платформы (имя `platform/<файл>`) и своего приложения (имя файла). Сами базы создаёт владелец (ADR-018 п. 4).
 4. Исключение - схема `app`: её создаёт раннер (`CREATE SCHEMA IF NOT EXISTS app` до миграций, п. 15), не миграция; в новой базе руками ничего не создаётся (владелец, 2026-12-04).
 5. Миграции не создают ролей, не выдают прав, не ставят паролей (ADR-018).
 6. Таблицы приложения - в `app`; в `public` только `cdc_heartbeat` (ADR-021).
 7. Применяет Job при деплое (ADR-026) под `doadmin`; агент на живую базу не применяет (красный флаг 1).
 
 ### Схема и генерация
-8. `apps/malbe`, `apps/cpbe`: `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11, `pg` 8.23.1, `@types/pg` 8.23.1, точные версии (ADR-006).
-9. Схема - `*.persistence-model.ts` (модули - `infrastructure/`, служебные - `apps/<backend>/src/db/schema/`); конфиг `apps/<backend>/drizzle.config.ts`.
-10. `pnpm db:generate:<backend> --name=<имя>` (`malbe`, `cpbe`); сгенерированный файл не правится. Слот, данные - `drizzle-kit generate --custom`, SQL руками.
-11. Единственная правка сгенерированного: из первой миграции убран `CREATE SCHEMA "app"` (п. 4).
-12. R24: `pnpm db:schema` пишет `database/schema/<имя>.sql` (`drizzle-kit export --sql`) с первой строкой `-- pair: <файл.ts>`; `.ts` ссылается обратно; проверяет `scripts/schema-pair.mjs`.
-13. Восстановление с нуля: базы `mal`, `cp` у `doadmin`, `database/schema/` (схему `app` файл создаёт с `IF NOT EXISTS`), повторяемый шаг.
+8. `packages/migrate`, `apps/malbe`, `apps/cpbe`: `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11, `pg` 8.23.1, `@types/pg` 8.23.1, точные версии (ADR-006).
+9. Схема - `*.persistence-model.ts`: бизнес-модулей - в их `infrastructure/`, платформы - `packages/migrate/models/`; конфиг - `drizzle.config.ts` пакета и каждого backend (только его модели).
+10. `pnpm db:generate:<история> --name=<имя>` (`platform`, `malbe`, `cpbe`); сгенерированный файл не правится. Слот, данные - `drizzle-kit generate --custom`, SQL руками.
+11. Единственная правка сгенерированного: из первой миграции каждой истории убирается `CREATE SCHEMA "app"` (п. 4). В платформе убран; у backend - с первой бизнес-таблицей (SCHEMA-2): его журнал пуст, снимка со схемой `app` нет.
+12. R24: `pnpm db:schema` пишет `database/schema/<история>/<имя>.sql` (`platform`, `malbe`, `cpbe`; каталог backend появляется с первой его моделью; `drizzle-kit export --sql`) с первой строкой `-- pair: <файл.ts>`; `.ts` ссылается обратно; проверяет `scripts/schema-pair.mjs`.
+13. Восстановление с нуля: базы `mal`, `cp` у `doadmin`, `database/schema/platform/`, затем `database/schema/<backend>/` (схему `app` файл создаёт с `IF NOT EXISTS`), повторяемый шаг.
 
 ### Раннер
-14. `pnpm db:migrate:<backend>` - `apps/<backend>/scripts/migrate.ts` (`pg`, `@bf/db-utils`, `search_path=public`).
+14. Раннер - `@bf/migrate` (`packages/migrate/src/migrate.ts`; `pg`, `@bf/db-utils`, `search_path=public`), без NestJS и других пакетов каркаса (правило `migrate-plain-node`, `pnpm deps`). Job и `pnpm db:migrate:<backend>` запускают `apps/<backend>/scripts/migrate.ts`: он передаёт `main` раннера каталог миграций backend.
 15. `pg_advisory_lock` на прогон: второй раннер ждёт. История - `migrations.history (name, sha256, applied_at)`; схемы `app` (п. 4) и `migrations` (вне публикации) создаёт раннер.
-16. Порядок - `meta/_journal.json`. В истории с другим sha256 - стоп; с тем же - пропуск; нет - применить и записать.
+16. Порядок: миграции платформы (`platform/<файл>`) по их `meta/_journal.json`, затем миграции backend (имя файла) по его журналу. В истории с другим sha256 - стоп; с тем же - пропуск; нет - применить и записать. Строка истории с голым именем файла платформы (без `platform/`) - стоп до применения: перенос истории не выполнен (runbook `bfdb-postgres.md`, «Перенос истории платформы»). Прочие строки без файла - миграции более нового образа после отката (ADR-026 п. 18) - не мешают. Миграции платформы не зависят от таблиц приложений: на новой базе они идут раньше всех миграций приложения, на действующей - после уже применённых.
 17. Обычный файл - одна транзакция: операторы по `--> statement-breakpoint` и запись в историю.
 18. `*.nTx.sql` - ровно один оператор без транзакции: `CREATE [UNIQUE] INDEX CONCURRENTLY`, `DROP INDEX CONCURRENTLY`, `REINDEX ... CONCURRENTLY` или `pg_create_logical_replication_slot`. `CONCURRENTLY` в другом файле запрещён.
 19. Упавший `CONCURRENTLY` оставляет индекс `INVALID`: повтор - новая миграция (`DROP INDEX CONCURRENTLY IF EXISTS`, затем построение).
-20. После миграций каждого прогона - `migrations/repeatable/*.sql`, каждый одной транзакцией, без хеша; меняет только отличающееся (ADR-021).
-21. Node запускает `scripts/*.ts` без сборки (стираемый TypeScript); `apps/<backend>/Dockerfile` кладёт `scripts` и `migrations` в образ.
+20. После миграций каждого прогона - `repeatable/*.sql` платформы (публикация, ADR-021), затем backend; каждый одной транзакцией, без хеша; меняет только отличающееся.
+21. Node запускает `scripts/*.ts` и исходники `@bf/migrate` без сборки (стираемый TypeScript). В образе пакет лежит в `node_modules`, где Node типы не стирает, поэтому `@bf/migrate` собирается в `dist/` (`tsc`, `rewriteRelativeImportExtensions`), и `deploy` кладёт его вместе с `migrations/` платформы; `apps/<backend>/Dockerfile` кладёт `scripts` и `migrations` backend.
 
 ### Проверка
-22. `pnpm migrations:check` (`scripts/check-migrations.ts`): правила п. 1 и 18, журнал равен файлам, `drizzle-kit generate` не создаёт файлов, `check` проходит, `database/schema/` равна `pnpm db:schema`.
-23. Затем на чистом Postgres как `bfdb` (`doadmin` не суперпользователь, `wal_level=logical`): миграции базовой ветки, PR, повторный прогон ничего не применяет. Шаг CI - ADR-024.
+22. `pnpm migrations:check` (`scripts/check-migrations.ts`), для платформы и каждого backend: правила п. 1 и 18, журнал равен файлам, `drizzle-kit generate` не создаёт файлов (без моделей не запускается), `check` проходит, `database/schema/<история>/` равна `pnpm db:schema`.
+23. Затем на чистом Postgres как `bfdb` (`doadmin` не суперпользователь, `wal_level=logical`), для базы каждого backend: миграции платформы и backend базовой ветки, PR, повторный прогон ничего не применяет; правка платформы проверяет базы всех backend. Базовая ветка до SHELL-1 (файлы платформы под голыми именами в `apps/<backend>/migrations/`): перенесённый файл меняет только комментарии, между базой и PR строки переименовываются, как в разовом UPDATE владельца (`docs/runbooks/bfdb-postgres.md`). Шаг CI - ADR-024.
 
 ## Consequences
 - Плюс: схема описана один раз; всё в базе - история в git, ручных шагов нет.
 - Плюс: файл и история сверяются по хешу; два Job не идут одновременно.
 - Минус: ~300 строк раннера - наш код; откат требует дисциплины двух шагов; файл `.nTx.sql` не откатывается.
 - Минус: две ветки с миграцией конфликтуют в `meta/_journal.json` - вторая перегенерирует после rebase.
+- Минус: перенос истории платформы - разовый UPDATE владельца в `mal` и `cp` до merge SHELL-1; Job без него останавливается до применения и ничего не меняет.
 
 ## Confirmation
-- `pnpm migrations:check`, `pnpm migrations:test` (`scripts/check-migrations.test.ts`), `apps/<backend>/scripts/migrate.test.ts`.
+- `pnpm migrations:check`, `pnpm migrations:test` (`scripts/check-migrations.test.ts`), `packages/migrate/src/migrate.test.ts`.
 - `node scripts/schema-pair.mjs --block` (R24).
-- Ревью: новый объект базы - только файлом в `apps/<backend>/migrations/`; опасное изменение - в два шага.
+- Ревью: новый объект базы - только файлом в `packages/migrate/migrations/` (нужен каждой базе) или `apps/<backend>/migrations/`; опасное изменение - в два шага.
 
 ## Revisit when
 - Вышла стабильная Drizzle 1.0 и прошла кулдаун, или drizzle-kit научился транзакции на файл, хешу и блокировке.
@@ -73,4 +77,4 @@
 - Появился второй кластер базы или второй логин.
 
 ## Related
-- ADR-006, ADR-018, ADR-021, ADR-024, ADR-026, ADR-029; R24; backlog SCHEMA-2.
+- ADR-006, ADR-008, ADR-018, ADR-021, ADR-024, ADR-026, ADR-029; R24; backlog SCHEMA-2, SHELL-1.

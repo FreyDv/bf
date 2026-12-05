@@ -1,0 +1,11 @@
+{
+  "extends": "@bf/config/tsconfig/node-lib.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": ".",
+    "types": ["node"],
+    "erasableSyntaxOnly": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src", "scripts", "models", "*.ts"]
+}

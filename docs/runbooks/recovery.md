@@ -19,7 +19,7 @@ Serves: владелец-оператор и агент, действующий 
 
 Вне кластера и нужно для восстановления: репозиторий (публичный, GitHub); менеджер паролей владельца (копия закрытого
 ключа Sealed Secrets, Full-access ключ Spaces, почта владельца в `argocd-rbac-cm`, ArgoCD); образы в GHCR (ADR-025); зона DNS `malinina.ca` и
-сертификат `malinina-ca` в аккаунте DO; `bfdb`; Spaces; диски DO томов NATS, Prometheus, Grafana (Retain, ADR-023 п. 6).
+сертификат `malinina-ca` в аккаунте DO; `bfdb`; Spaces; диски DO томов NATS, Prometheus, Grafana, Loki (Retain, ADR-023 п. 6).
 
 ## Порядок
 
@@ -70,7 +70,7 @@ Serves: владелец-оператор и агент, действующий 
 | `debezium-mal`, `debezium-cp` | каждый продолжает со своего слота на `bfdb` (шаг 1) |
 | `prometheus`, `grafana` | данные на старых дисках; первый пользователь Grafana - [malinina-kubernetes.md](malinina-kubernetes.md), «Мониторинг» |
 | `malfe`, `malbe`, `cpfe`, `cpbe` | у `malbe` и `cpbe` Job миграций перед Deployment; секреты расшифрует восстановленный ключ (шаг 4) |
-| Loki, Alloy | ещё не установлены (OBS-2) |
+| `loki`, `alloy` | логи на старом диске Loki, если его PV в `deploy/volumes/`; иначе Loki начнёт с пустого тома |
 
 ### 6. Балансировщик, сертификат, DNS
 
