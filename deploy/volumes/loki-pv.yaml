@@ -1,0 +1,32 @@
+# The DigitalOcean disk of Loki (ADR-016 item 2), bound in git (ADR-023 items 6-8). The PVC monitoring/storage-loki-0
+# (volumeClaimTemplates of the StatefulSet loki, deploy/monitoring/loki-values.yaml) finds this PV by claimRef, so a new
+# cluster attaches the same disk instead of creating an empty one. The name is the one the CSI driver gave the PV when it
+# created the disk; it stays, so ArgoCD adopts the live object without recreating it. Size, class and access mode match
+# the PVC (scripts/charts.test.ts checks it).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pvc-d6b7c94d-960a-4f97-aea1-65cddc2f338a
+spec:
+  accessModes: [ReadWriteOnce]
+  capacity:
+    storage: 10Gi
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    namespace: monitoring
+    name: storage-loki-0
+  csi:
+    driver: dobs.csi.digitalocean.com
+    fsType: ext4
+    volumeHandle: 559d61bc-f0bf-11f1-8d7d-cea19786436d
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: region
+              operator: In
+              values: [tor1]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: do-block-storage-retain
+  volumeMode: Filesystem

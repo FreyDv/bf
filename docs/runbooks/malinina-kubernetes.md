@@ -15,7 +15,7 @@ Serves: владелец-оператор и агент, действующий 
 | Control plane | без HA |
 | Узлы | пул `pool-frei`, 3 x `s-2vcpu-4gb`, без автомасштабирования; Debian 13, containerd 2.3.3; у узлов публичные IP, в VPC `10.118.0.3`-`.5` |
 | Сеть | VPC `default-tor1` (10.118.0.0/20), pod 10.108.0.0/16, service 10.109.0.0/19; CNI Cilium с Hubble; есть CRD Gateway API и `GatewayClass cilium` |
-| Хранилище | StorageClass `do-block-storage` (по умолчанию, Delete), `-retain`, `-xfs`, `-xfs-retain`; тома NATS, Prometheus, Grafana по 10 GiB, Retain, PV в `deploy/volumes/` (ADR-023 п. 6-8) |
+| Хранилище | StorageClass `do-block-storage` (по умолчанию, Delete), `-retain`, `-xfs`, `-xfs-retain`; тома NATS, Prometheus, Grafana, Loki по 10 GiB, Retain, PV в `deploy/volumes/` (ADR-023 п. 6-8) |
 | Образы | GHCR (ADR-025); DO Container Registry не используется |
 | Проект DO | `first-project` (по умолчанию), в нём же `bfdb` |
 | Cloud firewall | `k8s-6269b383-...-worker`: вход только из 10/8, 172.16/12, 192.168/16; `k8s-public-access-...`: входящих правил нет |
@@ -287,7 +287,7 @@ curl -s -u admin:"$GF_ADMIN_PASSWORD" -X PATCH -H 'Content-Type: application/jso
 
 Решение, срок, лимиты, метки - ADR-016 (здесь не повторяются). Application `deploy/argocd/{loki,alloy}.yaml`; значения
 `deploy/monitoring/{loki,alloy}-values.yaml`. Loki - один под `loki-0`, все данные на томе 10Gi `-retain` (PVC
-`storage-loki-0`); Alloy - одна Deployment, читает логи подов `bf`, `traefik`, `argocd` через API.
+`storage-loki-0`, PV в `deploy/volumes/loki-pv.yaml`); Alloy - одна Deployment, читает логи подов `bf`, `traefik`, `argocd` через API.
 
 ### Поиск
 

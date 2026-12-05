@@ -1568,6 +1568,7 @@ describe('persistent volumes in git (ADR-023, backlog VOL-1)', () => {
   const natsSet = find(renderApplication(nats), 'StatefulSet');
   const prometheusClaim = find(renderApplication(chart('prometheus')), 'PersistentVolumeClaim');
   const grafanaClaim = find(renderApplication(chart('grafana')), 'PersistentVolumeClaim');
+  const lokiSet = named(renderApplication(chart('loki')), 'StatefulSet', 'loki');
   // The claim of a StatefulSet volume is <template>-<set>-<ordinal>; the set runs one pod.
   const natsClaim = `${field(natsSet, /volumeClaimTemplates:\n\s+- metadata:\n\s+name: (\S+)/, 'the nats claim template has a name')}-${field(natsSet, /^metadata:\n(?:\s+.*\n)*?\s+name: (\S+)/m, 'the nats StatefulSet has a name')}-0`;
   const claims = [
@@ -1597,9 +1598,15 @@ describe('persistent volumes in git (ADR-023, backlog VOL-1)', () => {
       ),
       size: field(grafanaClaim, /storage: "?(\d+Gi)"?/, 'grafana size'),
     },
+    {
+      file: 'loki-pv.yaml',
+      namespace: 'monitoring',
+      name: `${field(lokiSet, /volumeClaimTemplates:\n(?:\s+.*\n)*?\s+name: (\S+)/, 'the loki claim template has a name')}-loki-0`,
+      size: field(lokiSet, /storage: "?(\d+Gi)"?/, 'loki size'),
+    },
   ];
 
-  it('holds exactly one PV per disk: nats, prometheus, grafana', () => {
+  it('holds exactly one PV per disk: nats, prometheus, grafana, loki', () => {
     assert.deepEqual(readdirSync(volumes).sort(), claims.map(({ file }) => file).sort());
   });
 
