@@ -62,6 +62,15 @@ alloy:
 
       loki.source.kubernetes "pods" {
         targets    = discovery.relabel.pods.output
+        forward_to = [loki.process.labels.receiver]
+      }
+
+      // loki.source.kubernetes adds instance (namespace/pod:container) and job on its own; the pod name would start a
+      // new stream on every restart.
+      loki.process "labels" {
+        stage.label_drop {
+          values = ["instance", "job"]
+        }
         forward_to = [loki.write.loki.receiver]
       }
 

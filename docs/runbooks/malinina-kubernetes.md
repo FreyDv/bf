@@ -301,13 +301,14 @@ Grafana `https://log.malinina.ca` -> «Explore» -> источник `Loki`. М�
 
 1. `kubectl -n argocd get applications loki alloy` - `Synced` и `Healthy`; `kubectl -n monitoring get pods,pvc -l app.kubernetes.io/name=loki` - `loki-0` `Running`, PVC `Bound`.
 2. `kubectl -n monitoring logs deploy/alloy -c alloy | grep -i error` - пусто.
-3. Логи идут: `kubectl -n monitoring port-forward svc/loki 3100:3100`, затем `curl -s localhost:3100/loki/api/v1/label/namespace/values` - `argocd`, `bf`, `traefik`.
+3. Логи идут: `kubectl get --raw /api/v1/namespaces/monitoring/services/loki:3100/proxy/loki/api/v1/label/namespace/values` - `argocd`, `bf`, `traefik`; `.../loki/api/v1/labels` - только `namespace`, `app`, `container`. В образах Loki и Grafana нет `wget`, `curl`, `df`.
+4. При первом старте Alloy читает старые логи подов; записи старше 7 дней Loki отклоняет (`timestamp too old`, 400 в логе Alloy) - разово, не ошибка.
 
 ### Откат и сопровождение
 
 - Удаление Application тома не удаляет (`-retain`); убрать совсем - как у Prometheus выше (`storage-loki-0`).
 - Обновление: `targetRevision` Application, не раньше 7 дней после выхода (ADR-006).
-- Место: `kubectl -n monitoring exec loki-0 -c loki -- df -h /var/loki`; общий алерт на заполнение томов (ADR-017).
+- Место: Grafana, дашборд с панелью «Хранилище (тома)», PVC `storage-loki-0` (`kubelet_volume_stats_used_bytes`); общий алерт на заполнение томов (ADR-017).
 
 ## Обновление кластера вручную
 

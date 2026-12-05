@@ -1431,6 +1431,8 @@ describe('log Applications (ADR-016, backlog OBS-2)', () => {
     const config = find(alloyOutput, 'ConfigMap');
     const labels = [...config.matchAll(/target_label\s+= "(\w+)"/g)].map((match) => match[1]);
     assert.deepEqual(labels.sort(), ['app', 'container', 'namespace']);
+    assert.match(config, /stage\.label_drop \{\s+values = \["instance", "job"\]/);
+    assert.match(named(lokiOutput, 'ConfigMap', 'loki'), /discover_service_name: \[\]\n/);
     assert.match(config, /url = "http:\/\/loki\.monitoring\.svc:3100\/loki\/api\/v1\/push"/);
   });
 });
