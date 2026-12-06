@@ -6,6 +6,12 @@ All notable changes to this project, in [Keep a Changelog](https://keepachangelo
 
 <!-- A PR describes its change here, one entry per change - never a version heading, never VERSION itself (R18). The maintainer alone promotes this section into a release: https://github.com/repository-standards/core/blob/main/docs/method/changelog-process.md -->
 
+### Shell packages keep their framework as a plain dependency (2026-12-06)
+
+For the owner: as you decided, the shell packages keep Next, React and Nest as ordinary dependencies with the same exact version as the apps; when a version changes, it changes in every `package.json` at once. Peer dependencies were tried and do not protect anything in this workspace.
+
+For maintainers: ADR-008 item 9, its Consequences and Revisit when are edited in place.
+
 ### The frontend shell moves into three packages (2026-12-06)
 
 For the owner: as you decided, `malfe` and `cpfe` no longer carry their own copy of the shell, so a fix to the security policy is now made once. The Content-Security-Policy with its per-request nonce, the health probe and the base Next.js settings now live in three small packages - `@bf/next-csp`, `@bf/next-health`, `@bf/next-config` - and each frontend keeps its page plus four short files that Next.js insists on finding inside the app. Nothing changes for a visitor: the same policy header, the same nonce on every script, the same `/healthz`, the same `lang="ru"`. SHELL-1 is closed with this change.
