@@ -1137,6 +1137,8 @@ describe('monitoring Applications (ADR-017, backlog MON-1)', () => {
         'scrape-target-down',
       ]);
       assert.equal(rules.match(/datasourceUid: prometheus\n/g)?.length, 13);
+      // The rule of the single bfdb stream is deleted from the live Grafana, not only dropped from the file.
+      assert.match(rules, /deleteRules:\n- orgId: 1\n  uid: cdc-heartbeat-stale\n/);
       // CDC of each database silent for 5 minutes, from the sequence of its stream (ADR-021 items 21-23, the owner's
       // choice 2026-12-04).
       for (const stream of ['MAL_CDC', 'CP_CDC'])

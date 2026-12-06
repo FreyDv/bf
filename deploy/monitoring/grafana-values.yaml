@@ -195,6 +195,11 @@ alerting:
             repeat_interval: 1h
   rules.yaml:
     apiVersion: 1
+    # Grafana keeps a provisioned rule after it leaves this file; a removed uid is listed here until the live Grafana
+    # no longer has it. cdc-heartbeat-stale watched the single stream of bfdb, replaced by one rule per database.
+    deleteRules:
+      - orgId: 1
+        uid: cdc-heartbeat-stale
     groups:
       - orgId: 1
         name: certificate
