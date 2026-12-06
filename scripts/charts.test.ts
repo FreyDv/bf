@@ -19,6 +19,12 @@ import { after, describe, it } from 'node:test';
 import { readChartApplications, renderApplication } from './lib/argocd-application.ts';
 import { run, type Sealer, type SealRequest } from './seal-secret.ts';
 
+// A git hook of a linked worktree runs with GIT_DIR set. Inherited by `git init` in a scratch directory, it would
+// re-initialise the real repository and write core.worktree into its config; the scratch repositories see no GIT_*.
+for (const key of Object.keys(process.env).filter((name) => name.startsWith('GIT_'))) {
+  Reflect.deleteProperty(process.env, key);
+}
+
 const deploy = resolve(import.meta.dirname, '../deploy');
 const chart = `${deploy}/charts/app`;
 const minimal = `${chart}/ci/minimal.yaml`;
