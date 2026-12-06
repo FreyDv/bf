@@ -4,7 +4,7 @@
 
 ## Overview
 
-Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: каждый backend - точка входа и `AppModule` с каркасом из пакетов `@bf/nest-bootstrap` (логирование `@bf/logging`, проба `@bf/health`, tRPC) и `@bf/migrate` (раннер и миграции платформы: outbox `deo`, heartbeat CDC, слот, публикация) (ADR-008 п. 7, ADR-019); каркас frontend - в приложениях до второй половины SHELL-1.
+Два продукта в одном pnpm-монорепо (ADR-008): пирожные (`malfe`, `malbe`) и checkpoints (`cpfe`, `cpbe`); каждый backend - модульный монолит на NestJS, каждый frontend - Next.js; backend по Domain-Driven Hexagon ([`architecture-rules.md`](../.claude/rules/architecture-rules.md), ADR-002). Работает в Kubernetes DigitalOcean (кластер `malinina`, ADR-023). Бизнес-модулей пока нет: каждый backend - точка входа и `AppModule` с каркасом из пакетов `@bf/nest-bootstrap` (логирование `@bf/logging`, проба `@bf/health`, tRPC) и `@bf/migrate` (раннер и миграции платформы: outbox `deo`, heartbeat CDC, слот, публикация) (ADR-008 п. 7, ADR-019); каждый frontend - страница и тонкие файлы, которые Next ищет на месте, с каркасом из пакетов `@bf/next-csp` (CSP с nonce и корневой документ), `@bf/next-health` (`/healthz`), `@bf/next-config` (базовый `next.config`) (ADR-008 п. 8).
 
 ## Diagrams - the C4 model
 
@@ -17,7 +17,7 @@
 
 | Контейнер | Что делает | Решение |
 |---|---|---|
-| `malfe`, `cpfe` | Next.js, `/` на `malinina.ca` и `cp.malinina.ca`; данные со своего backend через tRPC и `@bf/contracts` | ADR-010, ADR-011, ADR-012 |
+| `malfe`, `cpfe` | Next.js, `/` на `malinina.ca` и `cp.malinina.ca`; данные со своего backend через tRPC и `@bf/contracts`; CSP, `/healthz` и базовый конфиг - пакеты каркаса frontend | ADR-008, ADR-010, ADR-011, ADR-012 |
 | `malbe`, `cpbe` | NestJS, `/api` своего хоста; tRPC на `/api/trpc`; Job миграций перед выкатом | ADR-009, ADR-012, ADR-019 |
 | `bfdb` | DO Managed PostgreSQL 18, базы `mal` (`malbe`) и `cp` (`cpbe`), в каждой схема `app`, один логин `doadmin` | ADR-018 |
 | Debezium Server | релиз на базу (`debezium-mal`, `debezium-cp`): WAL -> NATS, outbox `app.deo` в стрим `MAL` / `CP`, изменения таблиц в `MAL_CDC` / `CP_CDC` | ADR-020, ADR-021 |

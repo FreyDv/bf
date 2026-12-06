@@ -54,9 +54,9 @@ Behavior = the [capability specs](specs/). Why = [ADR / BDR](docs/decision-recor
 | Path | Purpose |
 |------|---------|
 | `apps/malbe`, `apps/cpbe` | backends of the two products: NestJS modular monoliths (ADR-009), only business modules and an entry point; the shell is in the shell packages (ADR-008 item 7) |
-| `apps/malfe`, `apps/cpfe` | frontends of the two products: Next.js (ADR-010) |
+| `apps/malfe`, `apps/cpfe` | frontends of the two products: Next.js (ADR-010), only pages and the thin files Next looks for in place; the shell is in the frontend shell packages (ADR-008 item 8) |
 | `packages/migrate/migrations/`, `apps/<backend>/migrations/` | platform migrations every database applies first, then each backend's own: drizzle-kit journal, `*.nTx.sql`, `repeatable/`; `apps/<backend>/scripts/` hands the backend's directory to the runner of `@bf/migrate` (ADR-019) |
-| `packages/` | `config`, `contracts` (ADR-012), `kernel` (ADR-013), `query-filter` (ADR-014), `test-db` (ADR-015), `db-utils` (ADR-018); the backend shell `nest-bootstrap`, `logging` (ADR-016), `health` (ADR-026), `migrate` (ADR-019) (ADR-008 item 7) |
+| `packages/` | `config`, `contracts` (ADR-012), `kernel` (ADR-013), `query-filter` (ADR-014), `test-db` (ADR-015), `db-utils` (ADR-018); the backend shell `nest-bootstrap`, `logging` (ADR-016), `health` (ADR-026), `migrate` (ADR-019) (ADR-008 item 7); the frontend shell `next-csp` (ADR-011), `next-health` (ADR-026), `next-config` (ADR-008 item 8) |
 | `database/schema/` | DDL of each persistence model with its `-- pair:`: `platform/`, `<backend>/` (R24, ADR-019) |
 | `compose.yaml`, `deploy/local/` | local environment (ADR-029) |
 | `deploy/` | `charts/app`, `apps/<app>`, `argocd/` Applications, `debezium/`, `nats-streams/`, `monitoring/`, `volumes/`, `sealed-secrets/` (ADR-026) |

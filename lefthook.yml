@@ -68,6 +68,26 @@ pre-commit:
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
 
+    # The frontend shell packages hold what the frontends ran until SHELL-1 (ADR-008 item 8), linted on commit as the
+    # frontends are.
+    - name: eslint next-csp
+      root: packages/next-csp/
+      glob: '*.{ts,tsx,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
+    - name: eslint next-health
+      root: packages/next-health/
+      glob: '*.{ts,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
+    - name: eslint next-config
+      root: packages/next-config/
+      glob: '*.{ts,js}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+
     - name: contracts of a malbe DTO change
       # ADR-012: `--affected` above does not reach contracts and the frontend from backend DTO files (ADR-012 p. 6).
       # Same command as command() in scripts/contracts-typecheck.ts, suffixes as BACKEND_CONTRACT_FILES.
@@ -79,7 +99,7 @@ pre-commit:
       run: pnpm turbo run typecheck lint --filter=@bf/contracts --filter=@bf/cpfe
 
     - name: boundaries
-      glob: '{apps/**/*.{ts,tsx},packages/**/*.ts,.dependency-cruiser.mjs,scripts/boundaries.test.ts}'
+      glob: '{apps/**/*.{ts,tsx},packages/**/*.{ts,tsx},.dependency-cruiser.mjs,scripts/boundaries.test.ts}'
       run: pnpm deps
 
     - name: boundary rules fire on violations
