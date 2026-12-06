@@ -28,11 +28,11 @@
 | Схема записи | правила здесь, перечень полей в коде | таблица полей в ADR: второй дом факта (R4) |
 | Контекст запроса | интерфейс в kernel, AsyncLocalStorage в backend | AsyncLocalStorage в kernel: `node:async_hooks` в kernel |
 | Монтирование | `app.use` до всего, что монтирует Nest | `forRoutes` nestjs-pino: не видит tRPC |
-| Дом адаптера | технический модуль `src/logging/` | `app.module` или `src/infrastructure/`: нет `<module>/infrastructure/` для STR-6 и правил границ |
+| Дом адаптера | пакет каркаса `@bf/logging` (ADR-008 п. 7) | `app.module` или `src/infrastructure/`: нет `<module>/infrastructure/` для STR-6 и правил границ; модуль `src/logging/` в каждом backend: копия каркаса |
 
 ## Decision
 ### Стек и хранение
-1. Логгер - pino через nestjs-pino, только в backend-приложениях (`malbe`, `cpbe`; с выносом каркаса - в его пакете, ADR-008 п. 7); логи - JSON в stdout. `pino-http` - прямая зависимость (peer nestjs-pino).
+1. Логгер - pino через nestjs-pino, только в пакете `@bf/logging` (`packages/logging`), который подключают backend-приложения `malbe`, `cpbe` (ADR-008 п. 7); логи - JSON в stdout. `pino-http` - прямая зависимость (peer nestjs-pino).
 2. Loki в namespace `monitoring`, single-binary, одна реплика; чанки в своём бакете Spaces со своим ключом в Sealed Secret (ADR-033, ADR-028); PVC только под WAL и compactor. Поиск - Grafana (ADR-017).
 3. Сборщик - Grafana Alloy, только для логов (метрики Prometheus тянет сам, ADR-017).
 4. Собираются namespace `bf`, `traefik`, `argocd`; `kube-system` - нет.
@@ -52,25 +52,25 @@
 ### Код
 15. `@bf/kernel` (`packages/kernel`): `Logger`, `LogFields`, `ErrorCode`, `JsonValue`, `RequestContext` и `Result` (ADR-013); `InMemoryLogger` (TST-5) - отдельным путём `@bf/kernel/testing`. Остальное из ENF-4 добавляет первый потребитель (PRG-3).
 16. Порт: `debug`, `info`, `warn`, `error(message, fields?)`, без `child()`. `correlationId`, `actorId`, `actorSource` вызывающий не передаёт: тип `never`, адаптер вырезает их в рантайме и берёт из контекста.
-17. Контекст запроса: в kernel - интерфейс только для чтения; реализация `AsyncLocalRequestContext` в backend, объект на каждый запрос (ENF-5). Вне запроса `correlationId: null`; потребитель NATS или воркер открывает свой `run()` с id сообщения; запись без контекста - только старт и остановка. `actorId`, `actorSource` - null до AUTH-3.
+17. Контекст запроса: в kernel - интерфейс только для чтения; реализация `AsyncLocalRequestContext` в `@bf/logging`, объект на каждый запрос (ENF-5). Вне запроса `correlationId: null`; потребитель NATS или воркер открывает свой `run()` с id сообщения; запись без контекста - только старт и остановка. `actorId`, `actorSource` - null до AUTH-3.
 18. Входящий `x-request-id` принимается, только если это UUID (36 символов), иначе `crypto.randomUUID()`; id возвращается в заголовке `x-request-id`.
-19. `configureApp` первым вызывает `configureLogging`: middleware контекста, pino-http, `app.useLogger` (nestjs-pino с `useExisting: true`) - до `onModuleInit` nestjs-trpc. `main.ts` - `bufferLogs: true`; nestjs-trpc пишет через `Logger` Nest, то есть JSON.
-20. Модуль `logging` технический: `infrastructure/`, `logging.module.ts` (`@Global`), `public/logging.tokens.ts` (символы `LOGGER`, `REQUEST_CONTEXT`). Отступление от STR-1, STR-9, PRG-1 - только для него и `health` (ADR-026); остальные правила действуют; третий такой модуль - новая запись.
-21. `pino`, `nestjs-pino`, `pino-http` импортируют только `<модуль>/infrastructure/` и `<модуль>/<модуль>.module.ts` (правило `dep-4-pino-only-in-infrastructure-and-module-wiring`, ENF-1). `neverthrow` - только в `packages/kernel`.
+19. `configureApp` (`@bf/nest-bootstrap`) первым вызывает `configureLogging` (`@bf/logging`): middleware контекста, pino-http, `app.useLogger` (nestjs-pino с `useExisting: true`) - до `onModuleInit` nestjs-trpc. `bootstrap` - `bufferLogs: true`; nestjs-trpc пишет через `Logger` Nest, то есть JSON.
+20. Пакет `@bf/logging` технический: `src/infrastructure/`, `src/logging.module.ts` (`@Global`), `src/logging.tokens.ts` (символы `LOGGER`, `REQUEST_CONTEXT`); модули backend берут `LoggingModule`, токены и `configureLogging` только из входа пакета. Отступление от STR-1, STR-9, PRG-1 - только для него и `@bf/health` (ADR-026); остальные правила действуют; третий такой модуль - новая запись.
+21. `pino`, `nestjs-pino`, `pino-http` импортируют только `<модуль>/infrastructure/` и `<модуль>/<модуль>.module.ts`, в backend и в `packages/logging/src/` (правило `dep-4-pino-only-in-infrastructure-and-module-wiring`, ENF-1). `neverthrow` - только в `packages/kernel`.
 22. У kernel нет своих конфигов инструментов: lint - `--config ../config/eslint/package-root.js`, vitest - по умолчаниям; правила границ kernel не ослабляются.
 
 ## Consequences
 - Плюс: каждая запись backend несёт `correlationId` и актора без участия вызывающего; секреты по списку и ввод tRPC в лог не попадают.
-- Плюс: поиск по логам без платного сервиса; pino виден только модулю `logging`.
+- Плюс: поиск по логам без платного сервиса; pino виден только пакету `@bf/logging`.
 - Минус: потолок $10 - намерение, не расчёт.
 - Минус: все логи на одном томе: удаление тома или кластера с `--dangerous` теряет их, как метрики Prometheus (ADR-017); один Alloy - единая точка отказа сбора.
 - Минус: скрытие только на двух уровнях вложенности.
-- Минус: модуль `logging` - исключение из STR-1, STR-9, PRG-1.
+- Минус: пакет `@bf/logging` - исключение из STR-1, STR-9, PRG-1.
 
 ## Confirmation
 - `pnpm deps` и `pnpm deps:test` (`scripts/boundaries.test.ts`, фикстуры п. 21), шаг `Architecture boundaries` в CI.
 - `packages/kernel/src/result.test.ts`, `packages/kernel/src/testing/in-memory-logger.test.ts`.
-- `apps/<backend>/src/logging/infrastructure/*.test.ts`: `correlationId` после `await`, скрытие на двух уровнях и подписи ссылок, перечень полей, `LOG_LEVEL`, UUID из заголовка, вызов `/api/trpc` в контексте и без строки запроса, строки nestjs-trpc - JSON.
+- `packages/logging/src/infrastructure/*.test.ts`: `correlationId` после `await`, скрытие на двух уровнях и подписи ссылок, перечень полей, `LOG_LEVEL`, UUID из заголовка, вызов `/api/trpc` в контексте и без строки запроса, строки nestjs-trpc - JSON.
 - `pnpm charts:test`: access-логи Traefik выключены.
 - Ревью `pre-pr-review` на PR OBS-2: пп. 2-9; владелец раз в месяц сверяет счёт DO с п. 7.
 

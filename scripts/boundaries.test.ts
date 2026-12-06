@@ -20,6 +20,18 @@ const S = 'apps/malbe/src';
 // The second backend: the layer rules read both (ADR-008).
 const CP = 'apps/cpbe/src';
 
+// A shell package as a real install has it (ADR-008 item 7): its name, the entry of its exports in dist/ and a
+// devDependency, typescript, which the real root node_modules provides.
+const shellPackage = (name: string): Record<string, string> => ({
+  [`packages/${name}/package.json`]: JSON.stringify({
+    name: `@bf/${name}`,
+    type: 'module',
+    exports: { '.': './dist/index.js' },
+    devDependencies: { typescript: '6.0.3' },
+  }),
+  [`packages/${name}/dist/index.js`]: 'export const ok = 1;',
+});
+
 const files: Record<string, string> = {
   // legal imports - none of these may be reported
   [`${S}/orders/domain/money.value-object.ts`]: 'export const money = 1;',
@@ -123,6 +135,52 @@ const files: Record<string, string> = {
   [`${S}/bad-pino-http-main.ts`]:
     "import { pinoHttp } from 'pino-http';\nexport const a = pinoHttp;",
   'packages/kernel/src/bad-pino.ts': "import { pino } from 'pino';\nexport const a = pino;",
+
+  // The shell packages (ADR-008 item 7): a backend or another package imports each by its name, which resolves to the
+  // built entry; a shell package imports nothing from an app; @bf/migrate imports no NestJS and no other shell package;
+  // the domain imports none of them; their source imports no devDependency; pino stays in the logging package's
+  // infrastructure/ and module wiring.
+  ...shellPackage('nest-bootstrap'),
+  ...shellPackage('logging'),
+  ...shellPackage('health'),
+  ...shellPackage('migrate'),
+  [`${S}/main.ts`]: "import { ok } from '@bf/nest-bootstrap';\nexport const a = ok;",
+  'apps/malbe/scripts/migrate.ts': "import { ok } from '@bf/migrate';\nexport const a = ok;",
+  'packages/nest-bootstrap/src/shell.module.ts':
+    "import { ok } from '@bf/logging';\nimport { ok as health } from '@bf/health';\nexport const a = [ok, health];",
+  'packages/logging/src/index.ts': "export { ok } from './logging.module.js';",
+  'packages/logging/src/logging.module.ts':
+    "import { LoggerModule } from 'nestjs-pino';\nexport const ok = LoggerModule;",
+  'packages/logging/src/infrastructure/logging.setup.ts':
+    "import { pinoHttp } from 'pino-http';\nexport const a = pinoHttp;",
+  'packages/logging/src/infrastructure/uses-typescript.test.ts':
+    "import ts from 'typescript';\nexport const t = ts;",
+  'packages/migrate/src/migrate.ts':
+    "import { readDbConfig } from '@bf/db-utils';\nexport const a = readDbConfig;",
+  [`${S}/bad-shell-internals.ts`]:
+    "import { ok } from '../../../packages/logging/src/index.js';\nexport const a = ok;",
+  'packages/contracts/src/bad-shell-internals.ts':
+    "import { ok } from '../../logging/src/logging.module.js';\nexport const a = ok;",
+  'packages/nest-bootstrap/src/bad-shell-dist.ts':
+    "import { ok } from '../../health/dist/index.js';\nimport { a } from '../../logging/src/infrastructure/logging.setup.js';\nexport const b = [ok, a];",
+  'packages/logging/src/bad-app-import.ts':
+    "import { app } from '../../../apps/malbe/src/app.module.js';\nexport const a = app;",
+  'packages/migrate/src/bad-nestjs.ts':
+    "import { Module } from '@nestjs/common';\nexport const a = Module;",
+  'packages/migrate/src/bad-nestjs-trpc.ts':
+    "import { TRPCModule } from 'nestjs-trpc';\nexport const a = TRPCModule;",
+  'packages/migrate/src/bad-logging.ts': "import { ok } from '@bf/logging';\nexport const a = ok;",
+  [`${S}/orders/domain/bad-shell.ts`]: "import { ok } from '@bf/health';\nexport const a = ok;",
+  'packages/logging/src/bad-dev-dep.ts': "import ts from 'typescript';\nexport const a = ts;",
+  'packages/logging/src/bad-pino-entry.ts': "import { pino } from 'pino';\nexport const a = pino;",
+  'packages/health/src/bad-pino.ts': "import { pino } from 'pino';\nexport const a = pino;",
+  // The layer rules hold inside the Nest shell packages as in a backend (ADR-008 item 7).
+  'packages/health/src/infrastructure/probe.adapter.ts': 'export const probe = 1;',
+  'packages/health/src/queries/check-liveness/bad-infrastructure.controller.ts':
+    "import { probe } from '../../infrastructure/probe.adapter.js';\nexport const a = probe;",
+  'packages/logging/src/infrastructure/bad-domain-free.adapter.ts': 'export const free = 1;',
+  'packages/logging/src/application/bad-infrastructure.service.ts':
+    "import { free } from '../infrastructure/bad-domain-free.adapter.js';\nexport const a = free;",
 
   // Shared kernel (ENF-4, ADR-013). The package does not exist in the repository yet; the tree
   // simulates its path, name and source entry so the rules are proven before the first consumer.
@@ -605,6 +663,26 @@ const expected: Array<[rule: string, from: string]> = [
   ],
   ['malfe-reads-only-malbe-contracts', 'apps/malfe/app/bad-cp-contracts.ts'],
   ['cpfe-reads-only-cpbe-contracts', 'apps/cpfe/app/bad-mal-contracts.ts'],
+  ['shell-packages-only-through-entry-points', `${S}/bad-shell-internals.ts`],
+  ['shell-packages-only-through-entry-points', 'packages/contracts/src/bad-shell-internals.ts'],
+  ['shell-packages-only-through-entry-points', 'packages/nest-bootstrap/src/bad-shell-dist.ts'],
+  ['shell-packages-no-apps', 'packages/logging/src/bad-app-import.ts'],
+  ['migrate-plain-node', 'packages/migrate/src/bad-nestjs.ts'],
+  ['migrate-plain-node', 'packages/migrate/src/bad-nestjs-trpc.ts'],
+  ['migrate-plain-node', 'packages/migrate/src/bad-logging.ts'],
+  ['domain-no-shell-packages', `${S}/orders/domain/bad-shell.ts`],
+  ['domain-packages-only-kernel', `${S}/orders/domain/bad-shell.ts`],
+  ['not-to-dev-dep-from-prod', 'packages/logging/src/bad-dev-dep.ts'],
+  ['dep-4-pino-only-in-infrastructure-and-module-wiring', 'packages/logging/src/bad-pino-entry.ts'],
+  ['dep-4-pino-only-in-infrastructure-and-module-wiring', 'packages/health/src/bad-pino.ts'],
+  [
+    'dep-2-adapters-no-domain-no-infrastructure',
+    'packages/health/src/queries/check-liveness/bad-infrastructure.controller.ts',
+  ],
+  [
+    'dep-2-application-no-outer-layers',
+    'packages/logging/src/application/bad-infrastructure.service.ts',
+  ],
 ];
 
 interface Module {
@@ -706,9 +784,11 @@ function cruiseTree(
   const workspaceExtra = Object.fromEntries(
     Object.entries(extra).filter(([n]) => n.startsWith('@bf/')),
   );
-  // @bf/db-utils (the migration runner, ADR-019) and @bf/test-db (the CDC delivery test, TEST-5) are real dependencies of
-  // the backend, and the fixtures name them as packages that are not installed unless the tree simulates them
-  const unsimulated = ['@bf/db-utils', '@bf/test-db'].filter((name) => !(name in workspaceExtra));
+  // @bf/db-utils, @bf/test-db (the CDC delivery test, TEST-5) and the shell packages are real dependencies of the backend,
+  // and the fixtures name them as packages that are not installed unless the tree simulates them
+  const unsimulated = ['@bf/db-utils', '@bf/test-db', '@bf/migrate', '@bf/nest-bootstrap'].filter(
+    (name) => !(name in workspaceExtra),
+  );
   linkNodeModules(
     appNodeModules,
     join(tmp, 'apps/malbe/node_modules'),
@@ -753,8 +833,19 @@ describe('dependency-cruiser boundaries', () => {
     let cruise: Cruise;
     [cruise, tmp] = cruiseTree(
       files,
-      ['kernel', 'contracts', 'query-filter', 'db-utils', 'test-db'],
-      ['neverthrow', 'openai'],
+      [
+        'kernel',
+        'contracts',
+        'query-filter',
+        'db-utils',
+        'test-db',
+        'nest-bootstrap',
+        'logging',
+        'health',
+        'migrate',
+      ],
+      // The backends no longer depend on pino (ADR-008 item 7): the stubs let the legal fixtures resolve it.
+      ['neverthrow', 'openai', 'pino', 'pino-http', 'nestjs-pino'],
     );
     ({ violations, modules } = cruise);
   });
@@ -880,6 +971,21 @@ describe('dependency-cruiser boundaries', () => {
     assert.ok(own?.dependencies.some((d) => d.resolved === 'packages/test-db/src/index.ts'));
   });
 
+  // ADR-008 item 7: the legal imports of a shell package entry must have been seen, or they would pass vacuously.
+  it('sees the imports of the shell package entries in dist/ and finds them legal', () => {
+    assert.deepEqual(resolvedOf(`${S}/main.ts`), ['packages/nest-bootstrap/dist/index.js']);
+    assert.deepEqual(resolvedOf('apps/malbe/scripts/migrate.ts'), [
+      'packages/migrate/dist/index.js',
+    ]);
+    assert.deepEqual(resolvedOf('packages/nest-bootstrap/src/shell.module.ts').sort(), [
+      'packages/health/dist/index.js',
+      'packages/logging/dist/index.js',
+    ]);
+    assert.deepEqual(resolvedOf('packages/migrate/src/migrate.ts'), [
+      'packages/db-utils/dist/index.js',
+    ]);
+  });
+
   it('reports nothing on the legal imports', () => {
     const legal = new Set(Object.keys(files).filter((p) => !expected.some(([, f]) => f === p)));
     const falsePositives = violations.filter(
@@ -960,6 +1066,8 @@ describe('dependency-cruiser boundaries with the toolkit not installed', () => {
       "import { openTestSchema } from '@bf/test-db';\nexport const t = openTestSchema;",
     [`${S}/orders/domain/bad-toolkit-core.ts`]:
       "import { Op } from '@bf/query-filter/core';\nexport const a = Op;",
+    [`${S}/orders/domain/bad-shell-by-name.ts`]:
+      "import { LOGGER } from '@bf/logging';\nexport const a = LOGGER;",
     [`${S}/orders/application/bad-toolkit-zod.service.ts`]:
       "import { toZod } from '@bf/query-filter/zod';\nexport const a = toZod;",
     [`${S}/orders/queries/find/find.request.dto.ts`]:
@@ -1002,6 +1110,10 @@ describe('dependency-cruiser boundaries with the toolkit not installed', () => {
     assert.ok(
       !fires('test-db-only-from-tests', `${S}/orders/infrastructure/legal-test-db.e2e.test.ts`),
     );
+  });
+
+  it('rejects a shell package in the domain by name', () => {
+    assert.ok(fires('domain-no-shell-packages', `${S}/orders/domain/bad-shell-by-name.ts`));
   });
 
   it('rejects the toolkit in the domain by name', () => {

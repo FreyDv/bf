@@ -1,4 +1,4 @@
-// The delivery of CDC end to end (ADR-021 item 25, backlog TEST-5): the migrations of this backend on cp_test,
+// The delivery of CDC end to end (ADR-021 item 25, backlog TEST-5): the platform migrations and this backend's on cp_test,
 // Debezium Server of compose.yaml with the settings file of the cluster (deploy/debezium), NATS of compose.yaml.
 // An outbox row reaches its stream under the subject of the row with the event id as Nats-Msg-Id; a change of another
 // published table reaches CP_CDC as cp.<schema>.<table>; no outbox row reaches CP_CDC. Runs as doadmin (ADR-021 item 12).
@@ -12,10 +12,12 @@ import { resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import pg from 'pg';
 import { assertConnectedToTestDatabase, assertTestDatabase } from '@bf/test-db';
-import { connectionString, migrate, MIGRATIONS_DIR } from '../scripts/migrate.ts';
+import { connectionString, migrate, PLATFORM_MIGRATIONS_DIR } from '@bf/migrate';
 import { JetStreamApiError, NatsLite, type StoredMessage } from './nats-lite.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
+// This backend's own migrations; the runner applies the platform migrations of @bf/migrate before them.
+const MIGRATIONS_DIR = resolve(import.meta.dirname, '../migrations');
 // The CDC stream of this backend's database (deploy/nats-streams/streams/CP_CDC.json) and the prefix Debezium puts on
 // its subjects: the name of the product's database, cp (ADR-021).
 const PREFIX = 'cp';
@@ -61,7 +63,7 @@ void describe('CDC delivery through Debezium (ADR-021 item 25)', () => {
     await assertConnectedToTestDatabase(db);
     // The slot statement of the migration once more: the test drops the slot at the end, the history keeps the file.
     await migrate(url, MIGRATIONS_DIR);
-    await db.query(readFileSync(resolve(MIGRATIONS_DIR, '0002_slot.nTx.sql'), 'utf8'));
+    await db.query(readFileSync(resolve(PLATFORM_MIGRATIONS_DIR, '0002_slot.nTx.sql'), 'utf8'));
     // A table of app the test owns; the repeatable step of the runner publishes it.
     await db.query(
       'CREATE TABLE IF NOT EXISTS app.cdc_probe (id uuid PRIMARY KEY, marker text NOT NULL)',

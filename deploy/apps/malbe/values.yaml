@@ -55,8 +55,9 @@ dbCa:
     9FCtMofgMsyjuk3DfLzcMlsurA+8qdLX54tLsBWZvUhSOiLFTbILtw==
     -----END CERTIFICATE-----
 
-# The migration runner of the image (/app/scripts/migrate.ts, ADR-019 items 14-17, 20, 21) as a Sync hook before the new Deployment:
-# a failing migration stops the sync and the running version stays (ADR-026).
+# The migration runner of the image (/app/scripts/migrate.ts: the platform migrations of @bf/migrate, then the backend's;
+# ADR-019 items 14-17, 20, 21) as a Sync hook before the new Deployment: a failing migration stops the sync and the
+# running version stays (ADR-026).
 migration:
   enabled: true
   command: [node, scripts/migrate.ts]
