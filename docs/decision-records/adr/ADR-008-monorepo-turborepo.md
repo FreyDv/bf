@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-11-16 |
 | **Author** | владелец; агент |
-| **Decided by** | владелец (топология, Turborepo; два продукта, имена приложений и каркас в пакетах - 2026-12-04; пакеты каркаса backend по одному на тему - 2026-12-05); агент по поручению владельца (еженедельный прогон с `--force`) |
+| **Decided by** | владелец (топология, Turborepo; два продукта, имена приложений и каркас в пакетах - 2026-12-04; пакеты каркаса backend по одному на тему - 2026-12-05; пакеты каркаса frontend по одному на тему - 2026-12-06); агент по поручению владельца (еженедельный прогон с `--force`) |
 | **Tags** | stack, topology, monorepo, build, ci |
 
 ## Context
@@ -21,7 +21,7 @@
 | Запуск задач | Turborepo | только pnpm: нет кэша, порядок руками; Nx: тяжелее, стандарт - от 10+ пакетов, границы уже у dependency-cruiser |
 | Два продукта | по паре приложений на продукт (`malfe`/`malbe`, `cpfe`/`cpbe`) | один backend на оба: модули продуктов в одном процессе и одном релизе, общий отказ |
 | Каркас приложений | в пакетах; в `apps/*be` только бизнес-модули (domain, use case'ы, их адаптеры) | каркас копией в каждом приложении: правка безопасности и логов дважды; use case'ы в пакетах: против STR-2, STR-6, DEP-5 (ADR-002) |
-| Нарезка каркаса backend | маленькие пакеты, по одному на тему | один пакет каркаса: раннер миграций тянул бы NestJS, правка логов пересобирала бы всё |
+| Нарезка каркаса | маленькие пакеты, по одному на тему, отдельно для backend и frontend | один пакет каркаса: раннер миграций тянул бы NestJS, правка логов пересобирала бы всё; один пакет на frontend: правка CSP пересобирала бы и `next.config`, и проверку здоровья |
 | Удалённый кэш | нет | внешний сервис (красный флаг 3) |
 | Проверка кэша | отдельный workflow раз в неделю с `--force` | `schedule` в `ci.yml`: запускает `image`, `publish`, `tag`; `--force` на каждом push в `main`: каждый merge дольше |
 
@@ -34,12 +34,12 @@
 5. Приложения не импортируют друг друга; общий код - только через пакеты.
 6. Два продукта, у каждого пара приложений: `malfe` (frontend `malinina.ca`), `malbe` (backend `malinina.ca/api`), `cpfe` (frontend `cp.malinina.ca`), `cpbe` (backend `cp.malinina.ca/api`); адреса - ADR-027, базы - ADR-018.
 7. В `apps/malbe` и `apps/cpbe` - только бизнес-модули (domain, application - use case'ы, их infrastructure и адаптеры, ADR-002) и точка входа, собирающая их с каркасом. Каркас - в пакетах `packages/*`, по одному на тему: `@bf/nest-bootstrap` (запуск NestJS, `configureApp`, `ShellModule`: логирование, health и tRPC под `/api/trpc`), `@bf/logging` (ADR-016), `@bf/health` (ADR-026), `@bf/migrate` (раннер, миграции платформы, экспорт схемы; без NestJS, ADR-019). `main.ts` приложения вызывает `bootstrap(AppModule)`, `AppModule` импортирует `ShellModule` и бизнес-модули. Следом - пакеты БД и транзакций, outbox, NATS, метрик и tRPC.
-8. Так же frontend: в `apps/malfe` и `apps/cpfe` - свои страницы и фичи; CSP и proxy, базовый `next.config`, клиент tRPC, тема Blueprint и общие компоненты - в пакете.
-9. Каркас backend вынесен в пакеты (SHELL-1); каркас frontend - отдельным PR, до него он лежит копией в каждом приложении.
+8. Так же frontend: в `apps/malfe` и `apps/cpfe` - свои страницы и фичи; каркас - в пакетах, по одному на тему: `@bf/next-csp` (proxy с nonce и корневой документ `RootDocument` с `connection()`, ADR-011), `@bf/next-health` (обработчик `/healthz`, ADR-026), `@bf/next-config` (базовый `next.config`: `output: 'standalone'`). В приложении остаются тонкие файлы, которые Next ищет на месте: `proxy.ts` (реэкспорт `proxy` и литерал `config` с `matcher`), `app/layout.tsx` (реэкспорт `RootDocument`), `app/healthz/route.ts` (реэкспорт `GET` и литерал `dynamic`), `next.config.ts` (`baseConfig`). `config` и `dynamic` - литералы в приложении: Next читает их из файла без запуска, и `next build` отказывает реэкспорту («It mustn't be reexported»). Клиент tRPC, тема Blueprint и общие компоненты - следующими пакетами, когда появятся.
+9. Каркас backend и frontend вынесен в пакеты (SHELL-1 закрыт).
 
 ### Пакеты
-10. Пакет - приложение или общий код, не доменный модуль: `apps/malbe`, `apps/cpbe` (ADR-009), `apps/malfe`, `apps/cpfe` (ADR-010), `@bf/contracts` (ADR-012), `@bf/kernel` (ADR-013), `@bf/query-filter` (ADR-014), `@bf/test-db` (ADR-015), `@bf/db-utils` (ADR-018), пакеты каркаса из п. 7, `@bf/config`.
-11. `@bf/config` - единственный дом конфигураций: профили `tsconfig` (`base`, `node-lib`, `nest`, `next`; строгие флаги ADR-007 только здесь), фабрики ESLint (`base`, `nest`, `next`), Prettier, базовый Vitest с SWC.
+10. Пакет - приложение или общий код, не доменный модуль: `apps/malbe`, `apps/cpbe` (ADR-009), `apps/malfe`, `apps/cpfe` (ADR-010), `@bf/contracts` (ADR-012), `@bf/kernel` (ADR-013), `@bf/query-filter` (ADR-014), `@bf/test-db` (ADR-015), `@bf/db-utils` (ADR-018), пакеты каркаса из п. 7 и 8, `@bf/config`.
+11. `@bf/config` - единственный дом конфигураций: профили `tsconfig` (`base`, `node-lib`, `nest`, `next`, `next-lib` - пакеты каркаса frontend, собираемые `tsc` с JSX; строгие флаги ADR-007 только здесь), фабрики ESLint (`base`, `nest`, `next`), Prettier, базовый Vitest с SWC.
 12. `@bf/config` не собирается (JSON и ESM-файлы); потребители подключают его как `workspace:*`.
 
 ### Turborepo
@@ -59,7 +59,7 @@
 - Минус: неверные `inputs` дают устаревший кэш до недели; e2e и образы `cache-check` не покрывает.
 
 ## Confirmation
-- `pnpm deps`: правило `apps-do-not-import-each-other` и правила слоёв (ADR-013); каркас - `shell-packages-no-apps`, `shell-packages-only-through-entry-points`, `migrate-plain-node`, `domain-no-shell-packages`.
+- `pnpm deps`: правило `apps-do-not-import-each-other` и правила слоёв (ADR-013); каркас backend - `shell-packages-no-apps`, `shell-packages-only-through-entry-points`, `migrate-plain-node`, `domain-no-shell-packages`; каркас frontend - `next-shell-packages-no-apps`, `next-shell-packages-only-through-entry-points`, `next-shell-no-nest`; каркасы врозь - `frontends-no-nest-shell`, `backends-no-next-shell`.
 - Шаги `turbo run` в `.github/workflows/ci.yml`; `cache-check.yml` раз в неделю; ревью `inputs`/`outputs` при добавлении пакета.
 
 ## Revisit when

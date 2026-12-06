@@ -61,7 +61,7 @@
 ### Здоровье и пробы
 26. Backend (`malbe`, `cpbe`): `GET /api/health` -> 200 и `{"status":"ok"}`; контроллер Nest `packages/health/src/queries/check-liveness/check-liveness.controller.ts` (`@bf/health`, ADR-008 п. 7), без query и handler; префикс `/api` ставит `configureApp` (`@bf/nest-bootstrap`).
 27. Пакет `@bf/health` технический: то же отступление от STR-1, STR-9, PRG-1, что у `@bf/logging` (ADR-016); остальные правила действуют; третий технический модуль - новая запись.
-28. Frontend (`malfe`, `cpfe`): `GET /healthz` (`apps/<app>/app/healthz/route.ts`) -> 200, `text/plain`, `ok`; `dynamic = 'force-dynamic'`; вне `/api`.
+28. Frontend (`malfe`, `cpfe`): `GET /healthz` -> 200, `text/plain`, `ok`; вне `/api`. Обработчик - `packages/next-health/src/healthz.ts` (`@bf/next-health`, ADR-008 п. 8); `apps/<app>/app/healthz/route.ts` его реэкспортирует и держит литерал `dynamic = 'force-dynamic'`: `next build` отказывает реэкспорту segment config.
 29. `probes.path` в значениях приложения даёт `httpGet` на порт `http` (3000) для readiness и liveness; без пути - `tcpSocket`.
 30. Проба отвечает только «процесс жив»: без версии, хоста, проверок БД и NATS.
 31. Access-лог не пишет запись ровно для `/api/health`; прочий шум - OBS-2.
@@ -80,7 +80,7 @@
 ## Confirmation
 - `pnpm charts` и `pnpm charts:test` (`scripts/charts-check.ts`, `scripts/charts.test.ts`: «orders the first rollout», пробы, самоуправление ArgoCD, Application приложений), шаг `Helm chart` в `.github/workflows/ci.yml`, `lefthook.yml`.
 - `pnpm image:tag:test` (`scripts/commit-image-tag.test.ts`).
-- `packages/health/src/queries/check-liveness/check-liveness.controller.test.ts`, `packages/nest-bootstrap/src/shell.module.test.ts`, `packages/logging/src/infrastructure/logging.setup.test.ts` (расхождение путей), `apps/<be>/src/app.module.test.ts`, `apps/<fe>/app/healthz/route.test.ts` (`<be>` - `malbe`, `cpbe`; `<fe>` - `malfe`, `cpfe`); `pnpm deps`.
+- `packages/health/src/queries/check-liveness/check-liveness.controller.test.ts`, `packages/nest-bootstrap/src/shell.module.test.ts`, `packages/logging/src/infrastructure/logging.setup.test.ts` (расхождение путей), `apps/<be>/src/app.module.test.ts` (`<be>` - `malbe`, `cpbe`), `packages/next-health/src/healthz.test.ts`; `pnpm deps`.
 - На кластере - `docs/runbooks/argocd.md`, «Первый выкат приложения»; остановка синка сломанной миграцией - там же, п. 4 проверок первого выката (DEPLOY-2, 2026-12-04).
 
 ## Revisit when

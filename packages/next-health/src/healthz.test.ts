@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GET } from './route.js';
+import { GET } from './healthz.js';
 
 describe('GET /healthz', () => {
   it('answers 200 with the plain text ok and nothing else', async () => {

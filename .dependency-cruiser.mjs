@@ -65,6 +65,14 @@ const SHELL = '(?:nest-bootstrap|logging|health|migrate)';
 const SHELL_PACKAGE = `^packages/${SHELL}/`;
 const SHELL_NAME = `^@bf/${SHELL}(/|$)`;
 const SHELL_ENTRY = `^packages/${SHELL}/dist/index\\.(js|d\\.ts)$`;
+// ADR-008 item 8: the shell of the frontends, one package per topic, imported by name like the backend shell. It and
+// the backend shell stay apart: a Next.js package has no use for NestJS, and a backend renders no page.
+const NEXT_SHELL = '(?:next-csp|next-health|next-config)';
+const NEXT_SHELL_PACKAGE = `^packages/${NEXT_SHELL}/`;
+const NEXT_SHELL_NAME = `^@bf/${NEXT_SHELL}(/|$)`;
+const NEXT_SHELL_ENTRY = `^packages/${NEXT_SHELL}/dist/index\\.(js|d\\.ts)$`;
+const BACKEND = '^apps/(?:malbe|cpbe)/';
+const FRONTEND = '^apps/(?:malfe|cpfe)/';
 // ADR-016: the pino adapter and the wiring of the logging module, now the package @bf/logging.
 const LOGGING_INFRASTRUCTURE = '^packages/logging/src/(infrastructure/|logging\\.module\\.ts$)';
 
@@ -483,6 +491,53 @@ export default {
       to: { path: [SHELL_NAME, SHELL_PACKAGE] },
     },
     {
+      name: 'next-shell-packages-no-apps',
+      comment:
+        'ADR-008 item 8: the frontend shell packages (@bf/next-csp, @bf/next-health, @bf/next-config) serve every frontend, so they import nothing from an application.',
+      severity: 'error',
+      from: { path: NEXT_SHELL_PACKAGE },
+      to: { path: '^apps/' },
+    },
+    {
+      name: 'next-shell-packages-only-through-entry-points',
+      comment:
+        'ADR-008 item 8: an application or another package imports a frontend shell package by its name, which resolves to the entry of its exports; its src/ and its other built files are internal. A package imports its own files freely.',
+      severity: 'error',
+      from: { path: '^((?:apps|packages)/[^/]+)/' },
+      to: { path: NEXT_SHELL_PACKAGE, pathNot: [NEXT_SHELL_ENTRY, '^$1/'] },
+    },
+    {
+      name: 'next-shell-no-nest',
+      comment:
+        'ADR-008 items 7, 8: a frontend shell package imports no NestJS and no backend shell package; it runs inside Next.js. The pattern also matches the bare name.',
+      severity: 'error',
+      from: { path: NEXT_SHELL_PACKAGE },
+      to: {
+        path: [
+          '(^|/)node_modules/(@nestjs/|nestjs-[^/]+/)',
+          '^(@nestjs/|nestjs-)',
+          SHELL_PACKAGE,
+          SHELL_NAME,
+        ],
+      },
+    },
+    {
+      name: 'frontends-no-nest-shell',
+      comment:
+        'ADR-008 items 7, 8: a frontend imports no backend shell package; its own shell is the frontend shell packages. The pattern also matches the bare name.',
+      severity: 'error',
+      from: { path: FRONTEND },
+      to: { path: [SHELL_PACKAGE, SHELL_NAME] },
+    },
+    {
+      name: 'backends-no-next-shell',
+      comment:
+        'ADR-008 items 7, 8: a backend and a backend shell package import no frontend shell package. The pattern also matches the bare name.',
+      severity: 'error',
+      from: { path: [BACKEND, SHELL_PACKAGE] },
+      to: { path: [NEXT_SHELL_PACKAGE, NEXT_SHELL_NAME] },
+    },
+    {
       name: 'not-to-unresolvable',
       comment: 'An import the checker cannot resolve is an import it cannot check.',
       severity: 'error',
@@ -492,10 +547,15 @@ export default {
     {
       name: 'not-to-dev-dep-from-prod',
       comment:
-        'Production code does not import devDependencies: an image installs none (ADR-025). The source of the shell packages is production code of every backend.',
+        'Production code does not import devDependencies: an image installs none (ADR-025). The source of the shell packages is production code of every backend or frontend, and so is the proxy of a frontend.',
       severity: 'error',
       from: {
-        path: ['^apps/[^/]+/(src|app)/', `^packages/${SHELL}/src/`],
+        path: [
+          '^apps/[^/]+/(src|app)/',
+          '^apps/[^/]+/proxy\\.ts$',
+          `^packages/${SHELL}/src/`,
+          `^packages/${NEXT_SHELL}/src/`,
+        ],
         pathNot: '\\.test\\.tsx?$',
       },
       to: { dependencyTypes: ['npm-dev'] },

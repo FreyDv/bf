@@ -21,12 +21,12 @@
 | UI-библиотека | BlueprintJS | другие не сравнивались: выбор владельца, готовые компоненты для плотных интерфейсов |
 
 ## Decision
-1. Frontend - Next.js с React, TypeScript (ADR-007); отдельное приложение на продукт - `apps/malfe`, `apps/cpfe` (ADR-008), `output: 'standalone'`.
+1. Frontend - Next.js с React, TypeScript (ADR-007); отдельное приложение на продукт - `apps/malfe`, `apps/cpfe` (ADR-008), `output: 'standalone'` из базового конфига `@bf/next-config` (ADR-008 п. 8).
 2. Публичные страницы рендерятся на сервере ради SEO; пока CSP на nonce - на каждый запрос, без статической генерации (ADR-011).
 3. Данные с backend - через tRPC-клиент и пакет `@bf/contracts` (ADR-012).
-4. Компоненты UI - BlueprintJS (`@blueprintjs/*`), только во frontend-приложениях и их общем пакете (ADR-008 п. 8); точные версии с кулдауном (ADR-006).
+4. Компоненты UI - BlueprintJS (`@blueprintjs/*`), только во frontend-приложениях и пакетах их каркаса (ADR-008 п. 8); точные версии с кулдауном (ADR-006).
 5. Domain, application и backend UI-библиотеку не импортируют (DEP-3, DEP-5).
-6. Тема и стили Blueprint подключаются один раз в корневом `app/layout.tsx`.
+6. Тема и стили Blueprint подключаются один раз в корневом layout приложения; когда появятся, - своим пакетом каркаса, не в `@bf/next-csp` (ADR-008 п. 8: пакет на тему).
 
 ## Consequences
 - Плюс: общие типы с backend без генерации клиента; SSR из коробки; базовые компоненты не пишем сами.

@@ -1,0 +1,5 @@
+{
+  "extends": "@bf/config/tsconfig/next-lib.json",
+  "compilerOptions": { "outDir": "dist", "rootDir": ".", "types": ["node"] },
+  "include": ["src", "*.ts"]
+}

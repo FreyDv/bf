@@ -174,6 +174,39 @@ const files: Record<string, string> = {
   'packages/logging/src/bad-dev-dep.ts': "import ts from 'typescript';\nexport const a = ts;",
   'packages/logging/src/bad-pino-entry.ts': "import { pino } from 'pino';\nexport const a = pino;",
   'packages/health/src/bad-pino.ts': "import { pino } from 'pino';\nexport const a = pino;",
+  // The frontend shell packages (ADR-008 item 8): a frontend imports each by its name, which resolves to the built
+  // entry; they import nothing from an app, no NestJS and no backend shell package, and no devDependency; a backend and
+  // a backend shell package import none of them, and a frontend imports no backend shell package.
+  ...shellPackage('next-csp'),
+  ...shellPackage('next-health'),
+  ...shellPackage('next-config'),
+  'packages/next-csp/src/index.ts': 'export const ok = 1;',
+  'apps/malfe/proxy.ts': "import { ok } from '@bf/next-csp';\nexport const a = ok;",
+  'apps/malfe/app/healthz/route.ts': "import { ok } from '@bf/next-health';\nexport const a = ok;",
+  'apps/malfe/next.config.ts': "import { ok } from '@bf/next-config';\nexport const a = ok;",
+  'apps/malfe/app/bad-next-shell-internals.ts':
+    "import { ok } from '../../../packages/next-csp/src/index.js';\nexport const a = ok;",
+  'packages/contracts/src/bad-next-shell-internals.ts':
+    "import { ok } from '../../next-csp/src/index.js';\nexport const a = ok;",
+  'packages/next-csp/src/bad-app-import.ts':
+    "import { a } from '../../../apps/malfe/proxy.js';\nexport const b = a;",
+  'packages/next-csp/src/bad-nest-shell.ts':
+    "import { ok } from '@bf/logging';\nexport const a = ok;",
+  'packages/next-health/src/bad-nestjs.ts':
+    "import { Controller } from '@nestjs/common';\nexport const a = Controller;",
+  'packages/next-config/src/bad-dev-dep.ts': "import ts from 'typescript';\nexport const a = ts;",
+  'apps/cpfe/app/bad-nest-shell.ts':
+    "import { ok } from '@bf/nest-bootstrap';\nexport const a = ok;",
+  [`${S}/bad-next-shell.ts`]: "import { ok } from '@bf/next-csp';\nexport const a = ok;",
+  'packages/logging/src/bad-next-shell.ts':
+    "import { ok } from '@bf/next-health';\nexport const a = ok;",
+  // The proxy of a frontend is production code: a devDependency of its app is not imported there.
+  'apps/cpfe/package.json': JSON.stringify({
+    name: '@bf/cpfe',
+    type: 'module',
+    devDependencies: { typescript: '6.0.3' },
+  }),
+  'apps/cpfe/proxy.ts': "import ts from 'typescript';\nexport const a = ts;",
   // The layer rules hold inside the Nest shell packages as in a backend (ADR-008 item 7).
   'packages/health/src/infrastructure/probe.adapter.ts': 'export const probe = 1;',
   'packages/health/src/queries/check-liveness/bad-infrastructure.controller.ts':
@@ -673,6 +706,19 @@ const expected: Array<[rule: string, from: string]> = [
   ['domain-no-shell-packages', `${S}/orders/domain/bad-shell.ts`],
   ['domain-packages-only-kernel', `${S}/orders/domain/bad-shell.ts`],
   ['not-to-dev-dep-from-prod', 'packages/logging/src/bad-dev-dep.ts'],
+  ['next-shell-packages-only-through-entry-points', 'apps/malfe/app/bad-next-shell-internals.ts'],
+  [
+    'next-shell-packages-only-through-entry-points',
+    'packages/contracts/src/bad-next-shell-internals.ts',
+  ],
+  ['next-shell-packages-no-apps', 'packages/next-csp/src/bad-app-import.ts'],
+  ['next-shell-no-nest', 'packages/next-csp/src/bad-nest-shell.ts'],
+  ['next-shell-no-nest', 'packages/next-health/src/bad-nestjs.ts'],
+  ['not-to-dev-dep-from-prod', 'packages/next-config/src/bad-dev-dep.ts'],
+  ['frontends-no-nest-shell', 'apps/cpfe/app/bad-nest-shell.ts'],
+  ['backends-no-next-shell', `${S}/bad-next-shell.ts`],
+  ['backends-no-next-shell', 'packages/logging/src/bad-next-shell.ts'],
+  ['not-to-dev-dep-from-prod', 'apps/cpfe/proxy.ts'],
   ['dep-4-pino-only-in-infrastructure-and-module-wiring', 'packages/logging/src/bad-pino-entry.ts'],
   ['dep-4-pino-only-in-infrastructure-and-module-wiring', 'packages/health/src/bad-pino.ts'],
   [
@@ -843,6 +889,9 @@ describe('dependency-cruiser boundaries', () => {
         'logging',
         'health',
         'migrate',
+        'next-csp',
+        'next-health',
+        'next-config',
       ],
       // The backends no longer depend on pino (ADR-008 item 7): the stubs let the legal fixtures resolve it.
       ['neverthrow', 'openai', 'pino', 'pino-http', 'nestjs-pino'],
@@ -986,6 +1035,17 @@ describe('dependency-cruiser boundaries', () => {
     ]);
   });
 
+  // ADR-008 item 8: the same for the frontend shell packages.
+  it('sees the imports of the frontend shell package entries in dist/ and finds them legal', () => {
+    assert.deepEqual(resolvedOf('apps/malfe/proxy.ts'), ['packages/next-csp/dist/index.js']);
+    assert.deepEqual(resolvedOf('apps/malfe/app/healthz/route.ts'), [
+      'packages/next-health/dist/index.js',
+    ]);
+    assert.deepEqual(resolvedOf('apps/malfe/next.config.ts'), [
+      'packages/next-config/dist/index.js',
+    ]);
+  });
+
   it('reports nothing on the legal imports', () => {
     const legal = new Set(Object.keys(files).filter((p) => !expected.some(([, f]) => f === p)));
     const falsePositives = violations.filter(
@@ -1068,6 +1128,10 @@ describe('dependency-cruiser boundaries with the toolkit not installed', () => {
       "import { Op } from '@bf/query-filter/core';\nexport const a = Op;",
     [`${S}/orders/domain/bad-shell-by-name.ts`]:
       "import { LOGGER } from '@bf/logging';\nexport const a = LOGGER;",
+    [`${S}/bad-next-shell-by-name.ts`]:
+      "import { proxy } from '@bf/next-csp';\nexport const a = proxy;",
+    'apps/malfe/app/bad-nest-shell-by-name.ts':
+      "import { bootstrap } from '@bf/nest-bootstrap';\nexport const a = bootstrap;",
     [`${S}/orders/application/bad-toolkit-zod.service.ts`]:
       "import { toZod } from '@bf/query-filter/zod';\nexport const a = toZod;",
     [`${S}/orders/queries/find/find.request.dto.ts`]:
@@ -1114,6 +1178,11 @@ describe('dependency-cruiser boundaries with the toolkit not installed', () => {
 
   it('rejects a shell package in the domain by name', () => {
     assert.ok(fires('domain-no-shell-packages', `${S}/orders/domain/bad-shell-by-name.ts`));
+  });
+
+  it('keeps the backend and the frontend shells apart by name', () => {
+    assert.ok(fires('backends-no-next-shell', `${S}/bad-next-shell-by-name.ts`));
+    assert.ok(fires('frontends-no-nest-shell', 'apps/malfe/app/bad-nest-shell-by-name.ts'));
   });
 
   it('rejects the toolkit in the domain by name', () => {
