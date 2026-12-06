@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-11-16 |
 | **Author** | владелец; агент |
-| **Decided by** | владелец (топология, Turborepo; два продукта, имена приложений и каркас в пакетах - 2026-12-04; пакеты каркаса backend по одному на тему - 2026-12-05; пакеты каркаса frontend по одному на тему - 2026-12-06); агент по поручению владельца (еженедельный прогон с `--force`) |
+| **Decided by** | владелец (топология, Turborepo; два продукта, имена приложений и каркас в пакетах - 2026-12-04; пакеты каркаса backend по одному на тему - 2026-12-05; пакеты каркаса frontend по одному на тему - 2026-12-06; фреймворк в пакетах каркаса - обычной зависимостью, не peer - 2026-12-06); агент по поручению владельца (еженедельный прогон с `--force`) |
 | **Tags** | stack, topology, monorepo, build, ci |
 
 ## Context
@@ -35,7 +35,7 @@
 6. Два продукта, у каждого пара приложений: `malfe` (frontend `malinina.ca`), `malbe` (backend `malinina.ca/api`), `cpfe` (frontend `cp.malinina.ca`), `cpbe` (backend `cp.malinina.ca/api`); адреса - ADR-027, базы - ADR-018.
 7. В `apps/malbe` и `apps/cpbe` - только бизнес-модули (domain, application - use case'ы, их infrastructure и адаптеры, ADR-002) и точка входа, собирающая их с каркасом. Каркас - в пакетах `packages/*`, по одному на тему: `@bf/nest-bootstrap` (запуск NestJS, `configureApp`, `ShellModule`: логирование, health и tRPC под `/api/trpc`), `@bf/logging` (ADR-016), `@bf/health` (ADR-026), `@bf/migrate` (раннер, миграции платформы, экспорт схемы; без NestJS, ADR-019). `main.ts` приложения вызывает `bootstrap(AppModule)`, `AppModule` импортирует `ShellModule` и бизнес-модули. Следом - пакеты БД и транзакций, outbox, NATS, метрик и tRPC.
 8. Так же frontend: в `apps/malfe` и `apps/cpfe` - свои страницы и фичи; каркас - в пакетах, по одному на тему: `@bf/next-csp` (proxy с nonce и корневой документ `RootDocument` с `connection()`, ADR-011), `@bf/next-health` (обработчик `/healthz`, ADR-026), `@bf/next-config` (базовый `next.config`: `output: 'standalone'`). В приложении остаются тонкие файлы, которые Next ищет на месте: `proxy.ts` (реэкспорт `proxy` и литерал `config` с `matcher`), `app/layout.tsx` (реэкспорт `RootDocument`), `app/healthz/route.ts` (реэкспорт `GET` и литерал `dynamic`), `next.config.ts` (`baseConfig`). `config` и `dynamic` - литералы в приложении: Next читает их из файла без запуска, и `next build` отказывает реэкспорту («It mustn't be reexported»). Клиент tRPC, тема Blueprint и общие компоненты - следующими пакетами, когда появятся.
-9. Каркас backend и frontend вынесен в пакеты (SHELL-1 закрыт).
+9. Каркас backend и frontend вынесен в пакеты (SHELL-1 закрыт). Пакет каркаса держит фреймворк (`next`, `react`, `react-dom`, `@nestjs/*`, `nestjs-trpc`, `@trpc/server`, `reflect-metadata`, `rxjs`, `zod`) обычной зависимостью с той же точной версией, что и приложения; версию меняют во всех `package.json` сразу - тогда pnpm держит одну копию. `peerDependencies` не защищают: пакет workspace берёт фреймворк из своих зависимостей, а расхождение версий `pnpm install` пропускает даже со `strictPeerDependencies` (проверено 2026-12-06).
 
 ### Пакеты
 10. Пакет - приложение или общий код, не доменный модуль: `apps/malbe`, `apps/cpbe` (ADR-009), `apps/malfe`, `apps/cpfe` (ADR-010), `@bf/contracts` (ADR-012), `@bf/kernel` (ADR-013), `@bf/query-filter` (ADR-014), `@bf/test-db` (ADR-015), `@bf/db-utils` (ADR-018), пакеты каркаса из п. 7 и 8, `@bf/config`.
@@ -57,6 +57,7 @@
 - Минус: процессы одной кодовой базы масштабируются вместе; правка общего конфига сбрасывает кэш всех пакетов.
 - Минус: четыре образа и четыре Application вместо двух; правка пакета каркаса пересобирает все приложения.
 - Минус: неверные `inputs` дают устаревший кэш до недели; e2e и образы `cache-check` не покрывает.
+- Минус: версия фреймворка, изменённая в приложении и забытая в пакете каркаса, даёт вторую копию фреймворка; автоматической проверки нет (п. 9).
 
 ## Confirmation
 - `pnpm deps`: правило `apps-do-not-import-each-other` и правила слоёв (ADR-013); каркас backend - `shell-packages-no-apps`, `shell-packages-only-through-entry-points`, `migrate-plain-node`, `domain-no-shell-packages`; каркас frontend - `next-shell-packages-no-apps`, `next-shell-packages-only-through-entry-points`, `next-shell-no-nest`; каркасы врозь - `frontends-no-nest-shell`, `backends-no-next-shell`.
@@ -68,6 +69,7 @@
 - Время CI неприемлемо владельцу и удалённый кэш окупается (тогда `cache-check` нужен и против него).
 - `cache-check` дважды нашёл ошибку кэша: чаще, или `--force` на `main`.
 - Turborepo меняет лицензию или условия.
+- В пакетах каркаса оказались две копии фреймворка (п. 9): тогда проверка единой версии в CI.
 - Продуктам нужен общий модуль (одни данные или вход): тогда общий модуль-пакет или сообщения, решается отдельно.
 
 ## Related
