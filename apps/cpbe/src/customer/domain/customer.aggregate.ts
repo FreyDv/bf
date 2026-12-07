@@ -142,7 +142,22 @@ export class Customer extends AggregateRoot<CustomerProps> {
     });
   }
 
-  /** An abandoned registration is removed; an active customer never is. */
+  /**
+   * The verified owner of this email (`byAuth0UserId`) logs in: an active customer whose email was never verified gives
+   * way and is removed, with DISPLACED (owner 2026-12-07). A verified customer is never displaced.
+   */
+  displace(byAuth0UserId: string): void {
+    this.assertStatus(CustomerStatus.Active, 'be displaced');
+    if (this.props.emailVerified || this.props.auth0UserId === byAuth0UserId) {
+      throw new Error(
+        `customer ${this.id}: only an unverified customer gives way to another account`,
+      );
+    }
+    this.markDeleted();
+    this.record('DISPLACED', { byAuth0UserId });
+  }
+
+  /** An abandoned registration is removed; an active customer only by `displace`. */
   discard(): void {
     this.assertStatus(CustomerStatus.Pending, 'discard');
     this.markDeleted();

@@ -24,6 +24,8 @@ export interface AccessLog {
    */
   has(eventId: string): Promise<boolean>;
   append(entry: AccessLogEntry): Promise<void>;
+  /** Removes every entry of this customer: a displaced customer goes with its record. */
+  removeOf(customerId: string): Promise<void>;
   /** Removes the entries that occurred before `cutoff`. */
   removeOccurredBefore(cutoff: Date): Promise<void>;
 }

@@ -15,6 +15,7 @@ import { ACCESS_LOG, CUSTOMER_REPOSITORY, EMAIL_BLOCKLIST } from '../../customer
 import {
   abandonedRegistrationCutoff,
   accessEventCutoff,
+  displaceUnverifiedHolder,
   resolveActivation,
   takeOverEmail,
 } from '../../domain/customer-access.domain-service.js';
@@ -23,9 +24,10 @@ import { Email } from '../../domain/value-objects/email.value-object.js';
 import { RecordLogin } from './record-login.command.js';
 
 /**
- * An accepted login (specs/customer-access, Algorithms 4-8): the customer is completed if the registration event never
- * arrived (or created after the checks, for a social login), the email Auth0 now has is taken over, the login is
- * logged, and what expired is removed - all in the command's one transaction. A refusal changes nothing.
+ * An accepted login (specs/customer-access, Algorithms 2.3-8): an unverified holder of the email gives way to a verified
+ * account, the customer is completed if the registration event never arrived (or created after the checks, for a social
+ * login), the email Auth0 now has is taken over, the login is logged, and what expired is removed - all in the
+ * command's one transaction. A refusal changes nothing, a displacement included.
  */
 /** Abandoned registrations removed per login at most: a spam wave must not push a login past the Action's 2 s. */
 const CLEANUP_BATCH = 100;
@@ -55,23 +57,25 @@ export class RecordLoginService implements CommandHandler<RecordLogin, void, Ema
     );
 
     const byAuth0UserId = await this.customers.findByAuth0UserId(command.auth0UserId);
-    const byEmail =
-      byAuth0UserId === null ? await this.customers.findByEmail(email.value.value) : null;
+    let holder = await this.customers.findByEmail(email.value.value);
+    const displaced = displaceUnverifiedHolder(holder, command.auth0UserId, command.emailVerified);
+    if (displaced !== null) {
+      await this.accessLog.removeOf(displaced.id);
+      await this.customers.save(displaced);
+      holder = null;
+    }
+
     const activation = resolveActivation(
       { auth0UserId: command.auth0UserId, email: email.value, facts, now, newId: this.ids.next() },
       byAuth0UserId,
-      byEmail,
+      byAuth0UserId === null ? holder : null,
       await this.blocklist.entriesFor(email.value),
     );
     if (activation.isErr()) return err(activation.error);
     const { customer, activated } = activation.value;
 
     if (customer.email !== email.value.value) {
-      const takeOver = takeOverEmail(
-        customer,
-        email.value,
-        await this.customers.findByEmail(email.value.value),
-      );
+      const takeOver = takeOverEmail(customer, email.value, holder);
       if (takeOver.isErr()) return err(takeOver.error);
       if (takeOver.value !== null) await this.customers.save(takeOver.value);
     }

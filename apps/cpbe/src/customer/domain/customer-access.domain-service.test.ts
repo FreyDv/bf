@@ -3,6 +3,7 @@ import {
   abandonedRegistrationCutoff,
   accessEventCutoff,
   checkEmailEligibility,
+  displaceUnverifiedHolder,
   resolveActivation,
   takeOverEmail,
 } from './customer-access.domain-service.js';
@@ -152,5 +153,29 @@ describe('cutoffs', () => {
   it('keeps access events for 365 days and pending registrations for 24 hours', () => {
     expect(accessEventCutoff(now).toISOString()).toBe('2025-12-07T00:00:00.000Z');
     expect(abandonedRegistrationCutoff(now).toISOString()).toBe('2026-12-06T00:00:00.000Z');
+  });
+});
+
+describe('displaceUnverifiedHolder', () => {
+  const verifiedHolder = () => {
+    const holder = active('a@x.io', 'auth0|1');
+    holder.recordLogin({ ...facts, eventId: 'e', email: email('a@x.io'), emailVerified: true });
+    return holder;
+  };
+
+  it('displaces an unverified active holder of another account when the login brings a verified email', () => {
+    const holder = active('a@x.io', 'auth0|1');
+    expect(displaceUnverifiedHolder(holder, 'google-oauth2|7', true)).toBe(holder);
+    expect(holder.isDeleted).toBe(true);
+  });
+
+  it('leaves a verified holder, an unverified login, a pending holder and the own account alone', () => {
+    expect(displaceUnverifiedHolder(verifiedHolder(), 'google-oauth2|7', true)).toBeNull();
+    expect(
+      displaceUnverifiedHolder(active('a@x.io', 'auth0|1'), 'google-oauth2|7', false),
+    ).toBeNull();
+    expect(displaceUnverifiedHolder(pending('a@x.io'), 'google-oauth2|7', true)).toBeNull();
+    expect(displaceUnverifiedHolder(active('a@x.io', 'auth0|1'), 'auth0|1', true)).toBeNull();
+    expect(displaceUnverifiedHolder(null, 'auth0|1', true)).toBeNull();
   });
 });

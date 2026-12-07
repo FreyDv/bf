@@ -28,6 +28,29 @@ export function checkEmailEligibility(
   return ok(undefined);
 }
 
+/**
+ * A verified email displaces an unverified holder (specs/customer-access, Algorithms 2.3, owner 2026-12-07): when the
+ * active customer holding the email belongs to another account and never verified it, while the account logging in did,
+ * the holder is displaced and returned for the caller to remove; otherwise nothing changes and null is returned.
+ */
+export function displaceUnverifiedHolder(
+  holder: Customer | null,
+  auth0UserId: string,
+  emailVerified: boolean,
+): Customer | null {
+  if (
+    holder === null ||
+    !emailVerified ||
+    holder.status !== CustomerStatus.Active ||
+    holder.auth0UserId === auth0UserId ||
+    holder.emailVerified
+  ) {
+    return null;
+  }
+  holder.displace(auth0UserId);
+  return holder;
+}
+
 /** What an Auth0 account that has logged in or registered looks like to the activation rule. */
 export interface ActivationRequest {
   readonly auth0UserId: string;

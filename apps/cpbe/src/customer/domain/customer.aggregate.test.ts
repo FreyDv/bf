@@ -87,6 +87,30 @@ describe('Customer', () => {
     expect(customer.pullEvents().map((e) => `${e.lifecycle}.${e.name}`)).toEqual(['DELETED.STATE']);
   });
 
+  it('displaces an unverified active customer with DELETED.STATE and DELETED.DISPLACED, no email in the event', () => {
+    const customer = Customer.createActive(ID, email('a@x.io'), 'auth0|1', facts, T0);
+    customer.pullEvents();
+
+    customer.displace('google-oauth2|7');
+
+    const events = customer.pullEvents();
+    expect(events.map((e) => `${e.lifecycle}.${e.name}`)).toEqual([
+      'DELETED.STATE',
+      'DELETED.DISPLACED',
+    ]);
+    expect(events[1]?.payload).toMatchObject({ byAuth0UserId: 'google-oauth2|7' });
+    expect(JSON.stringify(events[1]?.payload)).not.toContain('a@x.io');
+  });
+
+  it('never displaces a verified customer, a pending one or by its own account', () => {
+    const verified = Customer.createActive(ID, email('a@x.io'), 'auth0|1', facts, T0);
+    verified.recordLogin({ ...facts, eventId: 'e', email: email('a@x.io'), emailVerified: true });
+    expect(() => verified.displace('auth0|2')).toThrow(/only an unverified/);
+    const unverified = Customer.createActive(ID, email('a@x.io'), 'auth0|1', facts, T0);
+    expect(() => unverified.displace('auth0|1')).toThrow(/only an unverified/);
+    expect(() => pending().displace('auth0|2')).toThrow(/cannot be displaced/);
+  });
+
   it('refuses transitions from the wrong state', () => {
     const active = Customer.createActive(ID, email('a@x.io'), 'auth0|1', facts, T0);
     expect(() => active.activate('auth0|2', facts, T1)).toThrow(/cannot activate/);

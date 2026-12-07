@@ -25,6 +25,12 @@ export class DrizzleAccessLog implements AccessLog {
     await this.database.executor.insert(customerAccessEvent).values(entry);
   }
 
+  async removeOf(customerId: string): Promise<void> {
+    await this.database.executor
+      .delete(customerAccessEvent)
+      .where(eq(customerAccessEvent.customerId, customerId));
+  }
+
   async removeOccurredBefore(cutoff: Date): Promise<void> {
     await this.database.executor
       .delete(customerAccessEvent)

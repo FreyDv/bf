@@ -120,6 +120,20 @@ const active = async (auth0UserId: string, email: string) => {
   expect((await registration(auth0UserId, email)).status).toBe(204);
 };
 
+/** An active customer whose email Auth0 has verified: a login with `emailVerified: true`. */
+const verified = async (auth0UserId: string, email: string) => {
+  await active(auth0UserId, email);
+  expect((await login(auth0UserId, email, { emailVerified: true })).status).toBe(204);
+};
+
+const outboxOf = async (aggregateId: string) =>
+  (
+    await db.pool.query<{ subject: string; payload: Record<string, unknown> }>(
+      'select subject, payload from deo where aggregate_id = $1 order by seq',
+      [aggregateId],
+    )
+  ).rows;
+
 beforeAll(async () => {
   db = await openSharedTestDatabase();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -296,8 +310,8 @@ describe('login', () => {
     expect(await customers()).toEqual([]);
   });
 
-  it('refuses a second account on an email an active customer holds', async () => {
-    await active(sub('auth0|1'), `a@${D}`);
+  it('refuses a second account on an email a verified active customer holds', async () => {
+    await verified(sub('auth0|1'), `a@${D}`);
 
     const response = await login(sub('google-oauth2|7'), `a@${D}`);
 
@@ -318,6 +332,50 @@ describe('login', () => {
     ]);
     expect(JSON.stringify(await outbox())).not.toMatch(/203\.0\.113\.7|Mozilla/);
     expect((await outbox()).at(-1)?.subject).toBe('CUSTOMER.UPDATED.LOGGED_IN');
+  });
+
+  it('lets a verified email displace an unverified holder: the holder goes with its record', async () => {
+    await active(sub('auth0|1'), `a@${D}`);
+    const displaced = (await customer(`a@${D}`))!.id;
+
+    try {
+      expect((await login(sub('google-oauth2|7'), `a@${D}`, { emailVerified: true })).status).toBe(
+        204,
+      );
+
+      expect(await customer(`a@${D}`)).toMatchObject({
+        auth0_user_id: sub('google-oauth2|7'),
+        email_verified: true,
+      });
+      const left = await db.pool.query(
+        'select 1 from customer_access_event where customer_id = $1',
+        [displaced],
+      );
+      expect(left.rowCount).toBe(0);
+      const events = await outboxOf(displaced);
+      expect(events.slice(-2).map((e) => e.subject)).toEqual([
+        'CUSTOMER.DELETED.STATE',
+        'CUSTOMER.DELETED.DISPLACED',
+      ]);
+      expect(events.at(-1)?.payload).toMatchObject({ byAuth0UserId: sub('google-oauth2|7') });
+
+      const again = await login(sub('auth0|1'), `a@${D}`, { emailVerified: false });
+      expect(again.status).toBe(422);
+      expect(((await again.json()) as { errorCode: string }).errorCode).toBe(
+        'CUSTOMER.EMAIL_TAKEN',
+      );
+    } finally {
+      await db.pool.query('delete from deo where aggregate_id = $1', [displaced]);
+    }
+  });
+
+  it('refuses as taken when the login does not bring the email verified', async () => {
+    await active(sub('auth0|1'), `a@${D}`);
+
+    const response = await login(sub('google-oauth2|7'), `a@${D}`, { emailVerified: false });
+
+    expect(response.status).toBe(422);
+    expect(await customer(`a@${D}`)).toMatchObject({ auth0_user_id: sub('auth0|1') });
   });
 
   it('takes over a new email from Auth0', async () => {
@@ -478,8 +536,8 @@ describe('every webhook', () => {
   });
 
   it('lets two customers swap emails at login at the same time without a deadlock', async () => {
-    await active(sub('auth0|1'), `a@${D}`);
-    await active(sub('auth0|2'), `b@${D}`);
+    await verified(sub('auth0|1'), `a@${D}`);
+    await verified(sub('auth0|2'), `b@${D}`);
 
     const responses = await Promise.all([
       login(sub('auth0|1'), `b@${D}`),

@@ -13,6 +13,12 @@ export class InMemoryAccessLog implements AccessLog {
     this.entries.push(entry);
   }
 
+  removeOf(customerId: string): Promise<void> {
+    const kept = this.entries.filter((entry) => entry.customerId !== customerId);
+    this.entries.splice(0, this.entries.length, ...kept);
+    return Promise.resolve();
+  }
+
   removeOccurredBefore(cutoff: Date): Promise<void> {
     const kept = this.entries.filter((entry) => entry.occurredAt >= cutoff);
     this.entries.splice(0, this.entries.length, ...kept);
