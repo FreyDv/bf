@@ -3,9 +3,9 @@
 | | |
 | --- | --- |
 | **Status** | Accepted |
-| **Date** | 2026-11-15 |
+| **Date** | 2026-11-15; `withCsp` - 2026-12-06 |
 | **Author** | агент |
-| **Decided by** | агент по поручению владельца; механизм (nonce) и область задал владелец |
+| **Decided by** | агент по поручению владельца; механизм (nonce) и область задал владелец; `withCsp` - владелец, 2026-12-06 |
 | **Tags** | security, frontend, csp |
 
 ## Context
@@ -24,7 +24,7 @@
 | Вне production | та же политика плюс послабления dev | без CSP: нарушения видны только после сборки |
 
 ## Decision
-1. Политику строит `proxy` пакета `@bf/next-csp` (`packages/next-csp/src/proxy.ts`; `proxy.ts` frontend-приложения его реэкспортирует, ADR-008 п. 8) на каждый запрос: nonce - `Buffer.from(crypto.randomUUID()).toString('base64')`; заголовок `Content-Security-Policy` ставится и на запрос (из него Next берёт nonce), и на ответ.
+1. Политику строит `proxy` пакета `@bf/next-csp` (`packages/next-csp/src/proxy.ts`; `proxy.ts` frontend-приложения его реэкспортирует или, если у приложения свой шаг перед CSP, оборачивает этот шаг в `withCsp` пакета (`packages/next-csp/src/with-csp.ts`, ADR-008 п. 8): ответ шага сам по себе - редирект, JSON - уходит как есть, пропуск дальше получает политику и сохраняет cookie и заголовки шага) на каждый запрос: nonce - `Buffer.from(crypto.randomUUID()).toString('base64')`; заголовок `Content-Security-Policy` ставится и на запрос (из него Next берёт nonce), и на ответ.
 2. Директивы: `default-src 'self'; script-src 'self' 'nonce-<nonce>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. Причина каждой - комментарий рядом в `packages/next-csp/src/proxy.ts`.
 3. Каждая страница рендерится на запрос: корневой документ `RootDocument` пакета `@bf/next-csp` (его реэкспортирует `app/layout.tsx` приложения) ждёт `connection()`, страница не может остаться статической по забывчивости.
 4. Matcher пропускает `_next/static`, `_next/image`, `favicon.ico` и prefetch-запросы (`next-router-prefetch`, `purpose: prefetch`); неизвестный путь (404) заголовок получает. `config` с matcher - литерал в `proxy.ts` каждого приложения: Next читает его из файла без запуска, `next build` отказывает реэкспорту.
@@ -34,7 +34,7 @@
 8. Режим enforce; `report-uri` и `report-to` нет.
 9. `blob:`, `data:` и адрес Spaces (`connect-src`, `media-src`) добавляет та функция, которой они нужны, в своей правке (ADR-033); без новой записи, если сужения нет.
 10. PPR и Cache Components не используются, пока политика на nonce.
-11. Unit-тест политики - в пакете (`packages/next-csp/src/proxy.test.ts`, Vitest в Node): строка директив production целиком, послабления development, один nonce в заголовке ответа и запроса, новый nonce на каждый запрос. Проверки в браузере (скрипты с nonce, консоль без нарушений) нет, пока не выбран frontend-инструмент тестов (ADR-015, TEST-4).
+11. Unit-тест политики - в пакете (`packages/next-csp/src/proxy.test.ts`, Vitest в Node): строка директив production целиком, послабления development, один nonce в заголовке ответа и запроса, новый nonce на каждый запрос; `withCsp` - `packages/next-csp/src/with-csp.test.ts`: ответ шага не тронут, пропуск получает политику, cookie и заголовки шага. Проверки в браузере (скрипты с nonce, консоль без нарушений) нет, пока не выбран frontend-инструмент тестов (ADR-015, TEST-4).
 
 ## Consequences
 - Плюс: внедрённый инлайн-скрипт без nonce не выполняется; зависимостей не добавлено.
