@@ -1,4 +1,8 @@
-export { proxy } from '@bf/next-csp';
+import { withCsp } from '@bf/next-csp';
+import { auth0 } from './lib/auth0';
+
+// The Auth0 SDK answers its own routes (/auth/*); every other request gets the CSP nonce (ADR-011, ADR-031 item 28).
+export const proxy = withCsp((request) => auth0.middleware(request));
 
 // Next reads `config` from this file without running it, so the object stays a literal here: `next build` refuses a
 // re-exported one ("It mustn't be reexported").

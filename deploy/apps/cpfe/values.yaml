@@ -1,6 +1,14 @@
-# cpfe, the frontend of checkpoints (DEPLOY-1): the site on / of cp.malinina.ca (ADR-027). It has no database and no secret.
+# cpfe, the frontend of checkpoints (DEPLOY-1): the site on / of cp.malinina.ca (ADR-027). It has no database; its secret
+# is the Auth0 client secret and session key in secrets.yaml (ADR-031 items 26-30).
 image:
   repository: ghcr.io/freydv/bf-cpfe
+
+# The Auth0 application cpfe-prod (ADR-031 item 26). Not secret: the client id and domain reach every browser in the
+# login redirect. APP_BASE_URL is what the SDK builds redirect_uri from: TLS ends at the load balancer (ADR-027).
+env:
+  APP_BASE_URL: https://cp.malinina.ca
+  AUTH0_DOMAIN: malinina.ca.auth0.com
+  AUTH0_CLIENT_ID: UQOH41HVjOEk4LU7m7HeXZtGoSF00qDC
 
 ingress:
   enabled: true
