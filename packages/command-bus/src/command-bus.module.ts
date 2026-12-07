@@ -1,6 +1,5 @@
 import { Global, Module, type OnModuleInit } from '@nestjs/common';
 import { DiscoveryModule, DiscoveryService } from '@nestjs/core';
-import { CLOCK, DOMAIN_EVENT_RECORDER, ID_GENERATOR, TRANSACTION_MANAGER } from '@bf/database';
 import type {
   Clock,
   DomainEventRecorder,
@@ -9,19 +8,31 @@ import type {
   TransactionManager,
 } from '@bf/kernel';
 import { REQUEST_CONTEXT } from '@bf/logging';
+import {
+  CLOCK,
+  DOMAIN_EVENT_RECORDER,
+  ID_GENERATOR,
+  TRANSACTION_MANAGER,
+} from './command-bus.tokens.js';
 import { CommandBus, QueryBus } from './infrastructure/command-bus.js';
 import { CommandMetadataFactory } from './infrastructure/command-metadata.factory.js';
 import { discoverHandlers } from './infrastructure/handler-discovery.js';
 import { HandlerRegistry } from './infrastructure/handler-registry.js';
+import { RandomIdGenerator } from './infrastructure/random-id-generator.adapter.js';
+import { SystemClock } from './infrastructure/system-clock.adapter.js';
 import { transactionMiddleware } from './infrastructure/transaction.middleware.js';
 
 // A technical module (ADR-020, APP-8), the shell package @bf/command-bus: the bus a driving adapter sends commands and
-// queries through. Global, so a business module injects CommandBus, QueryBus and CommandMetadataFactory directly.
+// queries through, and the Clock and IdGenerator ports (DEP-6). Global, so a business module injects CommandBus,
+// QueryBus, CommandMetadataFactory and the ports directly. The transaction manager and the recorder come from
+// @bf/database under this package's tokens.
 @Global()
 @Module({
   imports: [DiscoveryModule],
   providers: [
     HandlerRegistry,
+    { provide: CLOCK, useClass: SystemClock },
+    { provide: ID_GENERATOR, useClass: RandomIdGenerator },
     {
       provide: CommandBus,
       inject: [HandlerRegistry, TRANSACTION_MANAGER, DOMAIN_EVENT_RECORDER],
@@ -43,7 +54,7 @@ import { transactionMiddleware } from './infrastructure/transaction.middleware.j
         new CommandMetadataFactory(ids, clock, context),
     },
   ],
-  exports: [CommandBus, QueryBus, CommandMetadataFactory],
+  exports: [CommandBus, QueryBus, CommandMetadataFactory, CLOCK, ID_GENERATOR],
 })
 export class CommandBusModule implements OnModuleInit {
   constructor(

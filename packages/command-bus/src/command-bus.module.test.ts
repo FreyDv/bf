@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { Global, Inject, Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
-import { CLOCK, DOMAIN_EVENT_RECORDER, ID_GENERATOR, TRANSACTION_MANAGER } from '@bf/database';
 import {
   Command,
   Query,
@@ -23,6 +22,12 @@ import {
 } from '@bf/kernel/testing';
 import { REQUEST_CONTEXT } from '@bf/logging';
 import { CommandBusModule } from './command-bus.module.js';
+import {
+  CLOCK,
+  DOMAIN_EVENT_RECORDER,
+  ID_GENERATOR,
+  TRANSACTION_MANAGER,
+} from './command-bus.tokens.js';
 import { CommandBus, QueryBus } from './infrastructure/command-bus.js';
 import { CommandMetadataFactory } from './infrastructure/command-metadata.factory.js';
 import {
@@ -107,6 +112,20 @@ class CountHandler implements QueryHandler<Count, number> {
   }
 }
 
+class Broken extends Command {
+  constructor(metadata: CommandMetadata) {
+    super(metadata);
+  }
+}
+
+@Injectable()
+@CommandHandlerFor(Broken)
+class NotAResultHandler implements CommandHandler<Broken> {
+  execute(): Promise<Result<void, never>> {
+    return Promise.resolve(undefined as unknown as Result<void, never>);
+  }
+}
+
 async function setup(correlationId: string | null = '00000000-0000-4000-8000-0000000000c0') {
   const ids = new SequentialIdGenerator();
   const clock = new FixedClock();
@@ -119,18 +138,21 @@ async function setup(correlationId: string | null = '00000000-0000-4000-8000-000
     providers: [
       { provide: TRANSACTION_MANAGER, useValue: transactions },
       { provide: DOMAIN_EVENT_RECORDER, useValue: recorder },
-      { provide: ID_GENERATOR, useValue: ids },
-      { provide: CLOCK, useValue: clock },
       { provide: REQUEST_CONTEXT, useValue: { correlationId, actorId: null, actorSource: null } },
     ],
-    exports: [TRANSACTION_MANAGER, DOMAIN_EVENT_RECORDER, ID_GENERATOR, CLOCK, REQUEST_CONTEXT],
+    exports: [TRANSACTION_MANAGER, DOMAIN_EVENT_RECORDER, REQUEST_CONTEXT],
   })
   class PortsModule {}
 
   const moduleRef = await Test.createTestingModule({
     imports: [PortsModule, CommandBusModule],
-    providers: [PlaceHandler, OnPlaced, OnNotified, CountHandler],
-  }).compile();
+    providers: [PlaceHandler, OnPlaced, OnNotified, CountHandler, NotAResultHandler],
+  })
+    .overrideProvider(CLOCK)
+    .useValue(clock)
+    .overrideProvider(ID_GENERATOR)
+    .useValue(ids)
+    .compile();
   await moduleRef.init();
   const metadata = moduleRef.get(CommandMetadataFactory);
   return {
@@ -199,6 +221,19 @@ describe('CommandBusModule', () => {
     });
   });
 
+  it('refuses a handler result that is neither ok nor err, naming the handler, and rolls back', async () => {
+    const t = await setup();
+    await expect(t.bus.execute(new Broken(t.metadata.create()))).rejects.toThrow(
+      /NotAResultHandler returned something that is neither ok nor err/,
+    );
+    expect(t.transactions.rollbacks).toBe(1);
+  });
+
+  it('refuses a userId that is not a UUID: the outbox column is uuid', async () => {
+    const t = await setup();
+    expect(() => t.metadata.create({ userId: 'auth0|123' })).toThrow(/userId must be a UUID/);
+  });
+
   it('opens a new correlation id outside a request', async () => {
     const t = await setup(null);
     const metadata = t.metadata.create();
@@ -223,11 +258,9 @@ describe('two handlers for one command', () => {
       providers: [
         { provide: TRANSACTION_MANAGER, useValue: new InMemoryTransactionManager() },
         { provide: DOMAIN_EVENT_RECORDER, useValue: {} },
-        { provide: ID_GENERATOR, useValue: new SequentialIdGenerator() },
-        { provide: CLOCK, useValue: new FixedClock() },
         { provide: REQUEST_CONTEXT, useValue: {} },
       ],
-      exports: [TRANSACTION_MANAGER, DOMAIN_EVENT_RECORDER, ID_GENERATOR, CLOCK, REQUEST_CONTEXT],
+      exports: [TRANSACTION_MANAGER, DOMAIN_EVENT_RECORDER, REQUEST_CONTEXT],
     })
     class PortsModule {}
 
@@ -240,5 +273,31 @@ describe('two handlers for one command', () => {
       ],
     }).compile();
     await expect(moduleRef.init()).rejects.toThrow(/two handlers/);
+  });
+});
+
+describe('the Clock and IdGenerator ports', () => {
+  it('are bound to the system clock and random UUIDs by the module (DEP-6)', async () => {
+    @Global()
+    @Module({
+      providers: [
+        { provide: TRANSACTION_MANAGER, useValue: new InMemoryTransactionManager() },
+        { provide: DOMAIN_EVENT_RECORDER, useValue: {} },
+        { provide: REQUEST_CONTEXT, useValue: { correlationId: null } },
+      ],
+      exports: [TRANSACTION_MANAGER, DOMAIN_EVENT_RECORDER, REQUEST_CONTEXT],
+    })
+    class PortsModule {}
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [PortsModule, CommandBusModule],
+    }).compile();
+    const ids = moduleRef.get<{ next(): string }>(ID_GENERATOR);
+    const clock = moduleRef.get<{ now(): Date }>(CLOCK);
+
+    expect(ids.next()).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(Math.abs(clock.now().getTime() - Date.now())).toBeLessThan(5000);
   });
 });

@@ -20,7 +20,6 @@
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {
-    "@bf/database": "workspace:*",
     "@bf/kernel": "workspace:*",
     "@bf/logging": "workspace:*",
     "@nestjs/common": "12.3.2",
