@@ -146,13 +146,13 @@ const files: Record<string, string> = {
   ...shellPackage('migrate'),
   ...shellPackage('database'),
   ...shellPackage('command-bus'),
-  'packages/command-bus/src/command-bus.module.ts':
-    "import { ok } from '@bf/database';\nimport { ok as logging } from '@bf/logging';\nexport const a = [ok, logging];",
+  'packages/database/src/database.module.ts':
+    "import { ok } from '@bf/command-bus';\nimport { ok as logging } from '@bf/logging';\nexport const a = [ok, logging];",
   'packages/database/src/bad-app-import.ts':
     "import { app } from '../../../apps/malbe/src/app.module.js';\nexport const a = app;",
-  'packages/database/src/index.ts': 'export const ok = 1;',
-  'packages/command-bus/src/bad-database-internals.ts':
-    "import { ok } from '../../database/src/index.js';\nexport const a = ok;",
+  'packages/command-bus/src/index.ts': 'export const ok = 1;',
+  'packages/database/src/bad-command-bus-internals.ts':
+    "import { ok } from '../../command-bus/src/index.js';\nexport const a = ok;",
   'packages/migrate/src/bad-database.ts':
     "import { ok } from '@bf/database';\nexport const a = ok;",
   [`${S}/orders/domain/bad-command-bus.ts`]:
@@ -716,7 +716,7 @@ const expected: Array<[rule: string, from: string]> = [
   ['shell-packages-no-apps', 'packages/database/src/bad-app-import.ts'],
   [
     'shell-packages-only-through-entry-points',
-    'packages/command-bus/src/bad-database-internals.ts',
+    'packages/database/src/bad-command-bus-internals.ts',
   ],
   ['migrate-plain-node', 'packages/migrate/src/bad-database.ts'],
   ['domain-no-shell-packages', `${S}/orders/domain/bad-command-bus.ts`],
