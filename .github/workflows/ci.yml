@@ -103,6 +103,9 @@ jobs:
       - name: Image pins
         # The node tag of the Dockerfiles equals .nvmrc and one digest pins it everywhere (IMG-1, ADR-025); no network.
         run: pnpm image:pins check && pnpm image:pins:test
+      - name: Auth0 Actions
+        # The Actions of deploy/auth0/actions against a fake fetch (specs/customer-access); no network, no tenant.
+        run: pnpm auth0:actions:test
       - name: Unit tests
         run: pnpm turbo run test ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       - name: Is there an e2e task
