@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CommandBus, CommandMetadataFactory, QueryBus } from '@bf/command-bus';
-import { DATABASE, TRANSACTION_MANAGER } from '@bf/database';
+import { CommandBus, CommandMetadataFactory, QueryBus, TRANSACTION_MANAGER } from '@bf/command-bus';
+import { DATABASE } from '@bf/database';
 import { ShellModule } from './shell.module.js';
 import { configureApp } from './configure-app.js';
 

@@ -8,14 +8,18 @@ export interface TransactionStore {
   readonly metadata: CommandMetadata;
   readonly events: DomainEvent[];
   published: number;
+  /** False after COMMIT or ROLLBACK: a continuation that outlives the command must not use a finished transaction. */
+  open: boolean;
 }
 
 /** The AsyncLocalStorage the transaction manager opens and the connection and the recorder read. */
 export class TransactionStorage {
   private readonly storage = new AsyncLocalStorage<TransactionStore>();
 
+  /** The open transaction of this async context; a closed one is no transaction at all. */
   current(): TransactionStore | undefined {
-    return this.storage.getStore();
+    const store = this.storage.getStore();
+    return store?.open === true ? store : undefined;
   }
 
   run<T>(store: TransactionStore, fn: () => Promise<T>): Promise<T> {

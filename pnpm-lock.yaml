@@ -274,9 +274,6 @@ importers:
 
   packages/command-bus:
     dependencies:
-      '@bf/database':
-        specifier: workspace:*
-        version: link:../database
       '@bf/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -367,12 +364,18 @@ importers:
 
   packages/database:
     dependencies:
+      '@bf/command-bus':
+        specifier: workspace:*
+        version: link:../command-bus
       '@bf/db-utils':
         specifier: workspace:*
         version: link:../db-utils
       '@bf/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@bf/logging':
+        specifier: workspace:*
+        version: link:../logging
       '@nestjs/common':
         specifier: 12.3.2
         version: 12.3.2(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@7.2.0)

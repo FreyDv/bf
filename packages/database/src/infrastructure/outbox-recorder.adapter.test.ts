@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { FixedClock, SequentialIdGenerator } from '@bf/kernel/testing';
+import { FixedClock, InMemoryLogger, SequentialIdGenerator } from '@bf/kernel/testing';
 import type { DatabaseExecutor } from './database-executor.js';
 import { DatabaseConnection } from './database-connection.js';
+import { createPool, POOL_LIMITS } from './pool.js';
 import { OutboxRecorder } from './outbox-recorder.adapter.js';
 import { TransactionStorage } from './transaction-storage.js';
 
@@ -41,7 +42,7 @@ describe('OutboxRecorder', () => {
       new SequentialIdGenerator(),
       new FixedClock(new Date(5)),
     );
-    const store = { tx: {} as DatabaseExecutor, metadata, events: [], published: 0 };
+    const store = { tx: {} as DatabaseExecutor, metadata, events: [], published: 0, open: true };
 
     await storage.run(store, () => {
       recorder.record([event]);
@@ -69,5 +70,60 @@ describe('DatabaseConnection', () => {
 
     expect(created).toBe(0);
     expect(() => connection.root).toThrow('no database here');
+  });
+
+  it('gives the DATABASE token only the executor, never the pool (no write outside the command transaction)', () => {
+    const connection = new DatabaseConnection(() => {
+      throw new Error('unused');
+    }, new TransactionStorage());
+    const database = connection.asDatabase();
+
+    expect(Object.keys(database)).toEqual(['executor']);
+    expect('root' in database).toBe(false);
+    expect(Object.isFrozen(database)).toBe(true);
+  });
+
+  it('sees no transaction in a closed store (after COMMIT or ROLLBACK)', async () => {
+    const storage = new TransactionStorage();
+    const store = { tx: {} as DatabaseExecutor, metadata, events: [], published: 0, open: true };
+    await storage.run(store, () => {
+      expect(storage.current()).toBe(store);
+      store.open = false;
+      expect(storage.current()).toBeUndefined();
+      return Promise.resolve();
+    });
+  });
+});
+
+describe('createPool', () => {
+  const env = {
+    DB_HOST: '127.0.0.1',
+    DB_PORT: '5432',
+    DB_NAME: 'mal_test',
+    DB_SCHEMA: 'app',
+    DB_SSL_MODE: 'disable',
+    DB_USER: 'doadmin',
+    DB_PASSWORD: 'unused',
+  };
+
+  it('logs an idle client error through the Logger port instead of ending the process (ADR-016)', async () => {
+    const logger = new InMemoryLogger();
+    const pool = createPool(env, logger);
+
+    expect(() => pool.emit('error', new Error('connection terminated'))).not.toThrow();
+    expect(logger.entries).toMatchObject([
+      { level: 'error', fields: { code: 'DATABASE.IDLE_CLIENT_FAILED' } },
+    ]);
+    await pool.end();
+  });
+
+  it('caps the connections of one pod and hands idle ones back (ADR-018 item 7)', async () => {
+    const pool = createPool(env, new InMemoryLogger());
+    expect(pool.options).toMatchObject({
+      max: POOL_LIMITS.max,
+      idleTimeoutMillis: POOL_LIMITS.idleTimeoutMillis,
+    });
+    expect(POOL_LIMITS).toEqual({ max: 5, idleTimeoutMillis: 30_000 });
+    await pool.end();
   });
 });

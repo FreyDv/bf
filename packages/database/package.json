@@ -21,8 +21,10 @@
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {
+    "@bf/command-bus": "workspace:*",
     "@bf/db-utils": "workspace:*",
     "@bf/kernel": "workspace:*",
+    "@bf/logging": "workspace:*",
     "@nestjs/common": "12.3.2",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",
