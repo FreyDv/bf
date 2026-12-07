@@ -10,9 +10,10 @@ import { CustomerMapper } from './customer.mapper.js';
 import { customer } from './customer.persistence-model.js';
 
 /**
- * The customers in Postgres (INF-4). A lookup by Auth0 id or by email first takes a transaction-scoped advisory lock on
- * that key, then locks the row: two calls for the same account or address - including one whose row does not exist
- * yet - decide one after the other (specs/customer-access, Algorithms 3, 4; Edge cases). A save checks the version.
+ * The customers in Postgres (INF-4). The locks of the port are transaction-scoped advisory locks on the account and on
+ * each email, so two calls for the same account or address - including one whose row does not exist yet - decide one
+ * after the other (specs/customer-access, Algorithms 3, 4; Edge cases); a found row is also locked. A save checks the
+ * version.
  */
 @Injectable()
 export class DrizzleCustomerRepository implements CustomerRepository {
@@ -22,24 +23,39 @@ export class DrizzleCustomerRepository implements CustomerRepository {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async findByAuth0UserId(auth0UserId: string): Promise<Customer | null> {
+  async lockAccount(auth0UserId: string): Promise<void> {
     await this.lock(`customer.auth0_user_id:${auth0UserId}`);
+  }
+
+  async lockEmails(emails: readonly string[]): Promise<void> {
+    for (const email of [...new Set(emails)].sort()) await this.lock(`customer.email:${email}`);
+  }
+
+  async emailOf(auth0UserId: string): Promise<string | null> {
+    const [row] = await this.database.executor
+      .select({ email: customer.email })
+      .from(customer)
+      .where(eq(customer.auth0UserId, auth0UserId));
+    return row?.email ?? null;
+  }
+
+  findByAuth0UserId(auth0UserId: string): Promise<Customer | null> {
     return this.findOne(eq(customer.auth0UserId, auth0UserId));
   }
 
-  async findByEmail(email: string): Promise<Customer | null> {
-    await this.lock(`customer.email:${email}`);
+  findByEmail(email: string): Promise<Customer | null> {
     return this.findOne(eq(customer.email, email));
   }
 
-  async findPendingSince(cutoff: Date): Promise<Customer[]> {
+  async findPendingSince(cutoff: Date, limit: number): Promise<Customer[]> {
     // SKIP LOCKED: a row another transaction holds is in use there (or being removed by it); waiting on it could
     // deadlock two logins that clean up at once.
     const rows = await this.database.executor
       .select()
       .from(customer)
       .where(and(eq(customer.status, CustomerStatus.Pending), lt(customer.createdAt, cutoff)))
-      .orderBy(asc(customer.id))
+      .orderBy(asc(customer.createdAt))
+      .limit(limit)
       .for('update', { skipLocked: true });
     return rows.map((row) => CustomerMapper.toDomain(row));
   }

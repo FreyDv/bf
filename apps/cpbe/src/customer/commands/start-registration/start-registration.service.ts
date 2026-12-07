@@ -39,6 +39,7 @@ export class StartRegistrationService implements CommandHandler<
     const email = Email.create(command.email);
     if (email.isErr()) return err(email.error);
 
+    await this.customers.lockEmails([email.value.value]);
     const holder = await this.customers.findByEmail(email.value.value);
     const eligible = checkEmailEligibility(
       email.value,

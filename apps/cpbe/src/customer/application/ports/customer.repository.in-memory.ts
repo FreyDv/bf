@@ -11,6 +11,24 @@ export class InMemoryCustomerRepository implements CustomerRepository {
 
   constructor(private readonly recorder: DomainEventRecorder) {}
 
+  /** The locks taken, in order: what a test checks the lock order with. */
+  readonly locks: string[] = [];
+
+  lockAccount(auth0UserId: string): Promise<void> {
+    this.locks.push(`account:${auth0UserId}`);
+    return Promise.resolve();
+  }
+
+  lockEmails(emails: readonly string[]): Promise<void> {
+    for (const email of [...new Set(emails)].sort()) this.locks.push(`email:${email}`);
+    return Promise.resolve();
+  }
+
+  emailOf(auth0UserId: string): Promise<string | null> {
+    const row = [...this.rows.values()].find((r) => r.auth0UserId === auth0UserId);
+    return Promise.resolve(row?.email ?? null);
+  }
+
   findByAuth0UserId(auth0UserId: string): Promise<Customer | null> {
     return this.find((row) => row.auth0UserId === auth0UserId);
   }
@@ -19,11 +37,13 @@ export class InMemoryCustomerRepository implements CustomerRepository {
     return this.find((row) => row.email === email);
   }
 
-  findPendingSince(cutoff: Date): Promise<Customer[]> {
+  findPendingSince(cutoff: Date, limit: number): Promise<Customer[]> {
     return Promise.resolve(
       [...this.rows.values()]
         .map((row) => Customer.restore(row))
-        .filter((customer) => customer.isPendingSince(cutoff)),
+        .filter((customer) => customer.isPendingSince(cutoff))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .slice(0, limit),
     );
   }
 

@@ -42,6 +42,12 @@ export class CompleteRegistrationService implements CommandHandler<
     const email = Email.create(command.email);
     if (email.isErr()) return err(email.error);
 
+    await this.customers.lockAccount(command.auth0UserId);
+    const current = await this.customers.emailOf(command.auth0UserId);
+    await this.customers.lockEmails(
+      current === null ? [email.value.value] : [email.value.value, current],
+    );
+
     const byAuth0UserId = await this.customers.findByAuth0UserId(command.auth0UserId);
     const byEmail =
       byAuth0UserId === null ? await this.customers.findByEmail(email.value.value) : null;

@@ -27,6 +27,9 @@ import { RecordLogin } from './record-login.command.js';
  * arrived (or created after the checks, for a social login), the email Auth0 now has is taken over, the login is
  * logged, and what expired is removed - all in the command's one transaction. A refusal changes nothing.
  */
+/** Abandoned registrations removed per login at most: a spam wave must not push a login past the Action's 2 s. */
+const CLEANUP_BATCH = 100;
+
 @Injectable()
 @CommandHandlerFor(RecordLogin)
 export class RecordLoginService implements CommandHandler<RecordLogin, void, EmailRefusal> {
@@ -44,6 +47,12 @@ export class RecordLoginService implements CommandHandler<RecordLogin, void, Ema
     if (email.isErr()) return err(email.error);
     const now = this.clock.now();
     const facts = { connection: command.connection, occurredAt: command.occurredAt };
+
+    await this.customers.lockAccount(command.auth0UserId);
+    const current = await this.customers.emailOf(command.auth0UserId);
+    await this.customers.lockEmails(
+      current === null ? [email.value.value] : [email.value.value, current],
+    );
 
     const byAuth0UserId = await this.customers.findByAuth0UserId(command.auth0UserId);
     const byEmail =
@@ -92,6 +101,7 @@ export class RecordLoginService implements CommandHandler<RecordLogin, void, Ema
     await this.accessLog.removeOccurredBefore(accessEventCutoff(now));
     for (const abandoned of await this.customers.findPendingSince(
       abandonedRegistrationCutoff(now),
+      CLEANUP_BATCH,
     )) {
       abandoned.discard();
       await this.customers.save(abandoned);

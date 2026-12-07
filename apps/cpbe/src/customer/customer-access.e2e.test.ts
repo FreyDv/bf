@@ -175,16 +175,37 @@ describe('registration', () => {
     expect((await events()).map((e) => e.kind).sort()).toEqual(['login', 'registration']);
   });
 
-  it('refuses a malformed email with 400 VALIDATION and writes nothing', async () => {
-    const response = await preRegistration(`a@`);
+  it.each(['a@', '@b.c', 'a@b'])(
+    'refuses %j with 422 CUSTOMER.EMAIL_INVALID, the text the Action shows, and writes nothing',
+    async (email) => {
+      const response = await preRegistration(email);
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({
+        errorCode: 'CUSTOMER.EMAIL_INVALID',
+        message: 'Некорректный email.',
+      });
+      expect(await customers()).toEqual([]);
+    },
+  );
+
+  it('refuses an email with whitespace inside as a malformed request', async () => {
+    const response = await preRegistration(`a b@${D}`);
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       errorCode: 'VALIDATION',
       errors: [{ path: 'email' }],
     });
-    expect(await customers()).toEqual([]);
   });
+
+  it.each([`иван${RUN}@mail.ru`, `user@пример${RUN}.рф`, `a@xn--${RUN}.xn--p1ai`])(
+    'accepts %j: Auth0 checks the format, Unicode and punycode pass',
+    async (email) => {
+      expect((await preRegistration(email)).status).toBe(204);
+      expect(await customer(email)).toMatchObject({ status: 'pending' });
+    },
+  );
 
   it('refuses an email an active customer holds, whatever its case and spaces', async () => {
     await active(sub('auth0|1'), `a@${D}`);
@@ -363,6 +384,29 @@ describe('login', () => {
     expect((await customers()).map((row) => row.email)).toEqual([`a@${D}`, `p23@${D}`]);
   });
 
+  it('removes at most 100 abandoned registrations per login, the oldest first', async () => {
+    await active(sub('auth0|1'), `a@${D}`);
+    const now = Date.now();
+    await db.pool.query(
+      `insert into customer (id, email, status, created_at, updated_at, version)
+       select gen_random_uuid(), 'p' || n || '@' || $1, 'pending', $2::timestamptz - n * interval '1 second', $2, 1
+       from generate_series(1, 150) as n`,
+      [D, new Date(now - 25 * HOUR)],
+    );
+
+    expect((await login(sub('auth0|1'), `a@${D}`)).status).toBe(204);
+    const left = (await customers()).filter((row) => row.status === 'pending');
+    expect(left).toHaveLength(50);
+    expect(
+      left
+        .map((row) => Number(row.email.slice(1, row.email.indexOf('@'))))
+        .sort((x, y) => x - y)[0],
+    ).toBe(1);
+
+    expect((await login(sub('auth0|1'), `a@${D}`)).status).toBe(204);
+    expect((await customers()).filter((row) => row.status === 'pending')).toEqual([]);
+  });
+
   it('answers 500 INTERNAL and changes nothing when the database fails mid-login', async () => {
     await active(sub('auth0|1'), `a@${D}`);
     const before = { customers: await customers(), events: await events(), outbox: await outbox() };
@@ -432,6 +476,41 @@ describe('every webhook', () => {
     expect(body.errors).toHaveLength(2);
     expect(await customers()).toEqual([]);
   });
+
+  it('lets two customers swap emails at login at the same time without a deadlock', async () => {
+    await active(sub('auth0|1'), `a@${D}`);
+    await active(sub('auth0|2'), `b@${D}`);
+
+    const responses = await Promise.all([
+      login(sub('auth0|1'), `b@${D}`),
+      login(sub('auth0|2'), `a@${D}`),
+    ]);
+
+    // Each address is still held by the other active customer whichever runs first, so both are refused as taken;
+    // what matters is the order of the locks: no deadlock, no 500, nothing changed.
+    expect(responses.map((r) => r.status)).toEqual([422, 422]);
+    expect((await customers()).map((row) => [row.email, row.auth0_user_id])).toEqual([
+      [`a@${D}`, sub('auth0|1')],
+      [`b@${D}`, sub('auth0|2')],
+    ]);
+  });
+
+  it.each(['registration', 'login'] as const)(
+    'answers two concurrent %s calls with the same eventId as one: 204 twice, one event',
+    async (kind) => {
+      await preRegistration(`a@${D}`);
+      const eventId = randomUUID();
+      const call = () =>
+        kind === 'registration'
+          ? registration(sub('auth0|1'), `a@${D}`, eventId)
+          : login(sub('auth0|1'), `a@${D}`, { eventId });
+
+      const responses = await Promise.all([call(), call()]);
+
+      expect(responses.map((r) => r.status)).toEqual([204, 204]);
+      expect((await events()).filter((e) => e.event_id === eventId)).toHaveLength(1);
+    },
+  );
 
   // The JSON parser of the platform answers before any route code runs, in its own shape (spec, Interface contracts).
   it('answers 400 to a body that is not JSON and writes nothing', async () => {
