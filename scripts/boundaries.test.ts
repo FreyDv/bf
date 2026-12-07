@@ -54,7 +54,13 @@ const files: Record<string, string> = {
   [`${S}/orders/commands/place/place.request.dto.ts`]: 'export const dto = 1;',
   'packages/contracts/src/generated/malbe/server.ts': `import { dto } from '../../../../../apps/malbe/src/orders/commands/place/place.request.dto.js';\nexport const a = dto;`,
 
+  [`${CP}/customer/hook.guard.ts`]: 'export const guard = 1;',
+
   // violations
+  [`${S}/orders/bad-infrastructure.filter.ts`]:
+    "import { repo } from './infrastructure/order.repository.js';\nexport const a = repo;",
+  [`${S}/orders/application/bad-guard.service.ts`]:
+    "import { guard } from '../bad-infrastructure.filter.js';\nexport const a = guard;",
   'packages/contracts/src/bad-domain.ts': `import { order } from '../../../apps/malbe/src/orders/domain/order.aggregate.js';\nexport const a = order;`,
   [`${S}/orders/domain/bad-application.ts`]:
     "import { port } from '../application/ports/order.port.js';\nexport const a = port;",
@@ -750,6 +756,8 @@ const expected: Array<[rule: string, from: string]> = [
     'dep-2-application-no-outer-layers',
     'packages/logging/src/application/bad-infrastructure.service.ts',
   ],
+  ['dep-2-adapters-no-domain-no-infrastructure', `${S}/orders/bad-infrastructure.filter.ts`],
+  ['dep-2-application-no-outer-layers', `${S}/orders/application/bad-guard.service.ts`],
 ];
 
 interface Module {

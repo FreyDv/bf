@@ -1,4 +1,7 @@
 import { nestVitest } from '@bf/config/vitest';
 
 // The default level would print every record of every test; a test that reads records sets its own level.
-export default nestVitest({ test: { env: { LOG_LEVEL: 'silent' } } });
+// The webhook secret is required at startup (specs/customer-access); a test value lets the AppModule test boot.
+export default nestVitest({
+  test: { env: { LOG_LEVEL: 'silent', CPBE_AUTH0_HOOK_SECRET: 'test-only-hook-secret' } },
+});
