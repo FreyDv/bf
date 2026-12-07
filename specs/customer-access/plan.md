@@ -18,7 +18,7 @@
   - `commands/record-login/` - `POST /api/auth0/login`.
   - Queries нет (просмотр учёта вне спеки).
 - **Files by layer (STR-6, STR-7)**, корень `apps/cpbe/src/customer/`:
-  - domain: `domain/customer.aggregate.ts`; `domain/value-objects/email.value-object.ts`; `domain/customer.types.ts` (`CustomerStatus`, `AccessFacts`, `BlocklistEntry`); `domain/customer.errors.ts`; `domain/customer-access.domain-service.ts` (`checkEmailEligibility`, `resolveActivation`). Отдельных классов событий нет: бизнес-события агрегат пишет `record()` базового `AggregateRoot` (ADR-020 п. 8).
+  - domain: `domain/customer.aggregate.ts`; `domain/value-objects/email.value-object.ts`; `domain/customer.types.ts` (`CustomerStatus`, `AccessFacts`, `BlocklistEntry`); `domain/customer.errors.ts`; `domain/customer-access.domain-service.ts` (`checkEmailEligibility`, `resolveActivation`, `takeOverEmail`, сроки `accessEventCutoff` - 365 дней, `abandonedRegistrationCutoff` - 24 часа). Отдельных классов событий нет: бизнес-события агрегат пишет `record()` базового `AggregateRoot` (ADR-020 п. 8).
   - application: `application/ports/customer.repository.port.ts`, `application/ports/email-blocklist.port.ts`, `application/ports/access-log.port.ts`; двойники `application/ports/*.in-memory.ts` и общий контекст тестов `application/customer-ports.in-memory.ts` (TST-4, TST-5).
   - commands: `<slice>/<slice>.command.ts`, `<slice>/<slice>.service.ts` (обработчик, `@CommandHandlerFor`), `<slice>/<slice>.controller.ts`, `<slice>/<slice>.request.dto.ts`.
   - infrastructure: `infrastructure/customer.persistence-model.ts` (`customer`, `customer_access_event`, `email_blocklist`), `infrastructure/customer.mapper.ts`, `infrastructure/customer.repository.ts` (advisory-блокировка по ключу, затем `FOR UPDATE`; проверка `version` при записи), `infrastructure/email-blocklist.adapter.ts`, `infrastructure/access-log.adapter.ts`.
@@ -27,7 +27,7 @@
 - **Aggregates, VOs, invariants (DOM-E3, DOM-V2):**
   - `Customer` (root): `active` <=> есть `auth0UserId` и `activatedAt` (проверка в `restore`); переходы `startRegistration`, `restartRegistration` (только `pending`), `activate` (только `pending`), `createActive`, `recordLogin` (только `active`, берёт email и `email_verified`), `discard` (только `pending`).
   - `Email`: нормализация `trim().toLowerCase()`, длина <= 254, ровно один `@` с непустыми частями (VAL-3; полный формат - Zod в DTO), `domain`.
-  - Доменный сервис (DOM-S1): `checkEmailEligibility` - стоп-список по адресу и домену целиком, затем занятость другим `active` -> `Result<void, EmailBlocked | EmailTaken>`; `resolveActivation` - правило п. 4 спеки.
+  - Доменный сервис (DOM-S1): `checkEmailEligibility` - стоп-список по адресу и домену целиком, затем занятость другим `active` -> `Result<void, EmailBlocked | EmailTaken>`; `resolveActivation` - правило п. 4 спеки; `takeOverEmail` - п. 5 (`pending` с новым email отдаётся на удаление).
 - **Domain events, transaction (DOM-EV1, APP-11):**
   - состояние `CUSTOMER.CREATED|UPDATED|DELETED.STATE` - базовый `AggregateRoot` (ADR-020 п. 7);
   - `ACTIVATED` (`CUSTOMER.UPDATED.ACTIVATED` / `CUSTOMER.CREATED.ACTIVATED`) и `LOGGED_IN` (`CUSTOMER.UPDATED.LOGGED_IN` / `CUSTOMER.CREATED.LOGGED_IN`);
