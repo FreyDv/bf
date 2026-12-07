@@ -23,6 +23,9 @@ const APPLICATION_IN_SLICE =
 // ADR-015 item 15: a test file is exempt from DEP-2 and, for vitest only, from DEP-3. DEP-5, DEP-8
 // and DEP-9 still hold for it, which keeps the exemption inside its own module.
 const TEST = '\\.(e2e\\.)?test\\.ts$';
+// A Nest guard or exception filter shared by the slices of a module sits at the module root (STR-4): it is an interface
+// adapter too, so it obeys the adapter rules and the application does not import it.
+const MODULE_ADAPTER = `${SRC}/[^/]+/[^/]+\\.(guard|filter)\\.ts$`;
 
 const DOMAIN = `${MODULE}/domain/`;
 // ADR-013: a domain folder of any app, not only the backend modules the layer rules above read.
@@ -129,7 +132,7 @@ export default {
       comment: 'DEP-2: application code does not reach infrastructure or interface adapters.',
       severity: 'error',
       from: { path: [APPLICATION, `${SLICE}.*${APPLICATION_IN_SLICE}`], pathNot: TEST },
-      to: { path: [INFRASTRUCTURE, DTOS, `${SLICE}.*${ADAPTER}`] },
+      to: { path: [INFRASTRUCTURE, DTOS, `${SLICE}.*${ADAPTER}`, MODULE_ADAPTER] },
     },
     {
       name: 'dep-2-infrastructure-only-ports',
@@ -150,7 +153,7 @@ export default {
       comment:
         'DEP-2, ADP-3: interface adapters talk to the application through commands, queries and the bus only.',
       severity: 'error',
-      from: { path: [`${SLICE}.*${ADAPTER}`, DTOS], pathNot: TEST },
+      from: { path: [`${SLICE}.*${ADAPTER}`, DTOS, MODULE_ADAPTER], pathNot: TEST },
       to: { path: [DOMAIN, INFRASTRUCTURE] },
     },
     {

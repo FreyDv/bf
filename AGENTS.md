@@ -59,7 +59,7 @@ Behavior = the [capability specs](specs/). Why = [ADR / BDR](docs/decision-recor
 | `packages/` | `config`, `contracts` (ADR-012), `kernel` (ADR-013), `query-filter` (ADR-014), `test-db` (ADR-015), `db-utils` (ADR-018); the backend shell `nest-bootstrap`, `logging` (ADR-016), `health` (ADR-026), `database`, `command-bus` (ADR-020), `migrate` (ADR-019) (ADR-008 item 7); the frontend shell `next-csp` (ADR-011), `next-health` (ADR-026), `next-config` (ADR-008 item 8) |
 | `database/schema/` | DDL of each persistence model with its `-- pair:`: `platform/`, `<backend>/` (R24, ADR-019) |
 | `compose.yaml`, `deploy/local/` | local environment (ADR-029) |
-| `deploy/` | `charts/app`, `apps/<app>`, `argocd/` Applications, `debezium/`, `nats-streams/`, `monitoring/`, `volumes/`, `sealed-secrets/` (ADR-026) |
+| `deploy/` | `charts/app`, `apps/<app>`, `argocd/` Applications, `debezium/`, `nats-streams/`, `monitoring/`, `volumes/`, `sealed-secrets/` (ADR-026); `auth0/actions/` - the Auth0 Actions, deployed to the tenant through the Auth0 MCP (ADR-031) |
 | `specs/` | capability specs and `capability-map.json` (R8-R11); empty until the first capability |
 | `docs/` | product, personas, architecture, principles, records, backlog, discovery, ideas, runbooks, standards: [docs/README.md](docs/README.md) |
 | `.claude/rules/` | always-loaded binding rules |
@@ -86,7 +86,7 @@ pnpm contracts:generate | contracts:check   # packages/contracts/src/generated/<
 pnpm contracts:typecheck                 # contracts and frontends after a DTO-only change (ADR-012 items 12, 13)
 
 pnpm local:up | local:cdc | local:down | local:reset   # docker compose: Postgres, NATS + streams; Debezium with local:cdc (ADR-029)
-pnpm test:e2e                            # against the test databases and NATS after `pnpm local:up`; one package at a time (ADR-015)
+pnpm test:e2e                            # against the test databases and NATS after `pnpm local:up`; one package at a time; first `pnpm db:migrate:test` migrates cp_test (ADR-015)
 pnpm cdc:test:malbe | cdc:test:cpbe    # CDC delivery on mal_test / cp_test (ADR-021); after `pnpm local:up`
 
 pnpm db:generate:<backend> --name=<name>   # malbe | cpbe | platform: migration from the persistence models; `--custom` for hand-written SQL; never edit a generated file
@@ -99,6 +99,7 @@ pnpm secrets:seal | secrets:seal:test    # each app's .env.production -> deploy/
 pnpm image:check lint|secrets|vulns|affected   # hadolint, Trivy, which apps need an image; needs Docker (ADR-025)
 pnpm image:pins check|bump [--dry-run]   # image digests (Dockerfiles, compose, values); node tag equals .nvmrc (ADR-025)
 pnpm image:tag:test | pnpm:install:test | ghcr:retention:test | image:pins:test | contracts:typecheck:test   # script self-tests
+pnpm auth0:actions:test                  # the Auth0 Actions of deploy/auth0/actions against a fake fetch (specs/customer-access)
 ```
 
 - Database settings for e2e, CDC and migrations: the seven `DB_*` variables (ADR-018 item 10); locally `127.0.0.1`,
