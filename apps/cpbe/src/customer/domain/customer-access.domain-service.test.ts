@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkEmailEligibility, resolveActivation } from './customer-access.domain-service.js';
+import {
+  abandonedRegistrationCutoff,
+  accessEventCutoff,
+  checkEmailEligibility,
+  resolveActivation,
+  takeOverEmail,
+} from './customer-access.domain-service.js';
 import { Customer } from './customer.aggregate.js';
 import { CustomerStatus, type BlocklistEntry } from './customer.types.js';
 import { Email } from './value-objects/email.value-object.js';
@@ -108,5 +114,43 @@ describe('resolveActivation', () => {
         [],
       )._unsafeUnwrapErr().code,
     ).toBe('CUSTOMER.EMAIL_TAKEN');
+  });
+});
+
+describe('takeOverEmail', () => {
+  const customer = () => active('a@x.io', 'auth0|1');
+
+  it('takes a free email', () => {
+    expect(takeOverEmail(customer(), email('n@x.io'), null)._unsafeUnwrap()).toBeNull();
+  });
+
+  it('refuses an email another active customer holds', () => {
+    const other = Customer.createActive(
+      '00000000-0000-4000-8000-0000000000b1',
+      email('n@x.io'),
+      'auth0|2',
+      facts,
+      T0,
+    );
+    expect(takeOverEmail(customer(), email('n@x.io'), other)._unsafeUnwrapErr().code).toBe(
+      'CUSTOMER.EMAIL_TAKEN',
+    );
+  });
+
+  it('discards a pending registration of the email and hands it back for saving', () => {
+    const holder = pending('n@x.io');
+    holder.pullEvents();
+    const discarded = takeOverEmail(customer(), email('n@x.io'), holder)._unsafeUnwrap();
+    expect(discarded).toBe(holder);
+    expect(holder.pullEvents().map((e) => `${e.lifecycle}.${e.name}`)).toEqual(['DELETED.STATE']);
+  });
+});
+
+describe('cutoffs', () => {
+  const now = new Date('2026-12-07T00:00:00.000Z');
+
+  it('keeps access events for 365 days and pending registrations for 24 hours', () => {
+    expect(accessEventCutoff(now).toISOString()).toBe('2025-12-07T00:00:00.000Z');
+    expect(abandonedRegistrationCutoff(now).toISOString()).toBe('2026-12-06T00:00:00.000Z');
   });
 });

@@ -30,8 +30,4 @@ export class Email {
   get domain(): string {
     return this.value.slice(this.value.indexOf('@') + 1);
   }
-
-  equals(other: Email): boolean {
-    return this.value === other.value;
-  }
 }

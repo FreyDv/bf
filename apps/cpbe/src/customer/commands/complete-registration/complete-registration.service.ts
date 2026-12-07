@@ -14,7 +14,6 @@ import type { EmailBlocklist } from '../../application/ports/email-blocklist.por
 import { ACCESS_LOG, CUSTOMER_REPOSITORY, EMAIL_BLOCKLIST } from '../../customer.tokens.js';
 import { resolveActivation } from '../../domain/customer-access.domain-service.js';
 import type { EmailRefusal } from '../../domain/customer.errors.js';
-import { CustomerStatus } from '../../domain/customer.types.js';
 import { Email } from '../../domain/value-objects/email.value-object.js';
 import { CompleteRegistration } from './complete-registration.command.js';
 
@@ -46,7 +45,6 @@ export class CompleteRegistrationService implements CommandHandler<
     const byAuth0UserId = await this.customers.findByAuth0UserId(command.auth0UserId);
     const byEmail =
       byAuth0UserId === null ? await this.customers.findByEmail(email.value.value) : null;
-    const checksEmail = byAuth0UserId === null && byEmail?.status !== CustomerStatus.Pending;
     const activation = resolveActivation(
       {
         auth0UserId: command.auth0UserId,
@@ -57,7 +55,7 @@ export class CompleteRegistrationService implements CommandHandler<
       },
       byAuth0UserId,
       byEmail,
-      checksEmail ? await this.blocklist.entriesFor(email.value) : [],
+      await this.blocklist.entriesFor(email.value),
     );
     if (activation.isErr()) return err(activation.error);
     if (!activation.value.activated) return ok(undefined);

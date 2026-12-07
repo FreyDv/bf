@@ -74,3 +74,28 @@ export function resolveActivation(
     activated: true,
   }));
 }
+
+/**
+ * A login brings an email the customer does not have yet (specs/customer-access, Algorithms 5): another active customer
+ * holding it refuses; a pending registration of it gives way, since it could only end in EMAIL_TAKEN once this customer
+ * holds the address, and is returned discarded for the caller to save. The stop list is not checked again.
+ */
+export function takeOverEmail(
+  customer: Customer,
+  email: Email,
+  holder: Customer | null,
+): Result<Customer | null, EmailTakenError> {
+  if (holder === null || holder.id === customer.id || customer.email === email.value)
+    return ok(null);
+  if (holder.status === CustomerStatus.Active) return err(new EmailTakenError());
+  holder.discard();
+  return ok(holder);
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Access events that occurred before this moment are removed (365 days, specs/customer-access). */
+export const accessEventCutoff = (now: Date): Date => new Date(now.getTime() - 365 * DAY);
+
+/** A registration still pending since before this moment is abandoned (24 hours, specs/customer-access). */
+export const abandonedRegistrationCutoff = (now: Date): Date => new Date(now.getTime() - DAY);
