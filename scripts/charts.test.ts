@@ -1752,7 +1752,9 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
       );
       // A backend has its database (DEPLOY-2): its sealed DB_* secret, the CA and the migration Job; a frontend none.
-      const database = backends.includes(app) ? ['ConfigMap', 'Job', 'SealedSecret'] : [];
+      // cpfe has a sealed secret of its own: the Auth0 client secret and session key (ADR-031 item 29).
+      const database = backends.includes(app) ? ['ConfigMap', 'Job'] : [];
+      const sealed = backends.includes(app) || app === 'cpfe' ? ['SealedSecret'] : [];
       assert.deepEqual(
         kinds(output),
         [
@@ -1763,6 +1765,7 @@ describe('app Applications of deploy/argocd (DEPLOY-1, ADR-026, ADR-027, ADR-028
           'Service',
           'ServiceAccount',
           ...database,
+          ...sealed,
         ].sort(),
       );
       if (backends.includes(app)) {
