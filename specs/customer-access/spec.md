@@ -29,6 +29,9 @@
 - Q: Язык сообщений об отказе? -> A: русский (assumed: владелец пишет по-русски, персон checkpoints нет).
 - Q: Когда удаляются устаревшие строки? -> A: при каждом принятом вызове `POST /api/auth0/login`, в его транзакции (assumed: без планировщика и новой зависимости).
 - Q: Чей `cpbe` вызывают Actions при входе через `cpfe-local`? -> A: никакого: для client id `cpfe-local` Actions не вызывают `cpbe` - регистрация и вход проходят без проверки, email в токен кладётся; такой аккаунт проверяется при первом входе через `cpfe-prod` (Algorithms п. 4.3) (human, владелец).
+- Q: Какие адреса принимаем? -> A: формат проверяет Auth0; `cpbe` - только простое правило: без пробельных символов, ровно один `@`, непустая локальная часть, в домене есть `.` и нет пустых меток, длина <= 254 после `trim` и нижнего регистра; кириллица, IDN и punycode проходят; нарушение - 422 `CUSTOMER.EMAIL_INVALID` с текстом для пользователя (human, владелец 2026-12-07).
+- Q: post-login на обновлении токена? -> A: cpbe не вызывается, только claim; учёт - по настоящим входам; защита данных от токенов неактивного клиента - CPAUTH-1 (human, владелец 2026-12-07).
+- Q: Неподтверждённый email занят, входит подтверждённый владелец? -> A: подтверждённый вытесняет: клиент с email_verified = false удаляется вместе с учётом, его следующий вход - EMAIL_TAKEN (human, владелец 2026-12-07).
 
 ## Scope
 
@@ -102,6 +105,7 @@ CHECK: `(status = 'pending') = (auth0_user_id IS NULL)` и `(status = 'pending')
 | `CUSTOMER.CREATED.STATE`, `CUSTOMER.UPDATED.STATE`, `CUSTOMER.DELETED.STATE` | каждая транзакция с изменением клиента | `changed`, `state`: `id`, `email`, `status`, `auth0UserId`, `emailVerified`, `createdAt`, `activatedAt` |
 | `CUSTOMER.UPDATED.ACTIVATED` (`CUSTOMER.CREATED.ACTIVATED` - если клиент создан сразу `active`) | клиент стал `active` | `auth0UserId`, `connection`, `occurredAt` |
 | `CUSTOMER.UPDATED.LOGGED_IN` (`CUSTOMER.CREATED.LOGGED_IN` - если вход создал клиента, ADR-020 п. 12) | принят вход | `eventId`, `connection`, `occurredAt` |
+| `CUSTOMER.DELETED.DISPLACED` | клиент вытеснен подтверждённым владельцем email (п. 10) | `byAuth0UserId` - `sub` вытеснившего; email нет |
 
 IP и User-Agent в события не попадают: они только в `customer_access_event`.
 
@@ -116,12 +120,12 @@ IP и User-Agent в события не попадают: они только в
 - 204 - принято, тела нет; 422 - бизнес-отказ, тело `{ "errorCode": "<код>", "message": "<текст для пользователя>" }`;
 - 400 - тело `{ "errorCode": "VALIDATION", "errors": [{ "path": "...", "message": "..." }] }`, все ошибки сразу (ADP-8);
 - тело не JSON отклоняет разборщик тела платформы до маршрута, а значит до проверки секрета: 400 в форме Nest `{ "statusCode": 400, "error": "Bad Request", "message": "..." }`; Actions такого тела не шлют;
-- `ip` - IPv4, IPv6 или `null`, иное - 400; email обрезается по краям до проверки формата.
+- `ip` - IPv4, IPv6 или `null`, иное - 400; email обрезается по краям, формат проверяет не DTO, а п. 2.1 (422).
 
 `POST /api/auth0/pre-registration` - из `pre-user-registration`:
 
 ```json
-{ "eventId": "uuid", "email": "string 1..254", "connection": "string 1..128", "ip": "string|null", "userAgent": "string|null" }
+{ "eventId": "uuid", "email": "string 1..254 без пробельных символов", "connection": "string 1..128", "ip": "string|null", "userAgent": "string|null" }
 ```
 
 Проверяет email (Algorithms п. 1-2), заводит или обновляет `customer` `pending` (п. 3). Событие не пишет.
@@ -129,7 +133,7 @@ IP и User-Agent в события не попадают: они только в
 `POST /api/auth0/registration` - из `post-user-registration`:
 
 ```json
-{ "eventId": "uuid", "auth0UserId": "string 1..255", "email": "string 1..254", "connection": "string 1..128", "occurredAt": "ISO 8601" }
+{ "eventId": "uuid", "auth0UserId": "string 1..255", "email": "string 1..254 без пробельных символов", "connection": "string 1..128", "occurredAt": "ISO 8601" }
 ```
 
 Завершает клиента (п. 4) и пишет событие `registration`. Повтор с тем же `eventId` - 204 без изменений.
@@ -145,8 +149,8 @@ IP и User-Agent в события не попадают: они только в
 | Endpoint | Status | errorCode | Message / condition |
 |---|---|---|---|
 | все три | 401 | `UNAUTHORIZED` | нет заголовка, не `Bearer`, неверный секрет; ничего не записано |
-| все три | 400 | `VALIDATION` | лишний или недостающий ключ, тип, длина, `eventId` не uuid, `occurredAt` не ISO 8601, `ip` не IP-адрес (тело не JSON - 400 платформы, см. выше) |
-| `pre-registration`, `registration`, `login` | 422 | `CUSTOMER.EMAIL_INVALID` | «Некорректный email.» - email не проходит формат после нормализации |
+| все три | 400 | `VALIDATION` | лишний или недостающий ключ, тип, длина, `eventId` не uuid, `occurredAt` не ISO 8601, `ip` не IP-адрес, email пуст, длиннее 254 или с пробельным символом внутри (тело не JSON - 400 платформы, см. выше) |
+| `pre-registration`, `registration`, `login` | 422 | `CUSTOMER.EMAIL_INVALID` | «Некорректный email.» - email не проходит простое правило п. 2.1 |
 | `pre-registration`, `registration`, `login` | 422 | `CUSTOMER.EMAIL_TAKEN` | «Этот email уже зарегистрирован.» - email у другого `active` клиента |
 | `pre-registration`, `registration`, `login` | 422 | `CUSTOMER.EMAIL_BLOCKED` | «Регистрация с этим email недоступна.» - адрес или домен в `email_blocklist` |
 | все три | 500 | `INTERNAL` | сбой базы или неизвестная ошибка; транзакция откатана; в лог - `CUSTOMER.WEBHOOK_FAILED`, вид ошибки и SQLSTATE, без текста ошибки (ERR-6) |
@@ -157,7 +161,9 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 |---|---|---|---|---|---|
 | `cp-pre-registration.js` | `pre-user-registration` | `/api/auth0/pre-registration` | ничего | `api.validation.error("invalid_payload", message)` | `api.validation.error("invalid_payload", "Регистрация сейчас недоступна, попробуйте позже.")` |
 | `cp-registration.js` | `post-user-registration` | `/api/auth0/registration` | ничего | ничего (решит `post-login`) | ничего (решит `post-login`) |
-| `cp-login.js` | `post-login` | `/api/auth0/login` | `api.accessToken.setCustomClaim("https://cp.malinina.ca/email", email)` | `api.access.deny(message)` | `api.access.deny("Вход сейчас недоступен, попробуйте позже.")` |
+| `cp-login.js` | `post-login`, интерактивный вход | `/api/auth0/login` | `api.accessToken.setCustomClaim("https://cp.malinina.ca/email", email)` | `api.access.deny(message)` | `api.access.deny("Вход сейчас недоступен, попробуйте позже.")` |
+
+`cp-login.js` при обновлении токена (`event.transaction?.protocol === 'oauth2-refresh-token'`) `cpbe` не вызывает и только кладёт claim email: это не вход.
 
 Перед вызовом каждый Action сравнивает `event.client?.client_id` с секретом Action `CPFE_LOCAL_CLIENT_ID`: совпало - `cpbe` не вызывается, Action ведёт себя как при 204 (`cp-login.js` кладёт claim email). Нет `event.client` - вызов идёт.
 
@@ -167,18 +173,20 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 
 1. Нормализация: `email.trim().toLowerCase()`. Все сравнения и запись - по нормализованному.
 2. Проверка email, по порядку, первая неудача - ответ:
-   1. формат (схема `z.email()` в request DTO) и длина <= 254, иначе `CUSTOMER.EMAIL_INVALID`;
+   1. простое правило (`Email`, VAL-3): без пробельных символов, ровно один `@`, непустая локальная часть, в домене есть `.` и нет пустых меток, длина <= 254 после п. 1; иначе `CUSTOMER.EMAIL_INVALID`. Полный формат проверяет Auth0; кириллица, IDN и punycode проходят;
    2. в `email_blocklist` есть `('address', email)` или `('domain', <часть после @>)` - `CUSTOMER.EMAIL_BLOCKED`; домен совпадает целиком, поддомены не покрываются;
-   3. есть `customer` с этим email в `active` и другим `auth0_user_id` (для `pre-registration` - любой `active`) - `CUSTOMER.EMAIL_TAKEN`.
-3. `pre-registration`, в одной транзакции: advisory-блокировка транзакции по email (`pg_advisory_xact_lock`), чтение строки `FOR UPDATE`, п. 2, затем новая строка `pending` или у существующей `pending` новые `created_at`, `updated_at`. Два вызова с одним email идут друг за другом: второй находит строку первого.
-4. Завершение (`registration`, `login`), в одной транзакции, с advisory-блокировкой и блокировкой строки по `auth0_user_id`, затем по `email`:
+   3. есть `customer` с этим email в `active` и другим `auth0_user_id` (для `pre-registration` - любой `active`) - `CUSTOMER.EMAIL_TAKEN`; исключение - `login` с `emailVerified = true`, а у держателя `email_verified = false`: держатель вытесняется (п. 10).
+3. `pre-registration`, в одной транзакции: advisory-блокировка транзакции по email (порядок блокировок - п. 9) (`pg_advisory_xact_lock`), чтение строки `FOR UPDATE`, п. 2, затем новая строка `pending` или у существующей `pending` новые `created_at`, `updated_at`. Два вызова с одним email идут друг за другом: второй находит строку первого.
+4. Завершение (`registration`, `login`), в одной транзакции, после блокировок п. 9 (аккаунт, затем email - пришедший и текущий у клиента), с блокировкой строк:
    1. есть `active` с этим `auth0_user_id` - завершать нечего;
    2. иначе есть `pending` с этим email - перевести в `active`: `auth0_user_id`, `activated_at = now()`; записать событие `registration` (если вызов - `login`, `eventId` события `registration` - новый uuid);
    3. иначе (соцвход, или `pending` истёк) - п. 2, затем `INSERT` сразу `active` и событие `registration`.
 5. `login`, после п. 4: если `customer.email` отличается от пришедшего - п. 2.3 для нового email (стоп-список не проверяется), затем обновить; `pending` с новым email удаляется в той же транзакции (его регистрация закончилась бы `CUSTOMER.EMAIL_TAKEN`); `email_verified` = пришедшему.
-6. `login`, в той же транзакции: удалить `customer_access_event` с `occurred_at < now() - interval '365 days'` и `customer` в `pending` с `created_at < now() - interval '24 hours'`; строку `pending`, заблокированную другой транзакцией, чистка пропускает (`SKIP LOCKED`) - её уберёт следующий вход.
-7. Идемпотентность: `event_id` уже есть - ответ 204, ни одна строка не меняется (проверка до п. 4).
+6. `login`, в той же транзакции: удалить `customer_access_event` с `occurred_at < now() - interval '365 days'` и `customer` в `pending` с `created_at < now() - interval '24 hours'`; за один вход - не больше 100 `pending`, самые старые первыми; строку `pending`, заблокированную другой транзакцией, чистка пропускает (`SKIP LOCKED`). Остаток уберут следующие входы: волна спам-регистраций не выводит вход за 2 с Action.
+7. Идемпотентность: `event_id` уже есть - ответ 204, ни одна строка не меняется (проверка до п. 4, под блокировкой `event_id`: два одновременных вызова с одним `event_id` - оба 204, одно событие).
 8. Отказ 422 не пишет ничего; 500 откатывает транзакцию целиком.
+9. Порядок блокировок транзакции (advisory, до чтения строк): `event_id`, затем `auth0_user_id`, затем все задействованные email по возрастанию; строки читаются `FOR UPDATE` только после; вытеснение (п. 10) идёт под той же блокировкой email. Один порядок у всех команд - два входа, меняющие email друг на друга, не ждут друг друга по кругу.
+10. Вытеснение, только `login`, до п. 4: email занят `active` клиентом другого `auth0_user_id` с `email_verified = false`, а вход несёт `emailVerified = true` - держатель удаляется в той же транзакции вместе со своими `customer_access_event` (`CUSTOMER.DELETED.STATE`, `CUSTOMER.DELETED.DISPLACED`), затем вход идёт как обычно (п. 4, 5). Держатель с подтверждённым email или вход без подтверждения - `CUSTOMER.EMAIL_TAKEN`. Следующий вход вытесненного: его `sub` клиента не имеет, email у подтверждённого - `CUSTOMER.EMAIL_TAKEN`. `registration` не вытесняет: `emailVerified` в нём нет.
 
 ## State machine
 
@@ -190,8 +198,9 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 | - | `active` | `registration` или `login` | нет `pending`, email прошёл п. 2 |
 | `pending` | удалён | `login` любого клиента | `created_at` старше 24 часов |
 | `pending` | удалён | `login` клиента, сменившего email на этот | у `active` клиента новый email из Auth0 (п. 5) |
+| `active` | удалён | `login` другого аккаунта с этим email, `emailVerified = true` | у клиента `email_verified = false` (п. 10) |
 
-`active` - конечное: эта спека его не удаляет.
+`active` удаляется только вытеснением (п. 10).
 
 ## Requirements
 
@@ -204,7 +213,7 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 ### Вход
 
 - Действие `post-login` MUST запретить вход, если `cpbe` не ответил 204 за 2 с.
-- `cpbe` MUST записать ровно одно событие `login` на каждый принятый вход.
+- `cpbe` MUST записать ровно одно событие `login` на каждый принятый интерактивный вход; обновление токена `cpbe` не вызывает.
 - `cpbe` MUST завершить клиента на входе, если `post-user-registration` не дошёл.
 - Access token MUST нести claim `https://cp.malinina.ca/email`, когда `cpfe` запрашивает audience `https://cp.malinina.ca/api`.
 
@@ -236,11 +245,13 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 - Два `pre-registration` с одним email одновременно - одна строка `pending` (advisory-блокировка по email, п. 3; UNIQUE `email`); Auth0 создаёт один аккаунт.
 - Пользователь бросил регистрацию после `pre-registration` - `pending` удаляется через 24 часа.
 - Email из `pending` внесли в стоп-список - завершение в п. 4.2 стоп-список не проверяет: email уже одобрен; следующая регистрация с ним - отказ.
-- Аккаунт по паролю и аккаунт Google с одним email - второй получает `CUSTOMER.EMAIL_TAKEN`, вход запрещён (связывание аккаунтов вне спеки).
+- Аккаунт по паролю и аккаунт Google с одним email - если email первого не подтверждён, а вход второго несёт подтверждённый, первый вытесняется (п. 10); иначе второй получает `CUSTOMER.EMAIL_TAKEN`, вход запрещён (связывание аккаунтов вне спеки).
 - Отклонённый соцвход - аккаунт в Auth0 остаётся, но не входит (ADR-031, минусы).
 - Сменился email в Auth0 - `login` обновляет `customer.email`, если новый не занят другим `active`; `pending` с этим email удаляется (п. 5).
 - `post-user-registration` пришёл после первого `login` - п. 4.1, 204; событие `registration` уже записано входом.
 - `userAgent` длиннее 512 - обрезается, не 400.
+- Два клиента с подтверждёнными email одновременно входят, меняя email друг на друга - блокировки в одном порядке (п. 9): оба получают `CUSTOMER.EMAIL_TAKEN`, ничего не меняется, 500 нет.
+- `cpbe` записал вход, а Action уже вышел по 2 с - Auth0 запрещает вход, а строка `login` и событие в outbox остаются (assumed: редкий случай медленного ответа; учёт тогда показывает вход, которого пользователь не получил).
 - Регистрация через `cpfe-local` - без `pending` и без проверки; если `post-user-registration` не несёт `event.client`, он вызывает `cpbe`, и клиент заводится по п. 4.3 с проверкой email; иначе - при первом входе через `cpfe-prod`.
 
 ## Trust boundaries
@@ -264,7 +275,8 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 
 - **Регистрация по паролю.** GIVEN email `a@x.io` нигде нет WHEN Auth0 вызывает `pre-registration` THEN 204 и `customer` `pending` с `a@x.io`; WHEN затем `registration` с `sub` `auth0|1` THEN 204, клиент `active` с `auth0|1`, одно событие `registration`.
 - **Sign up даёт две строки.** GIVEN новая регистрация по паролю WHEN проходят `pre-registration`, `registration`, `login` THEN у клиента события `registration` и `login`, по одному.
-- **Неверный формат.** GIVEN email `a@` WHEN `pre-registration` THEN 400 `VALIDATION`, строк нет.
+- **Неверный формат.** GIVEN email `a@`, `@b.c` или `a@b` WHEN `pre-registration` THEN 422 `CUSTOMER.EMAIL_INVALID` «Некорректный email.», строк нет; `a b@c.d` THEN 400 `VALIDATION`.
+- **Кириллица и punycode.** GIVEN email `иван@mail.ru`, `user@пример.рф` или `a@xn--e1afmkfd.xn--p1ai` WHEN `pre-registration` THEN 204, `customer` `pending`.
 - **Email занят.** GIVEN `active` клиент с `a@x.io` WHEN `pre-registration` с `A@X.io ` THEN 422 `CUSTOMER.EMAIL_TAKEN`, строк не добавлено.
 - **Стоп-список, домен.** GIVEN `('domain','spam.io')` WHEN `pre-registration` с `b@spam.io` THEN 422 `CUSTOMER.EMAIL_BLOCKED`; с `b@sub.spam.io` THEN 204.
 - **Стоп-список, адрес.** GIVEN `('address','c@x.io')` WHEN `pre-registration` с `c@x.io` THEN 422 `CUSTOMER.EMAIL_BLOCKED`.
@@ -272,10 +284,16 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 - **`post-user-registration` не дошёл.** GIVEN `pending` с `a@x.io`, `registration` не приходил WHEN `login` с `auth0|1` THEN 204, клиент `active`, события `registration` и `login`.
 - **Соцвход, новый.** GIVEN клиента с `g@x.io` нет WHEN `login` с `google-oauth2|7`, `g@x.io` THEN 204, клиент сразу `active`, события `registration` и `login`.
 - **Соцвход, стоп-список.** GIVEN `('domain','x.io')` и клиента нет WHEN `login` с `google-oauth2|7`, `g@x.io` THEN 422 `CUSTOMER.EMAIL_BLOCKED`, строк нет.
-- **Два аккаунта, один email.** GIVEN `active` с `a@x.io`, `auth0|1` WHEN `login` с `google-oauth2|7`, `a@x.io` THEN 422 `CUSTOMER.EMAIL_TAKEN`.
+- **Два аккаунта, один email.** GIVEN `active` с `a@x.io`, `auth0|1`, `email_verified = true` WHEN `login` с `google-oauth2|7`, `a@x.io` THEN 422 `CUSTOMER.EMAIL_TAKEN`.
+- **Вытеснение.** GIVEN `active` с `a@x.io`, `auth0|1`, `email_verified = false` и его события WHEN `login` с `google-oauth2|7`, `a@x.io`, `emailVerified = true` THEN 204, клиент `a@x.io` - с `google-oauth2|7`, прежний удалён вместе с событиями, в outbox `CUSTOMER.DELETED.STATE` и `CUSTOMER.DELETED.DISPLACED`.
+- **Вход без подтверждения не вытесняет.** GIVEN `active` с `a@x.io`, `auth0|1`, `email_verified = false` WHEN `login` с `google-oauth2|7`, `a@x.io`, `emailVerified = false` THEN 422 `CUSTOMER.EMAIL_TAKEN`, ничего не изменено.
+- **Вытесненный входит снова.** GIVEN `auth0|1` вытеснен WHEN `login` с `auth0|1`, `a@x.io` THEN 422 `CUSTOMER.EMAIL_TAKEN`.
 - **Повторный вход.** GIVEN `active` с `auth0|1` WHEN `login` THEN 204, одно новое событие `login`, `email_verified` из запроса.
 - **Смена email.** GIVEN `active` с `a@x.io`, `auth0|1` WHEN `login` с `auth0|1`, `n@x.io` THEN 204, `customer.email` = `n@x.io`.
 - **Идемпотентность.** GIVEN событие с `eventId` E принято WHEN тот же вызов с E ещё раз THEN 204, строк не добавлено, ничего не изменено.
+- **Одновременный повтор.** GIVEN `pending` с `a@x.io` WHEN два одинаковых вызова `registration` (или `login`) с `eventId` E одновременно THEN оба 204, одно событие с E.
+- **Обмен email.** GIVEN `active` `a@x.io` с `auth0|1` и `b@x.io` с `auth0|2`, оба с `email_verified = true` WHEN одновременно `login` `auth0|1` с `b@x.io` и `auth0|2` с `a@x.io` THEN оба 422 `CUSTOMER.EMAIL_TAKEN`, ничего не изменено, 500 нет.
+- **Обновление токена.** GIVEN `event.transaction.protocol` = `oauth2-refresh-token` WHEN срабатывает `post-login` THEN `cpbe` не вызван, в access token есть claim email.
 - **Без секрета.** GIVEN любой вебхук WHEN нет `Authorization` или секрет неверный THEN 401 `UNAUTHORIZED`, тело не разбирается, строк нет.
 - **Кривое тело.** GIVEN верный секрет WHEN тело без `eventId` и с лишним ключом THEN 400 `VALIDATION` с обеими ошибками, строк нет.
 - **`cpbe` недоступен при регистрации.** GIVEN `cpbe` не отвечает 2 с WHEN пользователь отправляет форму Sign up THEN Auth0 показывает «Регистрация сейчас недоступна, попробуйте позже.», аккаунт не создан.
@@ -284,6 +302,7 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 - **Email в токене.** GIVEN `cpfe` запрашивает audience `https://cp.malinina.ca/api` WHEN вход принят THEN в access token claim `https://cp.malinina.ca/email` равен email.
 - **Хранение 365 дней.** GIVEN события с `occurred_at` 366 и 364 дня назад WHEN принят любой `login` THEN первое удалено, второе осталось.
 - **Чистка `pending`.** GIVEN `pending` с `created_at` 25 и 23 часа назад WHEN принят любой `login` THEN первый удалён, второй остался.
+- **Чистка ограничена.** GIVEN 150 `pending` старше 24 часов WHEN принят `login` THEN удалены 100 самых старых, 50 остались; WHEN следующий `login` THEN удалены и они.
 - **Вход через `cpfe-local`.** GIVEN `event.client.client_id` равен `CPFE_LOCAL_CLIENT_ID` WHEN пользователь регистрируется или входит THEN `cpbe` не вызван, регистрация и вход проходят, в access token есть claim email.
 - **Первый вход в прод после `cpfe-local`.** GIVEN аккаунт `auth0|9`, `l@x.io` заведён через `cpfe-local`, клиента нет WHEN `login` через `cpfe-prod` THEN email проверен по п. 2, клиент `active`, события `registration` и `login`.
 - **Сбой базы.** GIVEN база падает посреди `login` WHEN вызов THEN 500, ни одна строка не изменена, вход запрещён.
