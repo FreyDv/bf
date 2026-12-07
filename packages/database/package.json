@@ -1,0 +1,43 @@
+{
+  "name": "@bf/database",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts"
+  },
+  "prettier": "@bf/config/prettier",
+  "dependencies": {
+    "@bf/db-utils": "workspace:*",
+    "@bf/kernel": "workspace:*",
+    "@nestjs/common": "12.3.2",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.1"
+  },
+  "devDependencies": {
+    "@bf/config": "workspace:*",
+    "@bf/test-db": "workspace:*",
+    "@nestjs/core": "12.3.2",
+    "@nestjs/testing": "12.3.2",
+    "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
+    "eslint": "10.14.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}
