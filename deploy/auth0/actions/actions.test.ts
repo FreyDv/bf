@@ -69,8 +69,9 @@ function fakeApi() {
   };
 }
 
-const event = (clientId?: string) => ({
+const event = (clientId?: string, protocol = 'oidc-basic-profile') => ({
   secrets: SECRETS,
+  transaction: { protocol },
   ...(clientId === undefined ? {} : { client: { client_id: clientId } }),
   user: { user_id: 'auth0|1', email: 'a@x.io', email_verified: true },
   connection: { name: 'Username-Password-Authentication' },
@@ -233,23 +234,17 @@ describe('cp-login', () => {
     });
   }
 
-  it('denies a login cpbe does not answer within 2 s', async () => {
-    // A cpbe that never answers: only the Action's own signal can end the wait, as a real fetch would.
-    const { fetch } = fakeFetch(unreachable);
-    const hanging: Fetch = (url, init) => {
-      void fetch(url, init).catch(() => undefined);
-      return new Promise((_, reject) =>
-        init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
-      );
-    };
+  it('on a token refresh only puts the email claim, without calling cpbe', async () => {
+    const { calls, fetch } = fakeFetch(unreachable);
     const { record, api } = fakeApi();
-    const started = Date.now();
 
-    await load('./cp-login.js', hanging)['onExecutePostLogin']!(event('prod-client'), api);
+    await load('./cp-login.js', fetch)['onExecutePostLogin']!(
+      event('prod-client', 'oauth2-refresh-token'),
+      api,
+    );
 
-    const waited = Date.now() - started;
-    assert.ok(waited >= 1900 && waited < 3000, `waited ${waited} ms`);
-    assert.deepEqual(record, [['access.deny', 'Вход сейчас недоступен, попробуйте позже.']]);
+    assert.equal(calls.length, 0);
+    assert.deepEqual(record, [['setCustomClaim', 'https://cp.malinina.ca/email', 'a@x.io']]);
   });
 
   it('lets cpfe-local in without cpbe, with the email claim', async () => {
@@ -257,5 +252,41 @@ describe('cp-login', () => {
 
     assert.equal(calls.length, 0);
     assert.deepEqual(record, [['setCustomClaim', 'https://cp.malinina.ca/email', 'a@x.io']]);
+  });
+});
+
+/** A cpbe that never answers: only the Action's own signal can end the wait, as a real fetch would. */
+const hanging: Fetch = (_url, init) =>
+  new Promise((_, reject) =>
+    init.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error)),
+  );
+
+/** Runs an Action against the hanging cpbe and returns how long it waited. */
+async function timed(file: string, handler: string, api?: unknown): Promise<number> {
+  const started = Date.now();
+  await load(file, hanging)[handler]!(event('prod-client'), api);
+  return Date.now() - started;
+}
+
+const assertTwoSeconds = (waited: number) =>
+  assert.ok(waited >= 1900 && waited < 3000, `waited ${waited} ms`);
+
+describe('the 2 s limit', () => {
+  it('cp-pre-registration refuses as unavailable after 2 s without an answer', async () => {
+    const { record, api } = fakeApi();
+    assertTwoSeconds(await timed('./cp-pre-registration.js', 'onExecutePreUserRegistration', api));
+    assert.deepEqual(record, [
+      ['validation.error', 'invalid_payload', 'Регистрация сейчас недоступна, попробуйте позже.'],
+    ]);
+  });
+
+  it('cp-registration gives up after 2 s without an answer and changes nothing', async () => {
+    assertTwoSeconds(await timed('./cp-registration.js', 'onExecutePostUserRegistration'));
+  });
+
+  it('cp-login denies the login after 2 s without an answer', async () => {
+    const { record, api } = fakeApi();
+    assertTwoSeconds(await timed('./cp-login.js', 'onExecutePostLogin', api));
+    assert.deepEqual(record, [['access.deny', 'Вход сейчас недоступен, попробуйте позже.']]);
   });
 });

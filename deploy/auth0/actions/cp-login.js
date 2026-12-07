@@ -1,4 +1,4 @@
-// Auth0 Action, trigger post-login, Node 22 (specs/customer-access, Actions). Records the login in cpbe, which also
+// Auth0 Action, trigger post-login, Node 22 (specs/customer-access, Actions). Records an interactive login in cpbe, which also
 // completes a customer whose registration call never arrived; only a 204 within 2 s lets the login through, and then
 // the access token carries the email. Secrets of the Action: CPBE_URL, CPBE_AUTH0_HOOK_SECRET, CPFE_LOCAL_CLIENT_ID.
 const TIMEOUT_MS = 2000;
@@ -32,7 +32,10 @@ exports.onExecutePostLogin = async (event, api) => {
   const local =
     event.client?.client_id !== undefined &&
     event.client.client_id === event.secrets.CPFE_LOCAL_CLIENT_ID;
-  if (!local) {
+  // A refresh of the token is not a login: only the claim, no record (owner 2026-12-07; an inactive customer's tokens
+  // are CPAUTH-1's).
+  const refresh = event.transaction?.protocol === 'oauth2-refresh-token';
+  if (!local && !refresh) {
     const { status, message } = await callCpbe(event, 'login', {
       eventId: crypto.randomUUID(),
       auth0UserId: event.user.user_id,
