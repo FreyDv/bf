@@ -9,10 +9,12 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
-    "start": "next start"
+    "start": "next start",
+    "secrets:seal": "node ../../scripts/seal-secret.ts"
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {
+    "@auth0/nextjs-auth0": "4.33.0",
     "@bf/contracts": "workspace:*",
     "@bf/next-config": "workspace:*",
     "@bf/next-csp": "workspace:*",

@@ -21,3 +21,7 @@ next-env.d.ts
 
 # Local settings of compose.yaml for a smaller machine (LOCAL-2)
 compose.override.yaml
+
+# State files the Auth0 MCP onboarding tool writes into the app it onboards (ADR-031)
+.auth0-mcp-state.json
+.auth0-mcp-writes.log
