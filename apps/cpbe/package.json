@@ -17,6 +17,8 @@
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {
+    "@bf/command-bus": "workspace:*",
+    "@bf/database": "workspace:*",
     "@bf/db-utils": "workspace:*",
     "@bf/kernel": "workspace:*",
     "@bf/migrate": "workspace:*",

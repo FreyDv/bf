@@ -33,6 +33,12 @@ importers:
 
   apps/cpbe:
     dependencies:
+      '@bf/command-bus':
+        specifier: workspace:*
+        version: link:../../packages/command-bus
+      '@bf/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@bf/db-utils':
         specifier: workspace:*
         version: link:../../packages/db-utils
