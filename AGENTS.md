@@ -59,7 +59,7 @@ Behavior = the [capability specs](specs/). Why = [ADR / BDR](docs/decision-recor
 | `packages/` | `config`, `contracts` (ADR-012), `kernel` (ADR-013), `query-filter` (ADR-014), `test-db` (ADR-015), `db-utils` (ADR-018); the backend shell `nest-bootstrap`, `logging` (ADR-016), `health` (ADR-026), `database`, `command-bus` (ADR-020), `migrate` (ADR-019) (ADR-008 item 7); the frontend shell `next-csp` (ADR-011), `next-health` (ADR-026), `next-config` (ADR-008 item 8) |
 | `database/schema/` | DDL of each persistence model with its `-- pair:`: `platform/`, `<backend>/` (R24, ADR-019) |
 | `compose.yaml`, `deploy/local/` | local environment (ADR-029) |
-| `deploy/` | `charts/app`, `apps/<app>`, `argocd/` Applications, `debezium/`, `nats-streams/`, `monitoring/`, `volumes/`, `sealed-secrets/` (ADR-026); `auth0/actions/` - the Auth0 Actions, deployed to the tenant by hand (ADR-031) |
+| `deploy/` | `charts/app`, `apps/<app>`, `argocd/` Applications, `debezium/`, `nats-streams/`, `monitoring/`, `volumes/`, `sealed-secrets/` (ADR-026); `auth0/actions/` - the Auth0 Actions, deployed to the tenant through the Auth0 MCP (ADR-031) |
 | `specs/` | capability specs and `capability-map.json` (R8-R11); empty until the first capability |
 | `docs/` | product, personas, architecture, principles, records, backlog, discovery, ideas, runbooks, standards: [docs/README.md](docs/README.md) |
 | `.claude/rules/` | always-loaded binding rules |

@@ -1,6 +1,6 @@
 // Auth0 Action, trigger pre-user-registration, Node 22 (specs/customer-access, Actions). Asks cpbe whether the email may
 // register before Auth0 creates the account; anything but 204 within 2 s refuses the sign-up. Secrets of the Action:
-// CPBE_URL, CPBE_AUTH0_HOOK_SECRET, CPFE_LOCAL_CLIENT_ID. Deployed by hand to the tenant; this file is the source.
+// CPBE_URL, CPBE_AUTH0_HOOK_SECRET, CPFE_LOCAL_CLIENT_ID. This file is the source; the tenant gets it through the Auth0 MCP.
 const TIMEOUT_MS = 2000;
 const UNAVAILABLE = 'Регистрация сейчас недоступна, попробуйте позже.';
 
