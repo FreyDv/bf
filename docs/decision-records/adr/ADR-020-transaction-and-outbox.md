@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-11-19 |
 | **Author** | владелец |
-| **Decided by** | владелец (2026-11-09; subject и таблица outbox - 2026-11-19) |
+| **Decided by** | владелец (2026-11-09; subject и таблица outbox - 2026-11-19; своя шина, пакеты `@bf/database` и `@bf/command-bus`, формат `schema_version` - 2026-12-06) |
 | **Tags** | architecture, transactions, events, outbox |
 
 ## Context
@@ -23,7 +23,7 @@
 ## Decision
 ### Порты и транзакция
 1. `TransactionManager` и `DomainEventRecorder` - порты application, реализации на `AsyncLocalStorage` (транзакция - Drizzle) в infrastructure (APP-12, DEP-4); в shared kernel - только контракты (ENF-4).
-2. Контекст создаёт middleware шины на каждую команду; query его не получает (APP-10). Команда внутри открытой транзакции - ошибка (APP-9).
+2. Контекст создаёт middleware шины на каждую команду; query его не получает (APP-10). Команда внутри открытой транзакции - ошибка (APP-9). Шина своя, без `@nestjs/cqrs` (владелец, 2026-12-06): `@bf/command-bus` - `CommandBus` с цепочкой middleware, `QueryBus` без неё, обработчики по декораторам, токены портов (`TRANSACTION_MANAGER`, `DOMAIN_EVENT_RECORDER`, `CLOCK`, `ID_GENERATOR`) и часы и id по умолчанию; реализации транзакции и Recorder - `@bf/database`, он зависит от шины, не наоборот (ADR-008 п. 7). Репозиторий получает токен `DATABASE` - только `executor` (транзакция команды или пул для query), сам пул наружу не выходит.
 3. `execute(fn)`: BEGIN; fn; in-process события (APP-13) до пустого буфера; `storeToPersistence()`; COMMIT.
 4. COMMIT только на `ok`; `Result.err` и exception - ROLLBACK, буфер выбрасывается (ERR-2, ERR-3). Отказ со следом - `ok` с исходом (ADR-031).
 5. Критичной команде реализация ставит `synchronous_commit = on` (ADR-018).
@@ -37,10 +37,10 @@
 9. Recorder пишет в `app.deo` (колонки - ADR-021) в транзакции команды; Debezium публикует в стрим продукта (`MAL`, `CP`, ADR-021) в порядке `seq`, тело - `payload`.
 10. Domain event уходит в NATS напрямую, версия - `schema_version`. **Отступление от DOM-IE1**, модуль - все; причина - Options.
 11. Subject `<AGGREGATE>.<LIFECYCLE>.<EVENT>`, верхний регистр: агрегат в единственном числе (`ORDER_ITEM`); `CREATED`, `UPDATED`, `DELETED`; `STATE` (сообщение состояния) или имя бизнес-события (`PLACED`).
-12. Токены без `.`, пробелов, `*`, `>`, составные через `_`. Бизнес-событие нового агрегата - `CREATED.<EVENT>`, удалённого - `DELETED.<EVENT>`, иначе `UPDATED`; `STATE` как бизнес-событие запрещён. Проверяют `record` и `CHECK` в базе.
+12. Токены без `.`, пробелов, `*`, `>`, составные через `_`. Бизнес-событие нового агрегата - `CREATED.<EVENT>`, удалённого - `DELETED.<EVENT>`, иначе `UPDATED`; `STATE` как бизнес-событие запрещён. Бизнес-событие поздней записи агрегата, созданного в этой же транзакции, - тоже `CREATED.<EVENT>`, как его сообщение состояния. Проверяют `record` и `CHECK` в базе.
 13. Подписки: `ORDER.UPDATED.*` - все обновления; `ORDER.UPDATED.STATE` - состояние; `ORDER.*.PLACED` - одно событие при любом lifecycle.
 14. At-least-once: NATS отбрасывает дубли по `Nats-Msg-Id` = `event_id`; консьюмер идемпотентен по `event_id`, устаревшее отбрасывает по `version`.
-15. Формат `schema_version` и мониторинг размера outbox - спека первой возможности.
+15. `schema_version` - целое число на subject, начиная с 1; растёт, только когда поле payload удалено, переименовано или сменило тип; новое поле версию не меняет (владелец, 2026-12-06). Мониторинг размера outbox - строка бэклога вместе с первой возможностью (владелец, 2026-12-06).
 
 ## Consequences
 - Плюс: один механизм на любую команду; откат и для бизнес-ошибки; событие не опережает коммит.
@@ -49,7 +49,8 @@
 
 ## Confirmation
 - `CHECK` формата subject (`packages/migrate/migrations/0000_outbox_and_heartbeat.sql`); `pnpm cdc:test:<backend>` - строка `deo` приходит на свой subject с `Nats-Msg-Id`.
-- Кода портов нет - ревью `ddd-review`. С кодом: откат не оставляет строк в `deo`, `change` попадает в `changed`, `record` отклоняет `STATE`.
+- `packages/database/src/infrastructure/drizzle-transaction-manager.e2e.test.ts` (Postgres, DDL `deo` из миграции платформы): `ok` пишет строку и outbox, `err` и exception не оставляют строк в `deo`, `change` попадает в `changed`, два сохранения - одно сообщение состояния, создание и правка - одна строка `CREATED` со всеми полями, две команды одновременно не видят друг друга, поздний continuation после COMMIT транзакции не видит, вложенная команда отклонена, `CHECK` subject; через `DatabaseModule` и `CommandBusModule`: события реакции доходят до `deo`, команда из реакции откатывает всю команду.
+- `packages/kernel/src/aggregate-root.test.ts`: `record` отклоняет `STATE` и не-токен, версия растёт раз на сохранение; `packages/command-bus/src/command-bus.module.test.ts`: реакции in-process в той же транзакции, `err` без реакций, query вне транзакции.
 
 ## Revisit when
 - Второй потребитель требует контракт, не равный форме агрегата (п. 10).

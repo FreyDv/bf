@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CommandBus, CommandMetadataFactory, QueryBus, TRANSACTION_MANAGER } from '@bf/command-bus';
+import { DATABASE } from '@bf/database';
 import { ShellModule } from './shell.module.js';
 import { configureApp } from './configure-app.js';
 
@@ -47,5 +49,15 @@ describe('ShellModule', () => {
     expect(response.status).toBe(404);
     // Express's own 404 page, or Nest's JSON: either way not a tRPC error.
     expect(await response.text()).not.toContain('"NOT_FOUND"');
+  });
+
+  // ADR-020: every business module finds the bus and the transaction ports in the shell; the pool is not opened until
+  // a command or a query uses it, so this test runs without a database.
+  it('provides the command bus, the query bus and the database ports', () => {
+    expect(app.get(CommandBus)).toBeInstanceOf(CommandBus);
+    expect(app.get(QueryBus)).toBeInstanceOf(QueryBus);
+    expect(app.get(CommandMetadataFactory)).toBeInstanceOf(CommandMetadataFactory);
+    expect(app.get(TRANSACTION_MANAGER)).toBeDefined();
+    expect(app.get(DATABASE)).toBeDefined();
   });
 });

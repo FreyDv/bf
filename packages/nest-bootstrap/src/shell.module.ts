@@ -1,5 +1,7 @@
 import { Logger, Module } from '@nestjs/common';
 import { TRPCModule } from 'nestjs-trpc';
+import { CommandBusModule } from '@bf/command-bus';
+import { DatabaseModule } from '@bf/database';
 import { HealthModule } from '@bf/health';
 import { LoggingModule } from '@bf/logging';
 import { API_PREFIX } from './configure-app.js';
@@ -13,6 +15,10 @@ import { API_PREFIX } from './configure-app.js';
   imports: [
     LoggingModule,
     HealthModule,
+    // The backend's own database, the command transaction and the outbox (ADR-018, ADR-020); the pool opens on first
+    // use, so the shell starts without DB_*.
+    DatabaseModule,
+    CommandBusModule,
     TRPCModule.forRoot({ basePath: `/${API_PREFIX}/trpc`, logger: new Logger() }),
   ],
 })

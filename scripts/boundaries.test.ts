@@ -144,6 +144,19 @@ const files: Record<string, string> = {
   ...shellPackage('logging'),
   ...shellPackage('health'),
   ...shellPackage('migrate'),
+  ...shellPackage('database'),
+  ...shellPackage('command-bus'),
+  'packages/database/src/database.module.ts':
+    "import { ok } from '@bf/command-bus';\nimport { ok as logging } from '@bf/logging';\nexport const a = [ok, logging];",
+  'packages/database/src/bad-app-import.ts':
+    "import { app } from '../../../apps/malbe/src/app.module.js';\nexport const a = app;",
+  'packages/command-bus/src/index.ts': 'export const ok = 1;',
+  'packages/database/src/bad-command-bus-internals.ts':
+    "import { ok } from '../../command-bus/src/index.js';\nexport const a = ok;",
+  'packages/migrate/src/bad-database.ts':
+    "import { ok } from '@bf/database';\nexport const a = ok;",
+  [`${S}/orders/domain/bad-command-bus.ts`]:
+    "import { ok } from '@bf/command-bus';\nexport const a = ok;",
   [`${S}/main.ts`]: "import { ok } from '@bf/nest-bootstrap';\nexport const a = ok;",
   'apps/malbe/scripts/migrate.ts': "import { ok } from '@bf/migrate';\nexport const a = ok;",
   'packages/nest-bootstrap/src/shell.module.ts':
@@ -700,6 +713,14 @@ const expected: Array<[rule: string, from: string]> = [
   ['shell-packages-only-through-entry-points', 'packages/contracts/src/bad-shell-internals.ts'],
   ['shell-packages-only-through-entry-points', 'packages/nest-bootstrap/src/bad-shell-dist.ts'],
   ['shell-packages-no-apps', 'packages/logging/src/bad-app-import.ts'],
+  ['shell-packages-no-apps', 'packages/database/src/bad-app-import.ts'],
+  [
+    'shell-packages-only-through-entry-points',
+    'packages/database/src/bad-command-bus-internals.ts',
+  ],
+  ['migrate-plain-node', 'packages/migrate/src/bad-database.ts'],
+  ['domain-no-shell-packages', `${S}/orders/domain/bad-command-bus.ts`],
+  ['domain-packages-only-kernel', `${S}/orders/domain/bad-command-bus.ts`],
   ['migrate-plain-node', 'packages/migrate/src/bad-nestjs.ts'],
   ['migrate-plain-node', 'packages/migrate/src/bad-nestjs-trpc.ts'],
   ['migrate-plain-node', 'packages/migrate/src/bad-logging.ts'],
@@ -888,6 +909,8 @@ describe('dependency-cruiser boundaries', () => {
         'nest-bootstrap',
         'logging',
         'health',
+        'database',
+        'command-bus',
         'migrate',
         'next-csp',
         'next-health',
