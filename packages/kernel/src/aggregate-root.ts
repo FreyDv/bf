@@ -96,8 +96,18 @@ export abstract class AggregateRoot<Props extends object> {
     return this.#deleted;
   }
 
-  /** Events of the change since the last pull; empty when nothing happened. Advances `version` by one otherwise. */
+  /**
+   * The invariants of the whole aggregate, checked before every save (DOM-E3): `pullEvents` calls it first, so an
+   * invalid aggregate never reaches the repository's write. Throws on a violation (a bug, VAL-1); no-op by default.
+   */
+  protected validate(): void {}
+
+  /**
+   * Events of the change since the last pull; empty when nothing happened. Advances `version` by one otherwise. The
+   * repository calls it once per save, before it writes, so `validate` guards the write.
+   */
   pullEvents(): AggregateEvent[] {
+    this.validate();
     const stateChanged = this.#created || this.#deleted || this.#changed.size > 0;
     if (!stateChanged && this.#events.length === 0) return [];
 

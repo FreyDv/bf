@@ -68,37 +68,45 @@ const stateKey = (event: AggregateEvent): string => `${event.aggregateType}/${ev
 
 /**
  * One state message per aggregate per transaction (ADR-020 item 7): when an aggregate was saved twice, its state
- * messages merge into the last one - the latest state and version, every changed field, `CREATED` if the transaction
- * created it, `DELETED` if it deleted it. The merged message keeps the place of the last one, so no business event of a
- * later version precedes a state message of an earlier one. Business events pass unchanged.
+ * messages merge into the last one - the latest state and version, every field any save changed, `CREATED` if the
+ * transaction created it, `DELETED` if it deleted it. The merged message keeps the place of the last one, so no business
+ * event of a later version precedes a state message of an earlier one. A business event of a later save of an aggregate
+ * the transaction created is `CREATED.<EVENT>` like its state message (ADR-020 item 12); otherwise business events pass
+ * unchanged.
  */
 export function oneStateMessagePerAggregate(events: readonly DomainEvent[]): DomainEvent[] {
   const lastIndex = new Map<string, number>();
+  const created = new Set<string>();
   events.forEach((event, index) => {
+    if (event.lifecycle === 'CREATED') created.add(stateKey(event));
     if (event.name === STATE) lastIndex.set(stateKey(event), index);
   });
 
-  const merged = new Map<string, { created: boolean; changed: Set<string> }>();
+  const changed = new Map<string, Set<string>>();
   const out: DomainEvent[] = [];
   events.forEach((event, index) => {
+    const key = stateKey(event);
     if (event.name !== STATE) {
-      out.push(event);
+      out.push(
+        event.lifecycle === 'UPDATED' && created.has(key) ? relabel(event, 'CREATED') : event,
+      );
       return;
     }
-    const key = stateKey(event);
-    const acc = merged.get(key) ?? { created: false, changed: new Set<string>() };
-    merged.set(key, acc);
-    acc.created ||= event.lifecycle === 'CREATED';
-    for (const field of (event.payload['changed'] as readonly string[] | undefined) ?? [])
-      acc.changed.add(field);
+    const fields = changed.get(key) ?? new Set<string>();
+    changed.set(key, fields);
+    for (const field of (event.payload['changed'] as readonly string[] | undefined) ?? []) {
+      fields.add(field);
+    }
     if (index !== lastIndex.get(key)) return;
 
     const lifecycle: Lifecycle =
-      event.lifecycle === 'DELETED' ? 'DELETED' : acc.created ? 'CREATED' : 'UPDATED';
-    const changed =
-      lifecycle === 'CREATED' ? (event.payload['changed'] as readonly string[]) : [...acc.changed];
-    const last = { ...event, lifecycle, payload: { ...event.payload, changed } };
-    out.push({ ...last, subject: subjectOf(last) });
+      event.lifecycle === 'DELETED' ? 'DELETED' : created.has(key) ? 'CREATED' : 'UPDATED';
+    out.push(relabel({ ...event, payload: { ...event.payload, changed: [...fields] } }, lifecycle));
   });
   return out;
+}
+
+function relabel(event: DomainEvent, lifecycle: Lifecycle): DomainEvent {
+  const next = { ...event, lifecycle };
+  return { ...next, subject: subjectOf(next) };
 }

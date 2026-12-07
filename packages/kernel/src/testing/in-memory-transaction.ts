@@ -11,15 +11,19 @@ import type { IdGenerator } from '../id-generator.port.js';
 import type { Result } from '../result.js';
 import type { TransactionManager } from '../transaction-manager.port.js';
 
+interface Frame {
+  readonly metadata: CommandMetadata;
+  readonly buffer: DomainEvent[];
+  published: number;
+}
+
 /**
- * The in-memory double of the DomainEventRecorder port (TST-5). It records only inside a transaction of
- * InMemoryTransactionManager, like the real one; `committed` is what the outbox would hold.
+ * The in-memory double of the DomainEventRecorder port (TST-5). It records only inside a transaction of the
+ * InMemoryTransactionManager it is given to, like the real one; `committed` is what the outbox would hold.
  */
 export class InMemoryDomainEventRecorder implements DomainEventRecorder {
   readonly committed: DomainEvent[] = [];
-  #buffer: DomainEvent[] | null = null;
-  #published = 0;
-  #metadata: CommandMetadata | null = null;
+  #frame: Frame | null = null;
 
   constructor(
     private readonly ids: IdGenerator,
@@ -27,54 +31,53 @@ export class InMemoryDomainEventRecorder implements DomainEventRecorder {
   ) {}
 
   record(events: readonly AggregateEvent[]): void {
-    if (this.#buffer === null || this.#metadata === null) {
-      throw new Error('events are recorded only inside a transaction (ADR-020)');
-    }
-    const metadata = this.#metadata;
+    const frame = this.#frame;
+    if (frame === null) throw new Error('events are recorded only inside a transaction (ADR-020)');
     for (const event of events) {
-      this.#buffer.push(
+      frame.buffer.push(
         toDomainEvent(event, {
           eventId: this.ids.next(),
           occurredAt: this.clock.now(),
-          correlationId: metadata.correlationId,
-          causationId: metadata.commandId,
-          userId: metadata.userId,
+          correlationId: frame.metadata.correlationId,
+          causationId: frame.metadata.commandId,
+          userId: frame.metadata.userId,
         }),
       );
     }
   }
 
   takeUnpublished(): readonly DomainEvent[] {
-    if (this.#buffer === null) return [];
-    const events = this.#buffer.slice(this.#published);
-    this.#published = this.#buffer.length;
+    const frame = this.#frame;
+    if (frame === null) return [];
+    const events = frame.buffer.slice(frame.published);
+    frame.published = frame.buffer.length;
     return events;
   }
 
+  /** Called by the InMemoryTransactionManager; not for tests. */
   begin(metadata: CommandMetadata): void {
-    this.#buffer = [];
-    this.#published = 0;
-    this.#metadata = metadata;
+    this.#frame = { metadata, buffer: [], published: 0 };
   }
 
+  /** Called by the InMemoryTransactionManager on COMMIT; not for tests. */
   commit(): void {
-    this.committed.push(...oneStateMessagePerAggregate(this.#buffer ?? []));
-    this.end();
+    this.committed.push(...oneStateMessagePerAggregate(this.#frame?.buffer ?? []));
+    this.#frame = null;
   }
 
+  /** Called by the InMemoryTransactionManager on ROLLBACK; not for tests. */
   rollback(): void {
-    this.end();
-  }
-
-  private end(): void {
-    this.#buffer = null;
-    this.#metadata = null;
+    this.#frame = null;
   }
 }
 
 /**
  * The in-memory double of the TransactionManager port (TST-5): the same contract as the Drizzle one - commit on `ok`,
- * roll back on `err` or an exception, refuse a nested command - without a database.
+ * roll back on `err` or an exception, refuse a command inside another (APP-9) - without a database.
+ *
+ * Limitation: one command at a time. The real manager keeps a transaction per async context (AsyncLocalStorage); the
+ * kernel compiles without Node's types (`types: []`, ADR-013 item 8), so this double cannot, and refuses a second
+ * command while one is open, whether nested or concurrent. Concurrency is covered by the e2e tests of @bf/database.
  */
 export class InMemoryTransactionManager implements TransactionManager {
   commits = 0;
@@ -87,8 +90,11 @@ export class InMemoryTransactionManager implements TransactionManager {
     work: () => Promise<Result<T, E>>,
     metadata: CommandMetadata,
   ): Promise<Result<T, E>> {
-    if (this.#open)
-      throw new Error('APP-9: a command cannot run inside the transaction of another');
+    if (this.#open) {
+      throw new Error(
+        'APP-9: a command cannot run inside the transaction of another (this double also runs one command at a time)',
+      );
+    }
     this.#open = true;
     this.recorder?.begin(metadata);
     try {

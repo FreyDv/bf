@@ -82,4 +82,42 @@ describe('InMemoryTransactionManager with InMemoryDomainEventRecorder', () => {
       return Promise.resolve(ok(undefined));
     }, metadata);
   });
+
+  it('runs one command at a time: a second, concurrent command is refused (documented limitation)', async () => {
+    const { tm } = setup();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = tm.execute(async () => {
+      await gate;
+      return ok(1);
+    }, metadata);
+
+    await expect(tm.execute(() => Promise.resolve(ok(2)), metadata)).rejects.toThrow(
+      /one command at a time/,
+    );
+    release();
+    expect((await first).isOk()).toBe(true);
+  });
+
+  it('closes the transaction for a continuation that outlives its command', async () => {
+    const { recorder, tm } = setup();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let late: Promise<{ isOk(): boolean }> | undefined;
+    await tm.execute(() => {
+      late = gate.then(() => {
+        expect(() => recorder.record([event])).toThrow(/inside a transaction/);
+        return tm.execute(() => Promise.resolve(ok(2)), metadata);
+      });
+      return Promise.resolve(ok(undefined));
+    }, metadata);
+    release();
+
+    expect((await late!).isOk()).toBe(true);
+    expect(tm.commits).toBe(2);
+  });
 });

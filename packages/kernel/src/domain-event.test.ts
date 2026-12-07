@@ -53,12 +53,13 @@ describe('oneStateMessagePerAggregate', () => {
     expect(out[1]?.payload).toMatchObject({ version: 3, changed: ['x', 'y'], state: { v: 3 } });
   });
 
-  it('keeps CREATED for an aggregate created in the transaction, and DELETED wins', () => {
+  it('keeps CREATED for an aggregate created in the transaction, with every field of every save, and DELETED wins', () => {
     const created = oneStateMessagePerAggregate([
       toDomainEvent(state('a', 'CREATED', 1, ['x', 'y']), stamp(1)),
       toDomainEvent(state('a', 'UPDATED', 2, ['x']), stamp(2)),
     ]);
     expect(created.map((e) => e.subject)).toEqual(['ORDER.CREATED.STATE']);
+    expect(created[0]?.payload).toMatchObject({ version: 2, changed: ['x', 'y'] });
 
     const deleted = oneStateMessagePerAggregate([
       toDomainEvent(state('a', 'CREATED', 1, ['x']), stamp(1)),
@@ -73,5 +74,20 @@ describe('oneStateMessagePerAggregate', () => {
       toDomainEvent(state('b', 'UPDATED', 7, ['y']), stamp(2)),
     ]);
     expect(out).toHaveLength(2);
+  });
+
+  it('labels a business event of a later save of a created aggregate CREATED, like its state message (ADR-020 item 12)', () => {
+    const out = oneStateMessagePerAggregate([
+      toDomainEvent(state('a', 'CREATED', 1, ['x']), stamp(1)),
+      toDomainEvent(business('a', 2), stamp(2)),
+      toDomainEvent(state('a', 'UPDATED', 2, ['x']), stamp(3)),
+      toDomainEvent(business('b', 5), stamp(4)),
+    ]);
+    expect(out.map((e) => e.subject)).toEqual([
+      'ORDER.CREATED.PAID',
+      'ORDER.CREATED.STATE',
+      'ORDER.UPDATED.PAID',
+    ]);
+    expect(out[0]?.lifecycle).toBe('CREATED');
   });
 });

@@ -35,6 +35,10 @@ class Order extends AggregateRoot<OrderProps> {
     this.markDeleted();
   }
 
+  protected override validate(): void {
+    if (this.props.total < 0) throw new Error('an order total is never negative');
+  }
+
   recordRaw(name: string, schemaVersion?: number): void {
     this.record(name, {}, schemaVersion);
   }
@@ -136,5 +140,15 @@ describe('AggregateRoot', () => {
 
   it('refuses an aggregate type that is not an upper-case token', () => {
     expect(() => new BadType().pullEvents()).toThrow(/aggregate type/);
+  });
+
+  it('runs validate() before the events of a save are pulled; an invalid aggregate yields nothing (DOM-E3)', () => {
+    const order = Order.restore('o-1', { status: 'placed', total: 5 }, 3);
+    order.setTotal(-1);
+
+    expect(() => order.pullEvents()).toThrow('never negative');
+    expect(order.version).toBe(3);
+    order.setTotal(7);
+    expect(order.pullEvents().map((e) => e.name)).toEqual(['STATE']);
   });
 });
