@@ -61,7 +61,7 @@ const PUBLIC_IMPORTS = [PUBLIC, TOOLKIT_CORE, FILTER_SPEC_IMPORT_TARGETS.source]
 
 // ADR-008 item 7: the app shell of the backends, one package per topic. A backend imports each through its package entry
 // only. The patterns read the package name as well as the path, so a rule holds before the package is built.
-const SHELL = '(?:nest-bootstrap|logging|health|migrate)';
+const SHELL = '(?:nest-bootstrap|logging|health|database|command-bus|migrate)';
 const SHELL_PACKAGE = `^packages/${SHELL}/`;
 const SHELL_NAME = `^@bf/${SHELL}(/|$)`;
 const SHELL_ENTRY = `^packages/${SHELL}/dist/index\\.(js|d\\.ts)$`;
@@ -477,8 +477,8 @@ export default {
         path: [
           '(^|/)node_modules/(@nestjs/|nestjs-[^/]+/|reflect-metadata/)',
           '^(@nestjs/|nestjs-|reflect-metadata$)',
-          '^packages/(?:nest-bootstrap|logging|health)/',
-          '^@bf/(?:nest-bootstrap|logging|health)(/|$)',
+          '^packages/(?:nest-bootstrap|logging|health|database|command-bus)/',
+          '^@bf/(?:nest-bootstrap|logging|health|database|command-bus)(/|$)',
         ],
       },
     },
