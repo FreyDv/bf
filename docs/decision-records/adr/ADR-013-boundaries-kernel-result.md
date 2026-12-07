@@ -35,7 +35,7 @@
 6. Из `domain/` любого приложения, тесты включительно, в `packages/` - только `packages/kernel/` (`domain-packages-only-kernel`); по пути, поэтому и по имени, и относительным путём.
 
 ### Shared kernel и Result
-7. Shared kernel - `packages/kernel` (`@bf/kernel`), собран в `dist`; состав по ENF-4, сейчас `Result`, `Ok`, `Err`, `ok`, `err`, порты `Logger` и `RequestContext` (ADR-016); `AggregateRoot`, `AggregateEvent`, `DomainEvent`, `Command`, `Query`, интерфейсы обработчиков, порты `TransactionManager`, `DomainEventRecorder`, `Clock`, `IdGenerator` (ADR-020); `@bf/kernel/testing` - двойники портов в памяти (TST-5).
+7. Shared kernel - `packages/kernel` (`@bf/kernel`), собран в `dist`; состав по ENF-4, сейчас `Result`, `Ok`, `Err`, `ok`, `err`, порты `Logger` и `RequestContext` (ADR-016); `AggregateRoot`, `AggregateEvent`, `DomainEvent`, `Command`, `Query`, интерфейсы обработчиков, порты `TransactionManager`, `DomainEventRecorder`, `Clock`, `IdGenerator` (ADR-020); `@bf/kernel/testing` - двойники портов в памяти (TST-5); двойник транзакции ведёт одну команду за раз, потому что kernel собирается без типов Node (`types: []`).
 8. Kernel импортирует из npm только `neverthrow` (тесты - ещё `vitest`), из workspace ничего: `kernel-is-domain-free`, `kernel-npm-only-neverthrow`, `kernel-tests-only-neverthrow-and-vitest`; новая библиотека - новая запись.
 9. Бизнес-исход - `Result` из neverthrow 8.2.0 (ERR-2); технические ошибки бросаются (ERR-3).
 10. `domain/` берёт `Result` только из `@bf/kernel`, никогда из `neverthrow`; kernel - единственный пакет с зависимостью `neverthrow`; исключения из `dep-3` для kernel нет.

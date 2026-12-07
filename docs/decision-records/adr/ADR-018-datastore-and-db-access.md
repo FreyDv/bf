@@ -38,7 +38,7 @@
 4. Базы `mal` (`malbe`) и `cp` (`cpbe`), в каждой схема `app` - владелец `doadmin`; backend ходит только в свою базу; `defaultdb` - только база подключения `postgres_exporter` (ADR-017 п. 14), данных в ней нет. Локально `mal_dev`, `mal_test`, `cp_dev`, `cp_test` (ADR-029): разница только в `DB_NAME`. Базы создаёт владелец (red flag 1; `doctl databases db create`), схему `app` - раннер миграций (ADR-019 п. 4).
 5. Ни `GRANT`, ни `SET ROLE`, ни прав по умолчанию.
 6. Пароль выдаёт DO; он запечатан в `malbe-secrets`, `cpbe-secrets`, `debezium-mal`, `debezium-cp` и `bfdb-monitoring` (ADR-028). Ротация - сброс в DO, перезапечатать все пять, выкатить (runbook).
-7. Пулов DO нет, `max_connections=100`; `CONNECTION LIMIT` не задаётся.
+7. Пулов DO нет, `max_connections=100`; `CONNECTION LIMIT` не задаётся. Пул backend (`@bf/database`): `max` 5 на под, `idleTimeoutMillis` 30 000 - сотню делят оба backend с репликами, Job миграций, Debezium и экспортер; ошибка простаивающего клиента пишется в лог (ADR-016), процесс живёт (агент, 2026-12-07; владелец подтверждает).
 
 ### SSL
 8. Production: `verify-full` по CA DO, приватный хост `private-bfdb-...` в VPC (сертификат его покрывает). Режим ниже - запуск запрещён; страж при старте - DBSEC-8. Локально и в CI SSL нет.
