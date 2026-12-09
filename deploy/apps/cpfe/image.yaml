@@ -1,4 +1,4 @@
 # Written by the tag job of the ci workflow after every publish (bf-tag-bot, ADR-026); never edit by hand except to
 # roll back (docs/runbooks/argocd.md). The tag is the commit SHA of the published image.
 image:
-  tag: 97d7e45b486010662d4bc515c59c5c24991775ba
+  tag: e587fb5df337e7de346c42e49ae9e6fd8ccdf058
