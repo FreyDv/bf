@@ -8,5 +8,10 @@
     "apps/cpbe/src/customer/**",
     "database/schema/cpbe/customer*",
     "deploy/auth0/actions/**"
+  ],
+  "spot-lifecycle": [
+    "apps/cpbe/src/spot/**",
+    "database/schema/cpbe/spot*",
+    "apps/cpfe/app/spot/*/**"
   ]
 }

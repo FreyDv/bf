@@ -64,6 +64,12 @@ which as `scope`.
 <!-- The table is parsed by position, six cells per row. Add columns to the right if you
      need them; do not reorder these. `-` means not applicable, never "I did not fill it in". -->
 
+For Spot on 2026-12-15, the owner confirmed the attached proposal and BF records as
+`discover.materials` and confirmed `discover.decisions` individually. See the
+[discovery entry](discovery/spot-lifecycle/2026-12-15-owner-proposal.md),
+[BDR-003](decision-records/bdr/BDR-003-spot-identity.md) and
+[clarifications](../specs/spot-lifecycle/spec.md#clarifications).
+
 ## Questions this run asked that no point declares
 
 The declared points are a floor, not a ceiling. They are the questions that can be
