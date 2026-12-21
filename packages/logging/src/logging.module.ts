@@ -9,7 +9,7 @@ import {
   stdoutDestination,
 } from './infrastructure/pino-logger.adapter.js';
 import { AsyncLocalRequestContext } from './infrastructure/request-context.adapter.js';
-import { LOGGER, REQUEST_CONTEXT } from './logging.tokens.js';
+import { ACTOR_BINDING, LOGGER, REQUEST_CONTEXT } from './logging.tokens.js';
 
 // The pino instance and what it reads, in a module of their own: nestjs-pino is configured from the same instance the
 // Logger port writes through, so one process has one level, one destination and one set of redacted names.
@@ -49,7 +49,8 @@ class LoggingCoreModule {}
       useFactory: (logger: PinoLogger) => new PinoLoggerAdapter(logger),
     },
     { provide: REQUEST_CONTEXT, useExisting: AsyncLocalRequestContext },
+    { provide: ACTOR_BINDING, useExisting: AsyncLocalRequestContext },
   ],
-  exports: [LOGGER, REQUEST_CONTEXT],
+  exports: [LOGGER, REQUEST_CONTEXT, ACTOR_BINDING],
 })
 export class LoggingModule {}

@@ -12,7 +12,9 @@ describe('ShellModule', () => {
   let origin: string;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [ShellModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [ShellModule.forRoot()],
+    }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.listen(0, '127.0.0.1');
