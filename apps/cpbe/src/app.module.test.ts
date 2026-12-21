@@ -34,4 +34,16 @@ describe('AppModule', () => {
     const body = (await response.json()) as { error?: { data?: { code?: string } } };
     expect(body.error?.data?.code).toBe('NOT_FOUND');
   });
+
+  it('serves spot: a guest, or a token that proves nobody, gets UNAUTHORIZED (ADR-031 item 31)', async () => {
+    const input = encodeURIComponent(
+      JSON.stringify({ spotId: '00000000-0000-4000-8000-000000000001' }),
+    );
+    for (const headers of [{}, { authorization: 'Bearer not-a-jwt' }]) {
+      const response = await fetch(`${origin}/api/trpc/spot.get?input=${input}`, { headers });
+      expect(response.status).toBe(401);
+      const body = (await response.json()) as { error?: { data?: { code?: string } } };
+      expect(body.error?.data?.code).toBe('UNAUTHORIZED');
+    }
+  });
 });

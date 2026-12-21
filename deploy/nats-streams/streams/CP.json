@@ -1,6 +1,6 @@
 {
   "name": "CP",
-  "subjects": ["CUSTOMER.>"],
+  "subjects": ["CUSTOMER.>", "SPOT.>"],
   "retention": "limits",
   "storage": "file",
   "num_replicas": 1,

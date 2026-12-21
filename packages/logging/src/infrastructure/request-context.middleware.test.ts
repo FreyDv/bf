@@ -66,6 +66,18 @@ describe('requestContextMiddleware', () => {
     });
   });
 
+  it('binds a verified actor to the current request only (ADR-031 item 31)', () => {
+    const context = new AsyncLocalRequestContext();
+    const req = { headers: {} } as unknown as IncomingMessage;
+    const res = { setHeader: () => undefined } as unknown as ServerResponse;
+    context.bindActor('outside', 'auth0');
+    requestContextMiddleware(context)(req, res, () => {
+      context.bindActor('c-1', 'auth0');
+      expect([context.actorId, context.actorSource]).toEqual(['c-1', 'auth0']);
+    });
+    expect(context.actorId).toBeNull();
+  });
+
   it('replaces an invalid incoming id with a generated one and echoes that', () => {
     const { headers, seen } = run('not-a-uuid');
 

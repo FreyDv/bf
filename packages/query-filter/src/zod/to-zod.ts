@@ -4,6 +4,7 @@ import {
   type FilterLimits,
   type FilterOf,
   type FilterSpec,
+  MAX_CONTAINS_LENGTH,
   type Operator,
   checkLimits,
   describeViolation,
@@ -40,6 +41,12 @@ const condition = (field: ValueField): z.ZodType => {
       case 'nisnull':
         // Strict and without `value`: a value on isnull is a validation error (QRY-5).
         return z.strictObject({ operator: operatorKey });
+      case 'contains':
+        // A literal, not a pattern: the server escapes it (QRY-21). An empty one would match every non-NULL row.
+        return z.strictObject({
+          operator: operatorKey,
+          value: z.string().min(1).max(MAX_CONTAINS_LENGTH),
+        });
       default:
         return z.strictObject({ operator: operatorKey, value });
     }

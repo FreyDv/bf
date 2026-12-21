@@ -4,6 +4,22 @@
 image:
   repository: ghcr.io/freydv/bf-cpbe
 
+# Who a tRPC call comes from (ADR-031 item 31): the tenant and the identifier of its API `cpbe`, the audience cpfe asks
+# for (apps/cpfe/lib/auth0.ts). Not secrets; cpbe does not start without them.
+env:
+  AUTH0_DOMAIN: malinina.ca.auth0.com
+  AUTH0_AUDIENCE: https://cp.malinina.ca/api
+  # The administrator of the plates: the owner's customer (Google sign-in), confirmed by the owner 2026-12-20
+  # (specs/spot-lifecycle, Trust boundaries). A customer id, not a secret.
+  SPOT_ADMIN_CUSTOMER_ID: fd211ba8-0bb5-4aa3-ae79-7b4539a497cd
+
+# The server of cpfe calls cpbe inside the cluster, past Traefik (apps/cpfe/lib/cpbe.ts, ADR-031 item 31).
+networkPolicy:
+  allowFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: cpfe
+
 # Backend on /api of cp.malinina.ca, the host of cpfe; Traefik does not strip the prefix, the app serves it (ADR-027).
 ingress:
   enabled: true

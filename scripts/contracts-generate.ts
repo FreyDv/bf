@@ -2,7 +2,7 @@
 // imports (ADR-012): malbe for malfe, cpbe for cpfe (scripts/lib/backend-contract-files.ts).
 // `--check` writes nothing and fails when a committed file differs from what the routers produce.
 import { execFileSync } from 'node:child_process';
-import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { BACKENDS } from './lib/backend-contract-files.ts';
 
@@ -16,6 +16,17 @@ const t = initTRPC.create();
 const appRouter = t.router({});
 
 export type AppRouter = typeof appRouter;
+`;
+
+// The generator reads `TRPCModule.forRoot()` from a module of the backend and looks for routers below that module's
+// folder. The call lives in ShellModule of @bf/nest-bootstrap (ADR-008 item 7), outside every backend, so a stand-in
+// entry is written into the backend's src/ for the run and removed after it. It carries no options: the generated
+// file needs none of them (no transformer, the context is typed by each procedure).
+const ENTRY = `import { Module } from '@nestjs/common';
+import { TRPCModule } from 'nestjs-trpc';
+
+@Module({ imports: [TRPCModule.forRoot({})] })
+export class ContractsGenerateEntry {}
 `;
 
 const read = (file: string) => {
@@ -41,17 +52,25 @@ for (const backend of BACKENDS) {
     mkdirSync(dirname(outFile), { recursive: true });
     writeFileSync(outFile, EMPTY);
   } else {
-    run('pnpm', [
-      '--filter',
-      `@bf/${backend}`,
-      'exec',
-      'nestjs-trpc',
-      'generate',
-      '-o',
-      outDir,
-      '--import-extension',
-      'js',
-    ]);
+    const entry = resolve(root, `apps/${backend}/src/contracts-generate.entry.ts`);
+    writeFileSync(entry, ENTRY);
+    try {
+      run('pnpm', [
+        '--filter',
+        `@bf/${backend}`,
+        'exec',
+        'nestjs-trpc',
+        'generate',
+        '-e',
+        entry,
+        '-o',
+        outDir,
+        '--import-extension',
+        'js',
+      ]);
+    } finally {
+      rmSync(entry, { force: true });
+    }
     // The generator always imports `z`, but leaves it unused when every schema is imported; the
     // frontend compiles this file under `noUnusedLocals`.
     const generated = read(outFile);

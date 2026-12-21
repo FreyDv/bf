@@ -42,6 +42,11 @@ const files: Record<string, string> = {
   [`${S}/orders/commands/place/place.command.ts`]: 'export const command = 1;',
   [`${S}/orders/commands/place/place.router.ts`]:
     "import { command } from './place.command.js';\nexport const router = command;",
+  // QRY-9: the module's one router at its root delegates to the procedure of a slice
+  [`${S}/orders/commands/place/place.procedure.ts`]:
+    "import { command } from './place.command.js';\nexport const procedure = command;",
+  [`${S}/orders/orders.router.ts`]:
+    "import { procedure } from './commands/place/place.procedure.js';\nexport const router = procedure;",
   [`${S}/orders/infrastructure/order.repository.ts`]:
     "import { port } from '../application/ports/order.port.js';\nexport const repo = port;",
   [`${S}/billing/public/invoice.facade.ts`]: 'export const facade = 1;',
@@ -76,6 +81,10 @@ const files: Record<string, string> = {
     "import { h } from '../application/event-handlers/some.domain-event-handler.js';\nexport const a = h;",
   [`${S}/orders/commands/place/bad-domain.router.ts`]:
     "import { order } from '../../domain/order.aggregate.js';\nexport const a = order;",
+  [`${S}/orders/commands/place/bad-domain.procedure.ts`]:
+    "import { order } from '../../domain/order.aggregate.js';\nexport const a = order;",
+  [`${S}/orders/bad-infrastructure.router.ts`]:
+    "import { repo } from './infrastructure/order.repository.js';\nexport const a = repo;",
   [`${S}/orders/application/bad-cross-module.service.ts`]:
     "import { invoice } from '../../billing/domain/invoice.aggregate.js';\nexport const a = invoice;",
   [`${S}/orders/commands/cancel/cancel.command.ts`]: 'export const cancel = 1;',
@@ -118,6 +127,17 @@ const files: Record<string, string> = {
   // The openai SDK (ADR-032): an adapter in infrastructure/ may import it, nothing else may
   [`${S}/orders/infrastructure/legal-openai.adapter.ts`]:
     "import { ok } from 'openai';\nexport const a = ok;",
+
+  // jose (ADR-031), aws4fetch (ADR-033 item 11) and qr (ADR-034 item 3): an adapter in infrastructure/, or its test,
+  // may import them, nothing else may
+  [`${S}/orders/infrastructure/token-jose.adapter.ts`]:
+    "import { ok } from 'jose';\nexport const a = ok;",
+  [`${CP}/routes/infrastructure/storage-aws4fetch.adapter.ts`]:
+    "import { ok } from 'aws4fetch';\nexport const a = ok;",
+  [`${S}/orders/infrastructure/render-qr.adapter.ts`]:
+    "import { ok } from 'qr';\nexport const a = ok;",
+  [`${S}/orders/infrastructure/render-qr.adapter.test.ts`]:
+    "import { ok } from 'qr';\nexport const t = ok;",
 
   // pino and its Nest and HTTP companions (ADR-016): an adapter in infrastructure/ and the wiring file of a
   // module may import them, nothing else may
@@ -261,6 +281,16 @@ const files: Record<string, string> = {
   [`${S}/orders/application/bad-openai.service.ts`]:
     "import { ok } from 'openai';\nexport const a = ok;",
   [`${S}/bad-openai-root.ts`]: "import { ok } from 'openai';\nexport const a = ok;",
+  [`${S}/orders/application/bad-jose.service.ts`]:
+    "import { ok } from 'jose';\nexport const a = ok;",
+  [`${S}/bad-jose-root.ts`]: "import { ok } from 'jose';\nexport const a = ok;",
+  [`${CP}/routes/application/bad-aws4fetch.service.ts`]:
+    "import { ok } from 'aws4fetch';\nexport const a = ok;",
+  [`${S}/orders/commands/place/bad-aws4fetch.router.ts`]:
+    "import { ok } from 'aws4fetch';\nexport const a = ok;",
+  [`${S}/orders/application/bad-qr.service.ts`]: "import { ok } from 'qr';\nexport const a = ok;",
+  [`${S}/orders/domain/bad-qr-decode.ts`]:
+    "import { ok } from 'qr/decode.js';\nexport const a = ok;",
   // The domain whitelist for packages/ (ADR-013): the kernel is importable, any other package is not
   'packages/contracts/package.json': JSON.stringify({
     name: '@bf/contracts',
@@ -556,6 +586,11 @@ const expected: Array<[rule: string, from: string]> = [
   ['dep-2-application-no-outer-layers', `${S}/orders/application/bad-infrastructure.service.ts`],
   ['dep-2-infrastructure-only-ports', `${S}/orders/infrastructure/bad-application.adapter.ts`],
   ['dep-2-adapters-no-domain-no-infrastructure', `${S}/orders/commands/place/bad-domain.router.ts`],
+  [
+    'dep-2-adapters-no-domain-no-infrastructure',
+    `${S}/orders/commands/place/bad-domain.procedure.ts`,
+  ],
+  ['dep-2-adapters-no-domain-no-infrastructure', `${S}/orders/bad-infrastructure.router.ts`],
   ['dep-5-modules-only-through-public', `${S}/orders/application/bad-cross-module.service.ts`],
   ['dep-8-no-slice-to-slice', `${S}/orders/commands/place/bad-slice.command-handler.ts`],
   ['dep-9-no-circular', `${S}/orders/domain/cycle-a.ts`],
@@ -569,6 +604,12 @@ const expected: Array<[rule: string, from: string]> = [
   ['dep-9-no-circular', `${S}/orders/domain/cycle-c.test.ts`],
   ['dep-4-openai-only-in-infrastructure', `${S}/orders/application/bad-openai.service.ts`],
   ['dep-4-openai-only-in-infrastructure', `${S}/bad-openai-root.ts`],
+  ['dep-4-jose-only-in-infrastructure', `${S}/orders/application/bad-jose.service.ts`],
+  ['dep-4-jose-only-in-infrastructure', `${S}/bad-jose-root.ts`],
+  ['dep-4-aws4fetch-only-in-infrastructure', `${CP}/routes/application/bad-aws4fetch.service.ts`],
+  ['dep-4-aws4fetch-only-in-infrastructure', `${S}/orders/commands/place/bad-aws4fetch.router.ts`],
+  ['dep-4-qr-only-in-infrastructure', `${S}/orders/application/bad-qr.service.ts`],
+  ['dep-4-qr-only-in-infrastructure', `${S}/orders/domain/bad-qr-decode.ts`],
   [
     'dep-4-pino-only-in-infrastructure-and-module-wiring',
     `${S}/orders/application/bad-pino.service.ts`,
@@ -925,7 +966,7 @@ describe('dependency-cruiser boundaries', () => {
         'next-config',
       ],
       // The backends no longer depend on pino (ADR-008 item 7): the stubs let the legal fixtures resolve it.
-      ['neverthrow', 'openai', 'pino', 'pino-http', 'nestjs-pino'],
+      ['neverthrow', 'openai', 'jose', 'aws4fetch', 'qr', 'pino', 'pino-http', 'nestjs-pino'],
     );
     ({ violations, modules } = cruise);
   });

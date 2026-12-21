@@ -1,9 +1,9 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 import { Op, bool, defineFilter, int, relation, str } from '../core/index.js';
-import type { FilterOf } from '../core/index.js';
+import type { FilterOf, Page, SortOf } from '../core/index.js';
 import { OrderStatus, groupFilter, orderFilter, userFilter } from '../core/fixtures.js';
-import { toZod } from './index.js';
+import { pageSchema, sortSchema, toZod } from './index.js';
 
 const schema = toZod(userFilter);
 const request = z.object({ filter: schema.optional() }).strict();
@@ -76,6 +76,29 @@ describe('toZod, accepts what the type promises', () => {
     }
     expect(accepts({ middleName: { operator: 'nisnull' } })).toBe(true);
     expect(accepts({ active: { operator: 'neq', value: true } })).toBe(false);
+  });
+});
+
+describe('toZod, contains (QRY-21)', () => {
+  const contains = (value: unknown) => ({ operator: 'contains', value });
+
+  it('takes one string of 1 to 200 characters, on a field that declares Op.Text', () => {
+    expect(accepts({ sname: contains('a') })).toBe(true);
+    expect(accepts({ sname: contains('x'.repeat(200)) })).toBe(true);
+    expect(accepts({ group: { title: contains('%_\\') } })).toBe(true);
+    expect(schema.parse({ sname: contains('50%') })).toEqual({ sname: contains('50%') });
+  });
+
+  it.each([
+    ['an empty string', { sname: contains('') }],
+    ['201 characters', { sname: contains('x'.repeat(201)) }],
+    ['a number', { sname: contains(1) }],
+    ['a list', { sname: contains(['a']) }],
+    ['no value', { sname: { operator: 'contains' } }],
+    ['an unknown key', { sname: { operator: 'contains', value: 'a', mode: 'regex' } }],
+    ['a field without Op.Text', { name: contains('a') }],
+  ])('rejects %s', (_name, input) => {
+    expect(accepts(input)).toBe(false);
   });
 });
 
@@ -274,5 +297,100 @@ describe('toZod, building the schema', () => {
       second: relation.many(orderFilter),
     });
     expect(accepts({ second: { none: { paid: eq(true) } } }, toZod(twice) as never)).toBe(true);
+  });
+});
+
+describe('sortSchema (QRY-23)', () => {
+  const sort = sortSchema(['name', 'createdAt']);
+  const listRequest = z.strictObject({
+    filter: schema.optional(),
+    sort: sort.optional(),
+    page: pageSchema(),
+  });
+
+  it('infers the sort type of the core, typed by the allowlist', () => {
+    expectTypeOf<z.infer<typeof sort>>().toEqualTypeOf<SortOf<'name' | 'createdAt'>>();
+    expectTypeOf<z.input<typeof sort>>().toEqualTypeOf<SortOf<'name' | 'createdAt'>>();
+  });
+
+  it('takes 1 to 3 keys of the allowlist, each asc or desc', () => {
+    expect(accepts([{ field: 'name', direction: 'asc' }], sort as never)).toBe(true);
+    expect(
+      accepts(
+        [
+          { field: 'name', direction: 'desc' },
+          { field: 'createdAt', direction: 'asc' },
+          { field: 'name', direction: 'asc' },
+        ],
+        sort as never,
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['an empty list', []],
+    ['four keys', Array.from({ length: 4 }, () => ({ field: 'name', direction: 'asc' }))],
+    ['a field outside the allowlist', [{ field: 'password', direction: 'asc' }]],
+    ['a filterable field that is not sortable', [{ field: 'age', direction: 'asc' }]],
+    ['a direction that is neither asc nor desc', [{ field: 'name', direction: 'up' }]],
+    ['no direction', [{ field: 'name' }]],
+    ['an unknown key', [{ field: 'name', direction: 'asc', nulls: 'first' }]],
+    ['one key that is not in a list', { field: 'name', direction: 'asc' }],
+  ])('rejects %s', (_name, input) => {
+    expect(accepts(input, sort as never)).toBe(false);
+  });
+
+  it('sits next to filter and page in a strict request (QRY-22)', () => {
+    expect(listRequest.safeParse({ sort: [{ field: 'name', direction: 'asc' }] }).success).toBe(
+      true,
+    );
+    expect(listRequest.safeParse({ order: [] }).success).toBe(false);
+  });
+});
+
+describe('pageSchema (QRY-25)', () => {
+  const page = pageSchema();
+  const request = z.strictObject({ page: pageSchema() });
+
+  it('parses into a full page, with the defaults filled in', () => {
+    expectTypeOf<z.infer<typeof page>>().toEqualTypeOf<Page>();
+    expectTypeOf<z.input<typeof request>>().toEqualTypeOf<{
+      page?:
+        | { limit?: number | undefined; offset?: number | undefined; total?: boolean | undefined }
+        | undefined;
+    }>();
+    expect(page.parse({})).toEqual({ limit: 20, offset: 0, total: false });
+    expect(page.parse({ limit: 100, offset: 10_000, total: true })).toEqual({
+      limit: 100,
+      offset: 10_000,
+      total: true,
+    });
+  });
+
+  it('fills the defaults when the request has no page at all', () => {
+    expect(request.parse({})).toEqual({ page: { limit: 20, offset: 0, total: false } });
+  });
+
+  it.each([
+    ['limit 0', { limit: 0 }],
+    ['limit 101', { limit: 101 }],
+    ['a fractional limit', { limit: 1.5 }],
+    ['a negative offset', { offset: -1 }],
+    ['offset 10001', { offset: 10_001 }],
+    ['a total that is not a boolean', { total: 'yes' }],
+    ['an unknown key', { cursor: 'x' }],
+    ['null', null],
+  ])('rejects %s', (_name, input) => {
+    expect(accepts(input, page as never)).toBe(false);
+  });
+
+  it('lets a query tighten the ceilings, the default limit too, and refuses to loosen them', () => {
+    const tight = pageSchema({ limits: { maxLimit: 10, maxOffset: 50 } });
+    expect(tight.parse({})).toEqual({ limit: 10, offset: 0, total: false });
+    expect(accepts({ limit: 11 }, tight as never)).toBe(false);
+    expect(accepts({ offset: 51 }, tight as never)).toBe(false);
+    expect(pageSchema({ limits: { maxLimit: 50 } }).parse({}).limit).toBe(20);
+    expect(() => pageSchema({ limits: { maxLimit: 101 } })).toThrow(RangeError);
+    expect(() => pageSchema({ limits: { maxOffset: 10_001 } })).toThrow(RangeError);
   });
 });

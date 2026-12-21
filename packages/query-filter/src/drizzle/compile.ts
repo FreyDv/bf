@@ -6,6 +6,7 @@ import {
   type FilterLimits,
   type FilterOf,
   type FilterSpec,
+  MAX_CONTAINS_LENGTH,
   checkLimits,
   describeViolation,
   resolveLimits,
@@ -61,6 +62,21 @@ const checkScalar = (field: ValueField, value: unknown, path: Path): Scalar => {
   }
 };
 
+// QRY-21: the value is a literal. `\`, `%` and `_` are escaped here and the whole pattern is one parameter, so a
+// pattern from the client never reaches SQL; `escape '\'` names the escape character instead of relying on the
+// default.
+const escapeLike = (value: string): string =>
+  value.replace(/[\\%_]/g, (character) => `\\${character}`);
+
+const containsPattern = (value: unknown, path: Path): string => {
+  if (typeof value !== 'string' || value.length < 1 || value.length > MAX_CONTAINS_LENGTH) {
+    throw new TypeError(
+      `${at(path)}: contains takes a string of 1 to ${MAX_CONTAINS_LENGTH} characters`,
+    );
+  }
+  return `%${escapeLike(value)}%`;
+};
+
 const valueCondition = (field: ValueField, column: Column, condition: unknown, path: Path): SQL => {
   if (!isObject(condition) || typeof condition.operator !== 'string') {
     throw new TypeError(`${at(path)}: a condition with an operator is expected`);
@@ -77,6 +93,10 @@ const valueCondition = (field: ValueField, column: Column, condition: unknown, p
   }
 
   const value = condition.value;
+  if (operator === 'contains') {
+    // NULL stays NULL (QRY-14): `ilike` on a NULL column is not true, under NOT too.
+    return sql`${column} ilike ${containsPattern(value, path)} escape '\\'`;
+  }
   if (isComparison(operator)) {
     return sql`${column} ${COMPARISON[operator]} ${checkScalar(field, value, path)}`;
   }

@@ -39,7 +39,18 @@ function compose(args: string[]): void {
     env: { ...env, DEBEZIUM_DATABASE: database, DEBEZIUM_TOPIC_PREFIX: PREFIX },
     encoding: 'utf8',
   });
-  if (result.status !== 0) throw new Error(`docker compose ${args.join(' ')}: ${result.stderr}`);
+  if (result.status !== 0) {
+    // An unhealthy Debezium says why only in its own log; without it a CI failure cannot be read.
+    const logs = spawnSync(
+      'docker',
+      ['compose', '--profile', 'cdc', 'logs', '--tail', '120', 'debezium'],
+      {
+        cwd: ROOT,
+        encoding: 'utf8',
+      },
+    );
+    throw new Error(`docker compose ${args.join(' ')}: ${result.stderr}\n${logs.stdout}`);
+  }
 }
 
 async function eventually(what: string, find: () => Promise<StoredMessage | undefined>) {

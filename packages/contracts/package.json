@@ -19,6 +19,7 @@
   },
   "prettier": "@bf/config/prettier",
   "dependencies": {
+    "@bf/query-filter": "workspace:*",
     "@trpc/server": "11.23.0",
     "zod": "4.6.7"
   },

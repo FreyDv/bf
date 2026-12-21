@@ -45,12 +45,18 @@ importers:
       '@bf/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@bf/logging':
+        specifier: workspace:*
+        version: link:../../packages/logging
       '@bf/migrate':
         specifier: workspace:*
         version: link:../../packages/migrate
       '@bf/nest-bootstrap':
         specifier: workspace:*
         version: link:../../packages/nest-bootstrap
+      '@bf/query-filter':
+        specifier: workspace:*
+        version: link:../../packages/query-filter
       '@nestjs/common':
         specifier: 12.3.2
         version: 12.3.2(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@7.2.0)
@@ -63,15 +69,24 @@ importers:
       '@trpc/server':
         specifier: 11.23.0
         version: 11.23.0
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
       nestjs-trpc:
         specifier: 2.14.0
         version: 2.14.0(@nestjs/common@12.3.2(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@7.2.0))(@nestjs/core@12.3.2)(@trpc/server@11.23.0)(reflect-metadata@0.2.2)(rxjs@7.8.1)(zod@4.6.7)
       pg:
         specifier: 8.23.1
         version: 8.23.1
+      qr:
+        specifier: 0.7.2
+        version: 0.7.2
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -351,6 +366,9 @@ importers:
 
   packages/contracts:
     dependencies:
+      '@bf/query-filter':
+        specifier: workspace:*
+        version: link:../query-filter
       '@trpc/server':
         specifier: 11.23.0
         version: 11.23.0
@@ -2289,6 +2307,9 @@ packages:
     resolution: {integrity: sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==}
     engines: {node: '>= 0.4'}
 
+  aws4fetch@1.0.20:
+    resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
+
   axe-core@4.14.0:
     resolution: {integrity: sha512-9WTZxEjsZ7b13TH8JPmbV2z8CHbl80/2hm3XPEG4JgNdQLK81IBRXmSxHfMAOkSqQeRxT/0dwNDz2GOm3zzpcQ==}
     engines: {node: '>=4'}
@@ -3156,6 +3177,9 @@ packages:
   jose@6.2.18:
     resolution: {integrity: sha512-doV4thUwgkrycJH4yLeqwTGIIZphHl+pk7CPReuMIhYhncmgzdko85MaCG4YQFTxqMFr1/oEH32tZuKKovcDEg==}
 
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
+
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
@@ -3690,6 +3714,10 @@ packages:
   qified@0.10.1:
     resolution: {integrity: sha512-+Owyggi9IxT1ePKGafcI87ubSmxol6smwJ+RAHDQlx9+9cPwFWDiKFFCPuWhr9ignlGpZ9vDQLw67N4dcTVFEA==}
     engines: {node: '>=20'}
+
+  qr@0.7.2:
+    resolution: {integrity: sha512-yovYRuacJBJkG9fWSwcB2bKZhr58c04DpOXguDU+rAAoJZdi6/J3DtlomkKqdd1MutIptIK+kigWmT7LKz8y7A==}
+    engines: {node: '>= 20.19.0'}
 
   qs@6.17.1:
     resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
@@ -5419,6 +5447,8 @@ snapshots:
     dependencies:
       possible-typed-array-names: 1.1.0
 
+  aws4fetch@1.0.20: {}
+
   axe-core@4.14.0: {}
 
   axobject-query@4.1.0: {}
@@ -6458,6 +6488,8 @@ snapshots:
 
   jose@6.2.18: {}
 
+  jose@6.3.1: {}
+
   js-tokens@4.0.0: {}
 
   jsesc@3.1.0: {}
@@ -6940,6 +6972,8 @@ snapshots:
   qified@0.10.1:
     dependencies:
       hookified: 2.2.0
+
+  qr@0.7.2: {}
 
   qs@6.17.1:
     dependencies:

@@ -22,7 +22,7 @@ export enum OrderStatus {
 
 export const groupFilter = defineFilter({
   legalEntityId: int(Op.Number),
-  title: str(Op.String),
+  title: str(Op.String, Op.Text),
 });
 
 export const orderFilter = defineFilter({
@@ -33,7 +33,7 @@ export const orderFilter = defineFilter({
 
 export const userFilter = defineFilter({
   name: str(Op.eq, Op.neq),
-  sname: str(Op.String),
+  sname: str(Op.String, Op.Text),
   middleName: str(Op.String, Op.isnull, Op.nisnull),
   age: int(Op.Number),
   birthday: date(Op.Date),

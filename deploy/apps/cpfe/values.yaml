@@ -9,6 +9,8 @@ image:
 env:
   APP_BASE_URL: https://cp.malinina.ca
   AUTH0_DOMAIN: malinina.ca.auth0.com
+  # cpbe inside the cluster: the release cpbe in the namespace bf, the Service on port 80 (apps/cpfe/lib/cpbe.ts).
+  CPBE_URL: http://cpbe.bf.svc.cluster.local
 
 ingress:
   enabled: true

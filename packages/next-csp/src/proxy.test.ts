@@ -63,4 +63,20 @@ describe('proxy', () => {
     expect(sent).toContain(`script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`);
     expect(sent).not.toContain('upgrade-insecure-requests');
   });
+
+  it('adds the origins an app names to img-src and refuses anything but an https origin', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    const { proxy } = await import('./proxy.js');
+    const request = new NextRequest('http://localhost/');
+    const sent = (origins: string[]) =>
+      proxy(request, { imgSrc: origins }).headers.get('content-security-policy') ?? '';
+
+    expect(sent(['https://tor1.digitaloceanspaces.com'])).toContain(
+      "img-src 'self' https://tor1.digitaloceanspaces.com;",
+    );
+    for (const bad of ['http://x.io', 'https://x.io/bucket', "https://x.io 'unsafe-inline'"]) {
+      expect(() => sent([bad])).toThrow(/not an https origin/);
+    }
+  });
 });

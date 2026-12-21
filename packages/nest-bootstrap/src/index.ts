@@ -3,3 +3,4 @@
 export { bootstrap } from './bootstrap.js';
 export { API_PREFIX, configureApp } from './configure-app.js';
 export { ShellModule } from './shell.module.js';
+export type { ShellOptions } from './shell.module.js';

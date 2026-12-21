@@ -8,7 +8,26 @@ import type { NextRequest } from 'next/server';
 // attribute (ADR-011), so 'unsafe-inline' could not be dropped with it.
 const isProduction = process.env.NODE_ENV === 'production';
 
-function buildPolicy(nonce: string): string {
+/** What an app adds to the policy for a feature of its own (ADR-033 item 5). */
+export interface CspOptions {
+  /**
+   * Origins images may come from besides the app, such as the private bucket whose signed links a page shows. Each is
+   * an `https://` origin without a path; anything else is refused at startup.
+   */
+  readonly imgSrc?: readonly string[];
+}
+
+const ORIGIN = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i;
+
+function checkedOrigins(origins: readonly string[]): readonly string[] {
+  for (const origin of origins) {
+    if (!ORIGIN.test(origin))
+      throw new Error(`CSP: "${origin}" is not an https origin without a path`);
+  }
+  return origins;
+}
+
+function buildPolicy(nonce: string, options: CspOptions): string {
   const directives: ReadonlyArray<readonly [name: string, values: readonly string[]]> = [
     // Anything not listed below falls back to the own origin, so a new resource type is blocked by default.
     ['default-src', ["'self'"]],
@@ -26,8 +45,9 @@ function buildPolicy(nonce: string): string {
     ],
     // Next.js and UI libraries inject inline styles; style-src stays on 'unsafe-inline' (ADR-011, revisit trigger there).
     ['style-src', ["'self'", "'unsafe-inline'"]],
-    // Images come from the app itself. blob: and data: are added when a feature needs them (ADR-033 items 2-5).
-    ['img-src', ["'self'"]],
+    // Images come from the app itself and the origins the app names (the bucket of signed photo links, ADR-033 item 5).
+    // blob: and data: are added when a feature needs them.
+    ['img-src', ["'self'", ...checkedOrigins(options.imgSrc ?? [])]],
     // Fonts are served from the own origin (self-hosted), never from a font CDN.
     ['font-src', ["'self'"]],
     // One origin serves the pages and /api (ADR-027 items 2-4), so fetch and WebSocket (dev HMR) stay on it.
@@ -51,9 +71,9 @@ function buildPolicy(nonce: string): string {
   ].join('; ');
 }
 
-export function proxy(request: NextRequest): NextResponse {
+export function proxy(request: NextRequest, options: CspOptions = {}): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
-  const policy = buildPolicy(nonce);
+  const policy = buildPolicy(nonce, options);
 
   // The request header is what Next.js parses the nonce from while rendering; the response header is what the browser enforces.
   const requestHeaders = new Headers(request.headers);

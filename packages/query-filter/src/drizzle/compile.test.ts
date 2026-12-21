@@ -1,13 +1,13 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { PgDialect, alias, integer, pgTable, text } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Op, defineFilter, relation, str, type FilterOf } from '../core/index.js';
 import type { userFilter } from '../core/fixtures.js';
-import { SCHEMA, userBinding } from '../../test/schema.js';
+import { SCHEMA, userBinding, users } from '../../test/schema.js';
 import { TREE_SCHEMA, categoryBinding } from '../../test/tree.js';
-import { compile, defineBinding, related } from './index.js';
+import { type SortBinding, compile, compileSort, defineBinding, related } from './index.js';
 
 type UserFilter = FilterOf<typeof userFilter>;
 
@@ -65,6 +65,49 @@ describe('compile: operators', () => {
     expect(render({ age: { operator: 'nin', value: [] } }).sql).toContain(
       `case when ${u('age')} is null then null else true end`,
     );
+  });
+});
+
+describe('compile: contains (QRY-21)', () => {
+  const contains = (value: string) => ({ operator: 'contains', value }) as const;
+
+  it('writes ilike with an escape character and the whole pattern as one parameter', () => {
+    expect(render({ sname: contains('Ann') })).toMatchObject({
+      sql: `((${u('sname')} ilike $1 escape '\\'))`,
+      params: ['%Ann%'],
+    });
+  });
+
+  it('escapes %, _ and the escape character itself, so the value is a literal', () => {
+    expect(render({ sname: contains('50%_off\\') }).params).toEqual(['%50\\%\\_off\\\\%']);
+    expect(render({ sname: contains('%') }).params).toEqual(['%\\%%']);
+  });
+
+  it('keeps a value out of the text, whatever it holds', () => {
+    const query = render({ sname: contains(`'); drop table users; --`) });
+    expect(query.sql).not.toContain('drop');
+  });
+
+  it('works inside a relation and under NOT', () => {
+    const inRelation = render({ group: { title: contains('g') } });
+    expect(inRelation.sql).toMatch(
+      /^\(exists \(select 1 from .* and \(\(".*"\."groups"\."title" ilike \$1 escape '\\'\)\)\)\)$/,
+    );
+    expect(inRelation.params).toEqual(['%g%']);
+    expect(render({ NOT: { sname: contains('a') } }).sql).toBe(
+      `(not ((${u('sname')} ilike $1 escape '\\')))`,
+    );
+  });
+
+  it('rejects what toZod would have rejected', () => {
+    for (const value of ['', 'x'.repeat(201), 1, ['a']]) {
+      expect(
+        () => render({ sname: { operator: 'contains', value } } as never),
+        String(value),
+      ).toThrow(TypeError);
+    }
+    expect(() => render({ name: contains('a') } as never)).toThrow(/not allowed here/);
+    expect(() => render({ sname: contains('x'.repeat(200)) })).not.toThrow();
   });
 });
 
@@ -232,6 +275,51 @@ describe('compile: limits (QRY-16)', () => {
 
   it('never loosens a limit', () => {
     expect(() => render(nested(1), { limits: { maxLogicalDepth: 6 } })).toThrow(RangeError);
+  });
+});
+
+describe('compileSort (QRY-23, QRY-24)', () => {
+  const binding = { columns: { name: users.name, age: users.age }, primaryKey: users.id };
+  const order = (sort?: Parameters<typeof compileSort<'name' | 'age'>>[1]) =>
+    new PgDialect().sqlToQuery(sql.join(compileSort(binding, sort), sql`, `));
+
+  it('orders by the primary key alone without sort', () => {
+    expect(order().sql).toBe(`${u('id')} asc`);
+    expect(order([]).sql).toBe(`${u('id')} asc`);
+  });
+
+  it('puts NULL last in both directions and the primary key asc last', () => {
+    expect(
+      order([
+        { field: 'age', direction: 'desc' },
+        { field: 'name', direction: 'asc' },
+      ]),
+    ).toMatchObject({
+      sql: `${u('age')} desc nulls last, ${u('name')} asc nulls last, ${u('id')} asc`,
+      params: [],
+    });
+  });
+
+  it('does not compile a field outside the binding, and refuses it at runtime too', () => {
+    // @ts-expect-error `sname` is filterable, not sortable
+    expect(() => order([{ field: 'sname', direction: 'asc' }])).toThrow(TypeError);
+    expect(() => order([{ field: 'toString', direction: 'asc' }] as never)).toThrow(TypeError);
+    // @ts-expect-error the direction is asc or desc
+    expect(() => order([{ field: 'name', direction: 'up' }])).toThrow(TypeError);
+  });
+
+  it('refuses more than three keys', () => {
+    const four = Array.from({ length: 4 }, () => ({ field: 'age', direction: 'asc' }) as const);
+    expect(() => order(four)).toThrow(RangeError);
+  });
+
+  it('does not compile a binding that misses a sortable column', () => {
+    const missing: SortBinding<'name' | 'age'> = {
+      // @ts-expect-error `age` is sortable but has no column
+      columns: { name: users.name },
+      primaryKey: users.id,
+    };
+    expect(missing).toBeDefined();
   });
 });
 
