@@ -2,17 +2,22 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { OrderStatus, groupFilter, orderFilter, userFilter } from './fixtures.js';
 import {
   DEFAULT_LIMITS,
+  DEFAULT_PAGE_LIMITS,
+  DEFAULT_PAGE_SIZE,
+  MAX_SORT_KEYS,
   Op,
   type FilterOf,
   bool,
   checkLimits,
   date,
+  datetime,
   decimal,
   defineFilter,
   int,
   oneOf,
   relation,
   resolveLimits,
+  resolvePageLimits,
   str,
   uuid,
 } from './index.js';
@@ -44,6 +49,13 @@ describe('operators', () => {
   it('freezes the sets, so one module cannot change them for the others (QRY-4)', () => {
     expect(Object.isFrozen(Op)).toBe(true);
     expect(Object.isFrozen(Op.String)).toBe(true);
+    expect(Object.isFrozen(Op.Text)).toBe(true);
+  });
+
+  it('keeps contains in a set of its own, out of String (QRY-21)', () => {
+    expect(Op.contains).toBe('contains');
+    expect(Op.Text).toEqual(['contains']);
+    expect(Op.String).not.toContain('contains');
   });
 });
 
@@ -75,6 +87,15 @@ describe('value builders', () => {
     expect(() => oneOf(Numeric as unknown as Record<string, string>, Op.Enum)).toThrow(
       /numeric enum/,
     );
+  });
+
+  it('take contains on str only, and refuse it on any other kind at runtime too (QRY-21)', () => {
+    expect(str(Op.String, Op.Text).operators).toEqual(['eq', 'neq', 'contains']);
+    const loose = (builder: unknown) => builder as (...operators: unknown[]) => unknown;
+    for (const builder of [int, decimal, date, datetime, bool, uuid]) {
+      expect(() => loose(builder)(Op.eq, Op.contains)).toThrow(/contains is allowed only on str/);
+    }
+    expect(() => loose(oneOf)(['a'], Op.Text)).toThrow(/only equality operators/);
   });
 
   it('refuse a field with no operator', () => {
@@ -187,6 +208,35 @@ describe('FilterOf (QRY-18, type level)', () => {
     });
   });
 
+  it('types contains as one string, and does not compile it on any kind but str (QRY-21)', () => {
+    type Sname = NonNullable<UserFilter['sname']>;
+    expectTypeOf<Extract<Sname, { operator: 'contains' }>>().toEqualTypeOf<{
+      operator: 'contains';
+      value: string;
+    }>();
+    // @ts-expect-error name does not declare Op.Text
+    const unlisted: UserFilter = { name: { operator: 'contains', value: 'a' } };
+    // @ts-expect-error contains takes one string, not a list
+    const list: UserFilter = { sname: { operator: 'contains', value: ['a'] } };
+    expect([unlisted, list]).toHaveLength(2);
+    typeOnly(() => {
+      // @ts-expect-error contains does not compile on int
+      int(Op.contains);
+      // @ts-expect-error the Text set does not compile on decimal
+      decimal(Op.Number, Op.Text);
+      // @ts-expect-error contains does not compile on date
+      date(Op.contains);
+      // @ts-expect-error contains does not compile on datetime
+      datetime(Op.Text);
+      // @ts-expect-error contains does not compile on bool
+      bool(Op.contains);
+      // @ts-expect-error contains does not compile on uuid
+      uuid(Op.Text);
+      // @ts-expect-error contains does not compile on oneOf
+      oneOf(['a'] as const, Op.Text);
+    });
+  });
+
   it('does not compile a field without an operator, a numeric enum, an empty array or a logical field name', () => {
     enum Numeric {
       A,
@@ -280,5 +330,25 @@ describe('limits (QRY-16)', () => {
     expect(checkLimits(userFilter, { __proto__: { x: 1 }, constructor: {} })).toEqual([]);
     const violations = checkLimits(userFilter, node(100_000));
     expect(violations).toMatchObject([{ limit: 'maxLogicalDepth' }]);
+  });
+});
+
+describe('sort and page (QRY-23, QRY-25)', () => {
+  it('keeps the ceilings of the contract', () => {
+    expect(MAX_SORT_KEYS).toBe(3);
+    expect(DEFAULT_PAGE_SIZE).toBe(20);
+    expect(DEFAULT_PAGE_LIMITS).toEqual({ maxLimit: 100, maxOffset: 10_000 });
+  });
+
+  it('lets a query tighten a page ceiling and refuses to loosen one', () => {
+    expect(resolvePageLimits()).toEqual(DEFAULT_PAGE_LIMITS);
+    expect(resolvePageLimits({ maxLimit: 10 })).toEqual({ maxLimit: 10, maxOffset: 10_000 });
+    expect(resolvePageLimits({ maxOffset: 0 }).maxOffset).toBe(0);
+    expect(() => resolvePageLimits({ maxLimit: 101 })).toThrow(RangeError);
+    expect(() => resolvePageLimits({ maxLimit: 0 })).toThrow(RangeError);
+    expect(() => resolvePageLimits({ maxOffset: 10_001 })).toThrow(RangeError);
+    expect(() => resolvePageLimits({ maxOffset: -1 })).toThrow(RangeError);
+    expect(() => resolvePageLimits({ maxLimit: 1.5 })).toThrow(RangeError);
+    expect(() => resolvePageLimits({ nope: 1 } as never)).toThrow(/unknown page limit/);
   });
 });

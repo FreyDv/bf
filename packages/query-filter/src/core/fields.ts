@@ -4,6 +4,7 @@ import {
   type EqualityOperator,
   type Operator,
   OPERATORS,
+  type TextOperator,
   isEqualityOperator,
 } from './operators.js';
 
@@ -73,15 +74,23 @@ const flatten = (args: readonly (Operator | readonly Operator[])[], field: strin
 const scalar = <K extends ScalarKind, O extends Operator>(
   kind: K,
   args: readonly (Operator | readonly Operator[])[],
-): ScalarField<K, O> =>
-  Object.freeze({ kind, operators: Object.freeze(flatten(args, kind)) as readonly O[] });
+): ScalarField<K, O> => {
+  const operators = flatten(args, kind);
+  // The types already refuse it; this is for a caller that casts its way past them (QRY-21).
+  if (kind !== 'str' && operators.includes('contains')) {
+    throw new TypeError(`${kind}: contains is allowed only on str`);
+  }
+  return Object.freeze({ kind, operators: Object.freeze(operators) as readonly O[] });
+};
 
-/** Kinds with an order: comparison and range operators make sense. */
-type OrderedArgs = OperatorArgs<Operator>;
+/** `str`: every operator, `contains` included (QRY-21). */
+type TextArgs = OperatorArgs<Operator>;
+/** Kinds with an order: comparison and range operators make sense, substring search does not. */
+type OrderedArgs = OperatorArgs<Exclude<Operator, TextOperator>>;
 /** Kinds without an order: `gt`, `gte`, `lt`, `lte`, `between`, `nbetween` do not compile. */
 type UnorderedArgs = OperatorArgs<EqualityOperator>;
 
-export const str = <const A extends OrderedArgs>(
+export const str = <const A extends TextArgs>(
   ...operators: A
 ): ScalarField<'str', OperatorsOf<A>> => scalar('str', operators);
 

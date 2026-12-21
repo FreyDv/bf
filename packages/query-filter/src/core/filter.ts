@@ -10,7 +10,8 @@ import type {
 import type { Operator } from './operators.js';
 
 /** The condition on one field: a sum type on `operator`, holding only the operators the field allows. */
-type ConditionOf<V, O extends Operator> = O extends 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte'
+type ConditionOf<V, O extends Operator> = O extends
+  'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains'
   ? { operator: O; value: V }
   : O extends 'in' | 'nin'
     ? { operator: O; value: V[] }
