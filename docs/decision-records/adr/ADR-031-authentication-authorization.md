@@ -3,9 +3,9 @@
 | | |
 | --- | --- |
 | **Status** | Accepted |
-| **Date** | 2026-11-13; checkpoints - 2026-12-06 |
+| **Date** | 2026-11-13; checkpoints - 2026-12-06; проверка личности в `cpbe` - 2026-12-20 |
 | **Author** | агент |
-| **Decided by** | агент по поручению владельца (2026-11-12, 2026-11-13), пункты по отдельности не подтверждены; любой пункт владелец отменяет новой записью; вход checkpoints через Auth0 (п. 25-35) - владелец, 2026-12-06 и 2026-12-07 |
+| **Decided by** | агент по поручению владельца (2026-11-12, 2026-11-13), пункты по отдельности не подтверждены; любой пункт владелец отменяет новой записью; вход checkpoints через Auth0 (п. 25-35) - владелец, 2026-12-06 и 2026-12-07; проверка access token в `cpbe` (п. 31) - владелец, 2026-12-20 |
 | **Tags** | security, auth, transactions, errors |
 
 ## Context
@@ -23,6 +23,7 @@
 | --- | --- | --- |
 | Механизм входа | пирожные: своя реализация, argon2id из `node:crypto` | Better Auth: новая зависимость, релизы почти ежедневно; внешний провайдер: платный, избыточен для двух людей |
 | Механизм входа checkpoints | Auth0, SDK `@auth0/nextjs-auth0` (владелец, 2026-12-06) | своя реализация п. 1-9: решение владельца |
+| Как `cpbe` узнаёт пользователя `cpfe` | access token Auth0, подпись проверяет `jose` (владелец, 2026-12-20) | своя проверка RS256: свой крипто-код (DEP-10); `/userinfo` на каждый запрос: лимиты бесплатного плана, Auth0 недоступен - недоступен и `cpbe`; общий секрет `cpfe`-`cpbe`: утечка даёт войти кем угодно |
 | Приложения Auth0 checkpoints | два в одном тенанте: `cpfe-local` и `cpfe-prod` (владелец, 2026-12-06) | одно на оба окружения: локальный секрет годится для прода; отдельный тенант на прод: раздельные пользователи, лишнее для двух людей |
 | Заведение `customer` и учёт входов checkpoints | Auth0 Actions `pre-user-registration`, `post-user-registration`, `post-login` -> вебхуки `cpbe` (владелец, 2026-12-06) | колбэк `cpfe` -> `cpbe`: не видит вход мимо `cpfe` и не проверяет email до регистрации; Log Streams: формат журнала Auth0, задержка, план не проверен |
 | Имя пользователя при регистрации | не собирается, имя и фото из Google не хранятся (владелец, 2026-12-06, 2026-12-07) | своё поле на форме Auth0: нет на Free, только с Essentials; своя форма `cpfe` до Auth0: регистрация в два шага |
@@ -75,7 +76,12 @@
 28. `apps/cpfe/proxy.ts` - `withCsp((request) => auth0.middleware(request))` (ADR-011 п. 1): свои маршруты (`/auth/*`) SDK отвечает сам, остальные запросы получают CSP с nonce, cookie скользящей сессии и её `Cache-Control` переносятся в ответ. `/auth/access-token` выключен: access token читает сервер `cpfe`, не скрипты браузера.
 29. Настройки - переменные `APP_BASE_URL`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET`. `cpfe-local` - все в `apps/cpfe/.env.local` (вне git). `cpfe-prod`: `APP_BASE_URL` и `AUTH0_DOMAIN` - `env` в `deploy/apps/cpfe/values.yaml`; `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` и `AUTH0_SECRET` - `apps/cpfe/.env.production` -> sealed secret `cpfe-secrets` (ADR-028). Client id не секрет (уходит в браузер при входе), но gitleaks (`generic-api-key`) читает его в `values.yaml` как ключ; исключение в вендорном `.gitleaks.toml` не заводится (владелец, 2026-12-06). `AUTH0_SECRET` у окружений разный; у `cpfe-prod` только гранты `authorization_code` и `refresh_token`.
 30. Адреса: `cpfe-local` - callback `http://localhost:3000/auth/callback`, выход `http://localhost:3000` и `http://localhost:3000/`; `cpfe-prod` - `https://cp.malinina.ca/auth/callback`, выход `https://cp.malinina.ca` и `https://cp.malinina.ca/` (SDK шлёт `returnTo` = `APP_BASE_URL` без слэша). Auth0 не ходит на сервер: он перенаправляет браузер, список адресов - белый список. `redirect_uri` SDK строит из `APP_BASE_URL`, не из запроса (TLS снимает балансировщик, ADR-027 п. 7-8).
-31. `cpbe` личность пока не проверяет; как `cpbe` доверяет пользователю `cpfe` (access token, API в Auth0) - CPAUTH-1.
+31. `cpbe` узнаёт пользователя по access token Auth0 (владелец, 2026-12-20, CPAUTH-1):
+    - в тенанте заведён API `cpbe`, его identifier - audience токена; `cpfe` просит токен для него при входе, сервер `cpfe` шлёт его в `Authorization: Bearer` каждого вызова tRPC; браузер токена не видит (п. 28);
+    - `cpbe` проверяет подпись RS256 по JWKS тенанта, `iss`, `aud` и `exp` библиотекой `jose` (точная версия, кулдаун, ADR-006); ключи JWKS кешируются, Auth0 на каждый запрос не вызывается;
+    - по `sub` `cpbe` находит `customer` (п. 33) и кладёт его id в `RequestContext.actorId` (п. 12); нет токена, токен не прошёл проверку или `customer` нет - процедура, требующая входа, отвечает `UNAUTHORIZED`, процедура без входа выполняется как для гостя;
+    - настройки `cpbe` - `AUTH0_DOMAIN` и `AUTH0_AUDIENCE` в `env` `deploy/apps/cpbe/values.yaml`, не секреты; `cpbe` без них не запускается;
+    - `jose` импортирует только `infrastructure/` (`pnpm deps`).
 32. Самостоятельная регистрация в тенанте открыта (владелец, 2026-12-06): аккаунт заводит любой. Вошедший не значит допущенный: доступ к данным checkpoints даёт только модель прав первой спеки (п. 25), не факт входа.
 33. Пользователь checkpoints - строка `customer` в базе `cp`; её и учёт входов ведёт `cpbe` по вызовам трёх Auth0 Actions (владелец, 2026-12-06):
     - `pre-user-registration` (до создания аккаунта, блокирует): `cpbe` проверяет email и заводит `customer` в состоянии «ожидает»; отказ `cpbe` - аккаунт в Auth0 не создаётся, на форме текст отказа;
@@ -108,6 +114,7 @@
 
 ## Confirmation
 - Пирожные: пока review only, кода нет (AUTH-3, AUTH-4).
+- Checkpoints, п. 31: тест адаптера токена на ключах, созданных в тесте (чужая подпись, чужой `aud`, истёкший, без `customer`), и e2e процедуры Spot без токена; правило `pnpm deps` держит `jose` в `infrastructure/`.
 - Checkpoints, 2026-12-06 вручную на `next start`: `/` - 200 с CSP и ссылкой входа; `/auth/login` - 307 на `malinina.ca.auth0.com/authorize` с callback `localhost:3000/auth/callback`; тенант отвечает 302 на `/u/login`. Полный вход пользователем не проверен.
 - `pnpm deps` держит `node:crypto` и драйвер вне domain и application (ADR-013); `packages/logging/src/infrastructure/log-redaction.ts` скрывает `password`, `token`, `cookie`.
 - С кодом: use-case тест с дублем счётчика (`rejected` коммитит, `err` откатывает, секрета в результате нет); поведенческие тесты на тестовой базе продукта: нет сессии, нет разрешения, чужой scope, отзыв, задержка, нет строк outbox, `SHOW synchronous_commit` = `on`.
