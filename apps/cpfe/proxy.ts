@@ -1,8 +1,14 @@
 import { withCsp } from '@bf/next-csp';
 import { auth0 } from './lib/auth0';
 
+// The bucket of the plates' photos, whose signed links the card of a plate shows (ADR-033 items 5, 15); unset where
+// photos are off (locally without Spaces keys).
+const photos = process.env['SPOT_PHOTOS_ORIGIN']?.trim();
+
 // The Auth0 SDK answers its own routes (/auth/*); every other request gets the CSP nonce (ADR-011, ADR-031 item 28).
-export const proxy = withCsp((request) => auth0.middleware(request));
+export const proxy = withCsp((request) => auth0.middleware(request), {
+  imgSrc: photos === undefined || photos === '' ? [] : [photos],
+});
 
 // Next reads `config` from this file without running it, so the object stays a literal here: `next build` refuses a
 // re-exported one ("It mustn't be reexported").
