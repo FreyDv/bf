@@ -1,0 +1,719 @@
+{
+  "id": "4f80f411-ca34-4830-82d6-63f43dfdbe34",
+  "prevId": "ea911c2f-57dc-48bf-b010-62401bdaf401",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "app.customer": {
+      "name": "customer",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth0_user_id": {
+          "name": "auth0_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activated_at": {
+          "name": "activated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "customer_pending_created_at_idx": {
+          "name": "customer_pending_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"customer\".\"status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "customer_email_unique": {
+          "name": "customer_email_unique",
+          "nullsNotDistinct": false,
+          "columns": ["email"]
+        },
+        "customer_auth0_user_id_unique": {
+          "name": "customer_auth0_user_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["auth0_user_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "customer_email_length_check": {
+          "name": "customer_email_length_check",
+          "value": "char_length(\"app\".\"customer\".\"email\") <= 254"
+        },
+        "customer_status_check": {
+          "name": "customer_status_check",
+          "value": "\"app\".\"customer\".\"status\" in ('pending', 'active')"
+        },
+        "customer_auth0_user_id_check": {
+          "name": "customer_auth0_user_id_check",
+          "value": "(\"app\".\"customer\".\"status\" = 'pending') = (\"app\".\"customer\".\"auth0_user_id\" is null)"
+        },
+        "customer_activated_at_check": {
+          "name": "customer_activated_at_check",
+          "value": "(\"app\".\"customer\".\"status\" = 'pending') = (\"app\".\"customer\".\"activated_at\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.customer_access_event": {
+      "name": "customer_access_event",
+      "schema": "app",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth0_user_id": {
+          "name": "auth0_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connection": {
+          "name": "connection",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip": {
+          "name": "ip",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "customer_access_event_customer_id_idx": {
+          "name": "customer_access_event_customer_id_idx",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "customer_access_event_occurred_at_idx": {
+          "name": "customer_access_event_occurred_at_idx",
+          "columns": [
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "customer_access_event_customer_id_customer_id_fk": {
+          "name": "customer_access_event_customer_id_customer_id_fk",
+          "tableFrom": "customer_access_event",
+          "tableTo": "customer",
+          "schemaTo": "app",
+          "columnsFrom": ["customer_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "customer_access_event_kind_check": {
+          "name": "customer_access_event_kind_check",
+          "value": "\"app\".\"customer_access_event\".\"kind\" in ('registration', 'login')"
+        },
+        "customer_access_event_user_agent_length_check": {
+          "name": "customer_access_event_user_agent_length_check",
+          "value": "char_length(\"app\".\"customer_access_event\".\"user_agent\") <= 512"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.email_blocklist": {
+      "name": "email_blocklist",
+      "schema": "app",
+      "columns": {
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "email_blocklist_pkey": {
+          "name": "email_blocklist_pkey",
+          "columns": ["value"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "email_blocklist_kind_check": {
+          "name": "email_blocklist_kind_check",
+          "value": "\"app\".\"email_blocklist\".\"kind\" in ('address', 'domain')"
+        },
+        "email_blocklist_value_lower_check": {
+          "name": "email_blocklist_value_lower_check",
+          "value": "\"app\".\"email_blocklist\".\"value\" = lower(\"app\".\"email_blocklist\".\"value\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.spot": {
+      "name": "spot",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "printed_at": {
+          "name": "printed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "spot_owner_id_idx": {
+          "name": "spot_owner_id_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "spot_status_check": {
+          "name": "spot_status_check",
+          "value": "\"app\".\"spot\".\"status\" in ('draft', 'printed', 'installed', 'pending_activation', 'active', 'inactive', 'removed', 'archived')"
+        },
+        "spot_printed_at_check": {
+          "name": "spot_printed_at_check",
+          "value": "(\"app\".\"spot\".\"status\" <> 'draft' or \"app\".\"spot\".\"printed_at\" is null) and (\"app\".\"spot\".\"status\" in ('draft', 'archived') or \"app\".\"spot\".\"printed_at\" is not null)"
+        },
+        "spot_version_check": {
+          "name": "spot_version_check",
+          "value": "\"app\".\"spot\".\"version\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.spot_audit": {
+      "name": "spot_audit",
+      "schema": "app",
+      "columns": {
+        "spot_id": {
+          "name": "spot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "spot_audit_spot_id_spot_id_fk": {
+          "name": "spot_audit_spot_id_spot_id_fk",
+          "tableFrom": "spot_audit",
+          "tableTo": "spot",
+          "schemaTo": "app",
+          "columnsFrom": ["spot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "spot_audit_pkey": {
+          "name": "spot_audit_pkey",
+          "columns": ["spot_id", "version"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "spot_audit_reason_length_check": {
+          "name": "spot_audit_reason_length_check",
+          "value": "char_length(\"app\".\"spot_audit\".\"reason\") <= 1000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.spot_creation": {
+      "name": "spot_creation",
+      "schema": "app",
+      "columns": {
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "spot_id": {
+          "name": "spot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "spot_creation_spot_id_spot_id_fk": {
+          "name": "spot_creation_spot_id_spot_id_fk",
+          "tableFrom": "spot_creation",
+          "tableTo": "spot",
+          "schemaTo": "app",
+          "columnsFrom": ["spot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "spot_creation_pkey": {
+          "name": "spot_creation_pkey",
+          "columns": ["actor_id", "request_id"]
+        }
+      },
+      "uniqueConstraints": {
+        "spot_creation_spot_id_unique": {
+          "name": "spot_creation_spot_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["spot_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "app.spot_installation": {
+      "name": "spot_installation",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "spot_id": {
+          "name": "spot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "latitude": {
+          "name": "latitude",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "longitude": {
+          "name": "longitude",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "installed_at": {
+          "name": "installed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finding_instructions": {
+          "name": "finding_instructions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "spot_installation_open_uq": {
+          "name": "spot_installation_open_uq",
+          "columns": [
+            {
+              "expression": "spot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"spot_installation\".\"removed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "spot_installation_spot_id_installed_at_idx": {
+          "name": "spot_installation_spot_id_installed_at_idx",
+          "columns": [
+            {
+              "expression": "spot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "installed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "spot_installation_spot_id_spot_id_fk": {
+          "name": "spot_installation_spot_id_spot_id_fk",
+          "tableFrom": "spot_installation",
+          "tableTo": "spot",
+          "schemaTo": "app",
+          "columnsFrom": ["spot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "spot_installation_latitude_check": {
+          "name": "spot_installation_latitude_check",
+          "value": "\"app\".\"spot_installation\".\"latitude\" between -90 and 90"
+        },
+        "spot_installation_longitude_check": {
+          "name": "spot_installation_longitude_check",
+          "value": "\"app\".\"spot_installation\".\"longitude\" between -180 and 180"
+        },
+        "spot_installation_removed_at_check": {
+          "name": "spot_installation_removed_at_check",
+          "value": "\"app\".\"spot_installation\".\"removed_at\" is null or \"app\".\"spot_installation\".\"removed_at\" >= \"app\".\"spot_installation\".\"installed_at\""
+        },
+        "spot_installation_address_length_check": {
+          "name": "spot_installation_address_length_check",
+          "value": "char_length(\"app\".\"spot_installation\".\"address\") <= 300"
+        },
+        "spot_installation_name_length_check": {
+          "name": "spot_installation_name_length_check",
+          "value": "char_length(\"app\".\"spot_installation\".\"name\") <= 120"
+        },
+        "spot_installation_description_length_check": {
+          "name": "spot_installation_description_length_check",
+          "value": "char_length(\"app\".\"spot_installation\".\"description\") <= 4000"
+        },
+        "spot_installation_finding_instructions_length_check": {
+          "name": "spot_installation_finding_instructions_length_check",
+          "value": "char_length(\"app\".\"spot_installation\".\"finding_instructions\") <= 2000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.spot_media": {
+      "name": "spot_media",
+      "schema": "app",
+      "columns": {
+        "installation_id": {
+          "name": "installation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "media_id": {
+          "name": "media_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "spot_media_installation_id_spot_installation_id_fk": {
+          "name": "spot_media_installation_id_spot_installation_id_fk",
+          "tableFrom": "spot_media",
+          "tableTo": "spot_installation",
+          "schemaTo": "app",
+          "columnsFrom": ["installation_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "spot_media_pkey": {
+          "name": "spot_media_pkey",
+          "columns": ["installation_id", "media_id"]
+        }
+      },
+      "uniqueConstraints": {
+        "spot_media_sort_order_uq": {
+          "name": "spot_media_sort_order_uq",
+          "nullsNotDistinct": false,
+          "columns": ["installation_id", "sort_order"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "spot_media_sort_order_check": {
+          "name": "spot_media_sort_order_check",
+          "value": "\"app\".\"spot_media\".\"sort_order\" between 0 and 9"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

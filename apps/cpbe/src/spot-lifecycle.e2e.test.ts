@@ -304,10 +304,10 @@ describe('the life of a plate', () => {
       'select subject, payload from deo where aggregate_id = $1 and version = $2',
       [spotId, version],
     );
-    expect(rows.map((row) => [row.subject, row.payload.changed])).toEqual([
-      ['SPOT.UPDATED.STATE', ['installation']],
-    ]);
-    expect(JSON.stringify(rows[0]!.payload)).not.toContain('Скамейка');
+    const state = rows.filter((row) => row.subject === 'SPOT.UPDATED.STATE');
+    expect(state.map((row) => row.payload.changed)).toEqual([['installation']]);
+    expect(rows.map((row) => row.subject)).toContain('SPOT.UPDATED.CONTENT_UPDATED');
+    for (const row of rows) expect(JSON.stringify(row.payload)).not.toContain('Скамейка');
   });
 });
 
