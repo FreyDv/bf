@@ -11,7 +11,7 @@
 готовит карточку и открывает её посетителям. Печатный адрес остаётся прежним при переносе.
 Основание - [BDR-003](../../docs/decision-records/bdr/BDR-003-spot-identity.md).
 [Исходное предложение](../../docs/discovery/spot-lifecycle/README.md) содержит демонстрационный код.
-Контракты ниже предложены для BF и пока не реализованы.
+Модуль - `apps/cpbe/src/spot/`, страница печатного адреса - `apps/cpfe/app/spot/[spotId]/page.tsx`.
 
 ## Clarifications
 
@@ -254,10 +254,23 @@ email в Auth0 можно сменить. Переменная не задана
 
 ## Interface contracts
 
-Предлагаемый контракт `cpfe` и `cpbe` использует tRPC (ADR-012). Имена из State machine
+Контракт `cpfe` и `cpbe` использует tRPC (ADR-012). Имена из State machine
 имеют префикс `spot.`. Для каждой процедуры отдельный слайс `commands/<use-case>` или
-`queries/<use-case>` внутри модуля `spot` (STR-2, STR-6). Вход и выход ограничены
-явными схемами DTO. Общий путь API задаёт ADR-012.
+`queries/<use-case>` внутри модуля `spot` (STR-2, STR-6) с `.procedure.ts` и `.request.dto.ts`;
+все процедуры объявляет один роутер модуля `spot.router.ts` (QRY-9). Вход и выход ограничены
+явными схемами DTO, ответы - в `dtos/*.response.dto.ts`. Общий путь API задаёт ADR-012.
+
+Каждая процедура требует вход: гость получает `UNAUTHORIZED`. Отказы домена переводятся в коды tRPC (ERR-4):
+
+| Код домена | Код tRPC |
+|---|---|
+| `SPOT.NOT_FOUND` | `NOT_FOUND` |
+| `SPOT.FORBIDDEN` | `FORBIDDEN` |
+| `SPOT.VERSION_CONFLICT`, `SPOT.REQUEST_CONFLICT` | `CONFLICT` |
+| `SPOT.INVALID_TRANSITION`, `SPOT.INCOMPLETE_CONTENT` | `PRECONDITION_FAILED` |
+| `SPOT.INVALID_LOCATION`, `SPOT.INVALID_MEDIA`, `SPOT.INVALID_REASON` | `BAD_REQUEST` |
+
+Нарушение схемы входа - `BAD_REQUEST` со всеми ошибками сразу; неизвестный код - `INTERNAL_SERVER_ERROR`.
 
 - `spot.create({ ownerId, requestId }) -> { spotId, version }`. Владелец задаётся администратором.
   UUID и время выдаются через `ID_GENERATOR` и `CLOCK`. Версия первой записи равна 1.
@@ -322,7 +335,7 @@ email в Auth0 можно сменить. Переменная не задана
 
 ## Data contracts
 
-Предложение для схемы `app` базы `cp` (ADR-018, ADR-019). Уникальность установки проверяется
+Схема `app` базы `cp` (ADR-018, ADR-019), модель - `apps/cpbe/src/spot/infrastructure/spot.persistence-model.ts`, DDL - `database/schema/cpbe/spot.sql`. Уникальность установки проверяется
 по всей истории. Закрытые установки сохраняются. Текущая определяется по `removed_at IS NULL`.
 
 | Таблица | Поля и ограничения |
@@ -338,6 +351,19 @@ email в Auth0 можно сменить. Переменная не задана
 то с наибольшим `installed_at`. `spot_audit` получает одну строку на успешную команду, `operation` -
 имя процедуры, даже когда команда дала два события. `reason` заполняют отказ и списание. Внешнего ключа на `customer` нет (DEP-5).
 Снимки persistence отделены от домена. Восстановление из проверенных строк не создаёт событий.
+Кроме ограничений таблицы: `version > 0`; длины текстов в базе - те же пределы, что у схемы входа
+(название 120, описание 4000, инструкция 2000, адрес 300, причина 1000); `sort_order` от 0 до 9;
+индекс `spot(owner_id)` для области владельца в поиске (QRY-17).
+
+### Настройки
+
+| Переменная | Где | Действие |
+|---|---|---|
+| `SPOT_ADMIN_CUSTOMER_ID` | `cpbe`, `env` | id администратора (Trust boundaries); не UUID - `cpbe` не стартует |
+| `SPOT_PHOTOS_ENDPOINT`, `SPOT_PHOTOS_REGION`, `SPOT_PHOTOS_BUCKET` | `cpbe`, `env` | бакет фото (ADR-033 п. 15); все пусты - фото выключены, `spot.photoUpload` отвечает ошибкой сервера, проверка фото карточки проходит только для пустого списка |
+| `SPOT_PHOTOS_ACCESS_KEY_ID`, `SPOT_PHOTOS_SECRET_ACCESS_KEY` | `cpbe`, sealed | Limited-ключ бакета; набор заполнен частично - `cpbe` не стартует |
+| `SPOT_PHOTOS_ORIGIN` | `cpfe`, `env` | origin бакета в `img-src` CSP, чтобы страница показала фото по подписанной ссылке |
+| `CPBE_URL` | `cpfe`, `env` | адрес `cpbe` внутри кластера для серверного вызова `spot.view` |
 
 ## Algorithms & rules
 
