@@ -33,7 +33,7 @@ export class RecordLoginController {
 
     const { eventId, auth0UserId, email, emailVerified, connection, ip, userAgent, occurredAt } =
       request.data;
-    const result = await this.bus.execute<void, { code: string; message: string }>(
+    const result = await this.bus.execute(
       new RecordLogin(
         this.metadata.create(),
         eventId,

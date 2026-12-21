@@ -282,7 +282,7 @@ describe('DrizzleTransactionManager and OutboxRecorder on Postgres', () => {
 });
 
 // The whole pipeline as a backend wires it: DatabaseModule and CommandBusModule, a handler and an in-process reaction.
-class AddItem extends Command {
+class AddItem extends Command<void> {
   constructor(
     metadata: CommandMetadata,
     readonly id: string,

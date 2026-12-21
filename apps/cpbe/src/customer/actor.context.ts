@@ -28,7 +28,7 @@ export class ActorContext implements TRPCContext {
     const header = (options.req as IncomingMessage).headers.authorization;
     const token = typeof header === 'string' ? BEARER.exec(header.trim())?.[1] : undefined;
     if (token === undefined) return GUEST;
-    const result = await this.queries.execute<string | null>(new IdentifyCustomer(token));
+    const result = await this.queries.execute(new IdentifyCustomer(token));
     const actorId = result._unsafeUnwrap();
     return actorId === null ? GUEST : { actorId, actorSource: 'auth0' };
   }

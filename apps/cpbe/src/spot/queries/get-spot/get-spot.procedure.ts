@@ -4,7 +4,6 @@ import { QueryBus } from '@bf/command-bus';
 import type { Result } from '@bf/kernel';
 import type { SpotDetailsResponse } from '../../dtos/spot-details.response.dto.js';
 import { GetSpot } from './get-spot.query.js';
-import type { SpotDetails } from './get-spot.query-handler.js';
 import type { GetSpotRequest } from './get-spot.request.dto.js';
 
 /** The driving adapter of `GetSpot` (ADP-1); the answer is built field by field, dates as ISO UTC (ADP-4). */
@@ -16,9 +15,7 @@ export class GetSpotProcedure {
     actorId: string,
     input: GetSpotRequest,
   ): Promise<Result<z.input<typeof SpotDetailsResponse>, { code: string; message: string }>> {
-    const result = await this.queries.execute<SpotDetails, { code: string; message: string }>(
-      new GetSpot(actorId, input.spotId),
-    );
+    const result = await this.queries.execute(new GetSpot(actorId, input.spotId));
     return result.map((spot) => ({
       spotId: spot.spotId,
       ownerId: spot.ownerId,

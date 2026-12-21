@@ -1,4 +1,4 @@
-import type { Command, Query, Result } from '@bf/kernel';
+import type { AnyCommand, Command, Query, Result } from '@bf/kernel';
 import type { HandlerRegistry } from './handler-registry.js';
 
 type AnyResult = Result<unknown, unknown>;
@@ -17,13 +17,13 @@ function assertResult(value: unknown, handler: object): AnyResult {
 
 /** A step around every command, outermost first; `next` runs the rest of the chain and the handler (APP-8). */
 export type CommandMiddleware = (
-  command: Command,
+  command: AnyCommand,
   next: () => Promise<AnyResult>,
 ) => Promise<AnyResult>;
 
 /**
- * Sends a command to its one handler through the middleware chain (APP-8, ADR-020 item 2). The caller names the
- * result type its handler declares; the bus does not change it.
+ * Sends a command to its one handler through the middleware chain (APP-8, ADR-020 item 2). The result
+ * type is the one the command declares, and its handler is held to the same one.
  */
 export class CommandBus {
   constructor(
@@ -31,7 +31,7 @@ export class CommandBus {
     private readonly middlewares: readonly CommandMiddleware[],
   ) {}
 
-  async execute<T = void, E = never>(command: Command): Promise<Result<T, E>> {
+  async execute<T, E>(command: Command<T, E>): Promise<Result<T, E>> {
     const handler = this.registry.command(command);
     const run = (index: number): Promise<AnyResult> => {
       const middleware = this.middlewares[index];
@@ -47,7 +47,7 @@ export class CommandBus {
 export class QueryBus {
   constructor(private readonly registry: HandlerRegistry) {}
 
-  async execute<T, E = never>(query: Query): Promise<Result<T, E>> {
+  async execute<T, E>(query: Query<T, E>): Promise<Result<T, E>> {
     const handler = this.registry.query(query);
     return assertResult(await handler.execute(query), handler) as Result<T, E>;
   }

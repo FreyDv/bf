@@ -12,9 +12,9 @@ export {
 } from './domain-event.js';
 export type { AggregateEvent, DomainEvent, JsonObject, Lifecycle } from './domain-event.js';
 export { Command, Query } from './command.js';
-export type { CommandMetadata } from './command.js';
+export type { AnyCommand, AnyQuery, CommandMetadata } from './command.js';
 export type { Clock } from './clock.port.js';
 export type { DomainEventRecorder } from './domain-event-recorder.port.js';
 export type { IdGenerator } from './id-generator.port.js';
 export type { TransactionManager } from './transaction-manager.port.js';
-export type { CommandHandler, DomainEventHandler, QueryHandler } from './handlers.js';
+export type { CommandHandler, DomainEventHandler, QueryHandler, ResultOf } from './handlers.js';

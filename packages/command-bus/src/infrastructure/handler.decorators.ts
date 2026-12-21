@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { Command, Query } from '@bf/kernel';
+import type { AnyCommand, AnyQuery } from '@bf/kernel';
 
 type Type<T> = abstract new (...args: never[]) => T;
 
@@ -13,12 +13,12 @@ export interface DomainEventKey {
 }
 
 /** Marks a provider as the one handler of a command class (APP-3); the bus finds it at startup. */
-export function CommandHandlerFor(command: Type<Command>): ClassDecorator {
+export function CommandHandlerFor(command: Type<AnyCommand>): ClassDecorator {
   return (target) => Reflect.defineMetadata(COMMAND_HANDLER, command, target);
 }
 
 /** Marks a provider as the one handler of a query class. */
-export function QueryHandlerFor(query: Type<Query>): ClassDecorator {
+export function QueryHandlerFor(query: Type<AnyQuery>): ClassDecorator {
   return (target) => Reflect.defineMetadata(QUERY_HANDLER, query, target);
 }
 

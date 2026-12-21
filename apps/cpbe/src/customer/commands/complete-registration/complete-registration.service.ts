@@ -24,11 +24,7 @@ import { CompleteRegistration } from './complete-registration.command.js';
  */
 @Injectable()
 @CommandHandlerFor(CompleteRegistration)
-export class CompleteRegistrationService implements CommandHandler<
-  CompleteRegistration,
-  void,
-  EmailRefusal
-> {
+export class CompleteRegistrationService implements CommandHandler<CompleteRegistration> {
   constructor(
     @Inject(CUSTOMER_REPOSITORY) private readonly customers: CustomerRepository,
     @Inject(EMAIL_BLOCKLIST) private readonly blocklist: EmailBlocklist,

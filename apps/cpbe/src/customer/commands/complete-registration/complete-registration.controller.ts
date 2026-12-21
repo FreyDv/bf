@@ -32,7 +32,7 @@ export class CompleteRegistrationController {
     if (!request.success) throw new BadRequestException(hookValidation(request.error.issues));
 
     const { eventId, auth0UserId, email, connection, occurredAt } = request.data;
-    const result = await this.bus.execute<void, { code: string; message: string }>(
+    const result = await this.bus.execute(
       new CompleteRegistration(
         this.metadata.create(),
         eventId,

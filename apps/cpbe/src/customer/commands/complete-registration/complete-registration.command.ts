@@ -1,7 +1,8 @@
 import { Command, type CommandMetadata } from '@bf/kernel';
+import type { EmailRefusal } from '../../domain/customer.errors.js';
 
 /** The Auth0 account exists: make its customer active (post-user-registration, specs/customer-access). */
-export class CompleteRegistration extends Command {
+export class CompleteRegistration extends Command<void, EmailRefusal> {
   constructor(
     metadata: CommandMetadata,
     readonly eventId: string,

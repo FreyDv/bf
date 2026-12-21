@@ -34,7 +34,7 @@ const CLEANUP_BATCH = 100;
 
 @Injectable()
 @CommandHandlerFor(RecordLogin)
-export class RecordLoginService implements CommandHandler<RecordLogin, void, EmailRefusal> {
+export class RecordLoginService implements CommandHandler<RecordLogin> {
   constructor(
     @Inject(CUSTOMER_REPOSITORY) private readonly customers: CustomerRepository,
     @Inject(EMAIL_BLOCKLIST) private readonly blocklist: EmailBlocklist,
