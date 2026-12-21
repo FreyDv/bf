@@ -32,6 +32,7 @@
 - Q: Чей `cpbe` вызывают Actions при входе через `cpfe-local`? -> A: никакого: для client id `cpfe-local` Actions не вызывают `cpbe` - регистрация и вход проходят без проверки, email в токен кладётся; такой аккаунт проверяется при первом входе через `cpfe-prod` (Algorithms п. 4.3) (human, владелец).
 - Q: Какие адреса принимаем? -> A: формат проверяет Auth0; `cpbe` - только простое правило: без пробельных символов, ровно один `@`, непустая локальная часть, в домене есть `.` и нет пустых меток, длина <= 254 после `trim` и нижнего регистра; кириллица, IDN и punycode проходят; нарушение - 422 `CUSTOMER.EMAIL_INVALID` с текстом для пользователя (human, владелец 2026-12-07).
 - Q: post-login на обновлении токена? -> A: cpbe не вызывается, только claim; учёт - по настоящим входам; защита данных от токенов неактивного клиента - CPAUTH-1 (human, владелец 2026-12-07).
+- Q: Как `cpbe` узнаёт, кто вызывает tRPC (CPAUTH-1)? -> A: сервер `cpfe` шлёт access token Auth0 в `Authorization: Bearer`; `cpbe` проверяет его библиотекой `jose` (RS256 по ключам тенанта, `iss`, `aud` = API `https://cp.malinina.ca/api`, `exp`) и ищет `active` клиента по `sub`; нет токена, токен недействителен или клиента нет - гость (human, владелец 2026-12-20, ADR-031 п. 31).
 - Q: Неподтверждённый email занят, входит подтверждённый владелец? -> A: подтверждённый вытесняет: клиент с email_verified = false удаляется вместе с учётом, его следующий вход - EMAIL_TAKEN (human, владелец 2026-12-07).
 
 ## Scope
@@ -39,13 +40,14 @@
 - Модуль `customer` в `cpbe` (`apps/cpbe/src/customer/`): три вебхука, проверка email, состояния `customer`, учёт событий, чистка устаревшего.
 - Таблицы `customer`, `customer_access_event`, `email_blocklist` в базе `cp`.
 - Код трёх Actions в `deploy/auth0/actions/` и их секреты.
-- Запрос access token с API `https://cp.malinina.ca/api` и claim email в нём (выдаёт `post-login`); проверка токена в `cpbe` - CPAUTH-1.
+- Запрос access token с API `https://cp.malinina.ca/api` и claim email в нём (выдаёт `post-login`).
+- Кто вызывает tRPC `cpbe`: проверка access token и клиент по `sub` - контекст каждой процедуры (Interface contracts, «Личность в tRPC»).
 
 ## Out of scope
 
 - Экран или API просмотра учёта: смотрит владелец в базе `cp` или Grafana.
 - Неудачные попытки входа, выходы, сброс пароля - их видит только журнал Auth0.
-- Проверка access token запросами `cpbe` и отказ без пользователя - CPAUTH-1.
+- Какие процедуры пускают гостя и какие роли нужны - спека модуля, которому принадлежит процедура (`spot-lifecycle`, Trust boundaries).
 - Права и модель доступа к данным checkpoints - CP-1 (ADR-031 п. 25, 32).
 - Имя, профиль, связывание двух аккаунтов Auth0 с одним email.
 - Интерфейс для ведения `email_blocklist`: владелец пишет строки SQL-командой.
@@ -168,6 +170,17 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 
 Перед вызовом каждый Action сравнивает `event.client?.client_id` с секретом Action `CPFE_LOCAL_CLIENT_ID`: совпало - `cpbe` не вызывается, Action ведёт себя как при 204 (`cp-login.js` кладёт claim email). Нет `event.client` - вызов идёт.
 
+### Личность в tRPC
+
+| Заголовок `Authorization` | Ответ `IdentifyCustomer` | `actorId` в контексте |
+|---|---|---|
+| нет или не `Bearer <token>` | не вызывается | `null` |
+| подпись, `iss`, `aud` или `exp` не проходят, нет `sub` | `null` | `null` |
+| токен действителен, `customer` с этим `auth0_user_id` нет или он `pending` | `null` | `null` |
+| токен действителен, `customer` `active` | его `id` | `id` |
+
+Ключи тенанта (`https://{AUTH0_DOMAIN}/.well-known/jwks.json`) `jose` кэширует и перечитывает при новом `kid`. Ключи недоступны - исключение, запрос получает 500, а не роль гостя. Поиск клиента - чтение без блокировки строки.
+
 `eventId` - `crypto.randomUUID()` в начале выполнения Action, один на попытку. Секрет `cpbe`: `CPBE_AUTH0_HOOK_SECRET` в `apps/cpbe/.env.production` -> sealed secret `cpbe-secrets` (ADR-028).
 
 ## Algorithms & rules
@@ -240,6 +253,7 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 | `CPBE_URL`, `CPBE_AUTH0_HOOK_SECRET` (секреты Action) | куда и с чем ходят Actions |
 | `CPFE_LOCAL_CLIENT_ID` (секрет Action) | client id `cpfe-local`: для него `cpbe` не вызывается |
 | API Auth0 `https://cp.malinina.ca/api` | audience access token, в котором `post-login` пишет email |
+| `AUTH0_DOMAIN`, `AUTH0_AUDIENCE` (`cpbe`, `env` в `deploy/apps/cpbe/values.yaml`) | чьи токены и для какого API `cpbe` принимает; без них `cpbe` не стартует, домен - имя хоста без схемы |
 
 ## Edge cases
 
@@ -268,9 +282,9 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 
 `cpfe` запрашивает access token с audience `https://cp.malinina.ca/api`, чтобы получить claim email.
 
-### CPAUTH-1
+### Модули `cpbe` с tRPC
 
-Проверка access token в `cpbe` и отказ запросам без пользователя - там; ключ клиента - `customer.auth0_user_id`.
+Контекст tRPC (`apps/cpbe/src/customer/actor.context.ts`) даёт каждой процедуре `actorId` - id `active` клиента или `null` для гостя; shell записывает его в контекст запроса (`packages/nest-bootstrap/src/actor-bound.context.ts`), так что логи и метаданные команд несут его. Процедура, которой нужен вход, отказывает гостю `UNAUTHORIZED` сама (`spot-lifecycle`).
 
 ## Acceptance criteria
 
@@ -307,6 +321,9 @@ Actions (`deploy/auth0/actions/`, Node 22, секреты Action `CPBE_URL` = `h
 - **Вход через `cpfe-local`.** GIVEN `event.client.client_id` равен `CPFE_LOCAL_CLIENT_ID` WHEN пользователь регистрируется или входит THEN `cpbe` не вызван, регистрация и вход проходят, в access token есть claim email.
 - **Первый вход в прод после `cpfe-local`.** GIVEN аккаунт `auth0|9`, `l@x.io` заведён через `cpfe-local`, клиента нет WHEN `login` через `cpfe-prod` THEN email проверен по п. 2, клиент `active`, события `registration` и `login`.
 - **Сбой базы.** GIVEN база падает посреди `login` WHEN вызов THEN 500, ни одна строка не изменена, вход запрещён.
+- **Личность по токену.** GIVEN `active` клиент с `auth0|1` WHEN процедура tRPC вызвана с действительным токеном `sub` `auth0|1` THEN `actorId` - его id; WHEN клиент `pending` или его нет THEN `actorId` `null`.
+- **Чужой токен.** GIVEN токен другого издателя, другого audience, истёкший, подписанный не ключом тенанта или без `sub` WHEN вызов THEN `actorId` `null`; процедура `spot.get` отвечает `UNAUTHORIZED`.
+- **Ключи недоступны.** GIVEN ключи тенанта не читаются WHEN вызов с токеном THEN исключение, не гость.
 
 ## Open questions
 
