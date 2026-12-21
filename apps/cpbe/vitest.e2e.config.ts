@@ -8,6 +8,8 @@ export default nestVitestE2e({
       DB_NAME: 'cp_test',
       LOG_LEVEL: 'silent',
       CPBE_AUTH0_HOOK_SECRET: 'test-only-hook-secret',
+      AUTH0_DOMAIN: 'test.invalid',
+      AUTH0_AUDIENCE: 'cpbe-test',
     },
   },
 });

@@ -24,6 +24,17 @@ export enum WriteOffReason {
   Destroyed = 'destroyed',
 }
 
+/**
+ * The origin printed on every plate (ADR-027, Interface contracts). Fixed, not read from the request or the environment:
+ * once printed on metal it must work for as long as one plate is in use.
+ */
+const PRINTED_ORIGIN = 'https://cp.malinina.ca';
+
+/** The address a plate's QR encodes; no token, coordinates or installation id (BDR-003). */
+export function printedAddress(spotId: string): string {
+  return `${PRINTED_ORIGIN}/spot/${spotId}`;
+}
+
 /** The states in which the plate hangs on its place and has exactly one open installation (Invariants 2). */
 export const ON_SITE: ReadonlySet<SpotStatus> = new Set([
   SpotStatus.Installed,

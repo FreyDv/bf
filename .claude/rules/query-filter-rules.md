@@ -97,9 +97,10 @@ A relation takes an already declared spec, never a lazy reference, so the relati
   queries/find-cycles/
     find-cycles.filter-spec.ts       the fields (used by this slice only)
     find-cycles.request.dto.ts       export const ... = z.object({ filter: toZod(S).optional() }).strict()
-    find-cycles.router.ts            @Router({ alias: '<module>' }); parse, build the query, dispatch
+    find-cycles.procedure.ts         build the query from the input and the actor, dispatch, return the Result
     find-cycles.query.ts             filter?: FilterOf<S>
     find-cycles.query-handler.ts     calls the port
+  cycle.router.ts                    @Router({ alias: '<module>' }): declares every procedure, delegates to the slice
   application/ports/cycle-read.port.ts
   infrastructure/
     cycle-read.adapter.ts            Drizzle, compile(...), row validation (VAL-4)
@@ -129,7 +130,7 @@ A spec used by several slices of a module moves to module level; a spec used by 
 - **QRY-6** The toolkit is a separate internal package with three entry points: `core`, `zod`, `drizzle`. It MUST NOT live in the shared kernel: the domain imports the kernel and Zod is forbidden there (VAL-2, DEP-3).
 - **QRY-7** Imports: `core` from application, interface adapters and infrastructure; `zod` from interface adapters only; `drizzle` from infrastructure only. The domain imports none of them (DEP-2).
 - **QRY-8** A query carries the parsed filter as primitives, with no Zod and no SQL (APP-5, DOM-V4). The handler calls a read port (DEP-4, APP-10, PRG-3). This settles APP-10 against DEP-4 for every query.
-- **QRY-9** One router class per slice, in `<use-case>.router.ts`, all slices of a module under one alias (ADP-2, STR-2). `.router` is an interface-adapter suffix, like `.controller` in STR-7. A single router file for a whole module MUST NOT exist.
+- **QRY-9** A module has exactly one `@Router({ alias: '<module>' })` class, in `<module>.router.ts` at the module root: `nestjs-trpc` keeps one router per alias, so a second class under the same alias silently replaces the first. Each method only declares one procedure (input, output, context) and delegates to its slice's `<use-case>.procedure.ts`, which builds the command or query, dispatches it and returns the Result (ADP-1, ADP-2, STR-2); the router maps a failure to its transport error (ERR-4). `.router` and `.procedure` are interface-adapter suffixes, like `.controller` in STR-7. A `@Router` class in a slice MUST NOT exist.
 - **QRY-10** A procedure's input MUST be an exported constant from `.request.dto.ts`, not an expression inside the decorator.
 
 ### Relations
@@ -161,4 +162,4 @@ A spec used by several slices of a module moves to module level; a spec used by 
 
 ### Enums
 
-- **QRY-20** An enum the client sees lives in the contracts package, `packages/contracts/<module>/` (`.enum.ts`, ADP-6), imported by the frontend, the filter spec and the response DTO. The domain keeps its own enum and MUST NOT import the contract (DEP-3, ADP-3). A type-level test proves the values match. `value` on the client is typed as the enum itself.
+- **QRY-20** An enum the client sees lives in the backend module's `dtos/` as `<name>.enum.ts` (ADP-6) and reaches the frontend through `@bf/contracts/<backend>`, which re-exports it; the filter spec and the response DTO import the file itself. Not in `packages/contracts` itself: that package has no build, and Node does not run a TS enum from source, so the backend would not start (ADR-014 item 3). The domain keeps its own enum and MUST NOT import the contract (DEP-3, ADP-3). A type-level test proves the values match. `value` on the client is typed as the enum itself.

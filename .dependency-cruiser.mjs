@@ -16,16 +16,17 @@ const SRC = '^(?:apps/(?:malbe|cpbe)/src|packages/(?:logging|health))';
 const MODULE = `${SRC}/([^/]+)`;
 
 const ADAPTER =
-  '\\.(router|controller|resolver|cli-controller|message-controller|request\\.dto)\\.ts$';
+  '\\.(router|procedure|controller|resolver|cli-controller|message-controller|request\\.dto)\\.ts$';
 const APPLICATION_IN_SLICE =
   '\\.(command|query|command-handler|query-handler|service|port|domain-event-handler)\\.ts$';
 
 // ADR-015 item 15: a test file is exempt from DEP-2 and, for vitest only, from DEP-3. DEP-5, DEP-8
 // and DEP-9 still hold for it, which keeps the exemption inside its own module.
 const TEST = '\\.(e2e\\.)?test\\.ts$';
-// A Nest guard or exception filter shared by the slices of a module sits at the module root (STR-4): it is an interface
-// adapter too, so it obeys the adapter rules and the application does not import it.
-const MODULE_ADAPTER = `${SRC}/[^/]+/[^/]+\\.(guard|filter)\\.ts$`;
+// A Nest guard or exception filter shared by the slices of a module, and the module's one tRPC router (QRY-9), sit at
+// the module root (STR-4): they are interface adapters too, so they obey the adapter rules and the application does not
+// import them.
+const MODULE_ADAPTER = `${SRC}/[^/]+/[^/]+\\.(guard|filter|router)\\.ts$`;
 
 const DOMAIN = `${MODULE}/domain/`;
 // ADR-013: a domain folder of any app, not only the backend modules the layer rules above read.
@@ -171,6 +172,30 @@ export default {
       severity: 'error',
       from: { pathNot: INFRASTRUCTURE },
       to: { path: '(^|/)node_modules/openai/|^openai(/|$)' },
+    },
+    {
+      name: 'dep-4-jose-only-in-infrastructure',
+      comment:
+        'DEP-4, ADR-031: jose (the Auth0 access token check) is imported only by an adapter in infrastructure/; application code reaches it through a port. The pattern also matches the bare name, so the rule holds before the package is installed.',
+      severity: 'error',
+      from: { pathNot: INFRASTRUCTURE },
+      to: { path: '(^|/)node_modules/jose/|^jose(/|$)' },
+    },
+    {
+      name: 'dep-4-aws4fetch-only-in-infrastructure',
+      comment:
+        'DEP-4, ADR-033 item 11: aws4fetch (SigV4 signing for object storage) is imported only by an adapter in infrastructure/; application code reaches storage through a port. The pattern also matches the bare name, so the rule holds before the package is installed.',
+      severity: 'error',
+      from: { pathNot: INFRASTRUCTURE },
+      to: { path: '(^|/)node_modules/aws4fetch/|^aws4fetch(/|$)' },
+    },
+    {
+      name: 'dep-4-qr-only-in-infrastructure',
+      comment:
+        'DEP-4, ADR-034 item 3: the qr package is imported only by an adapter in infrastructure/; the spot module sees the rendering port (APP-12). The pattern also matches the bare name and the decode.js entry, so the rule holds before the package is installed.',
+      severity: 'error',
+      from: { pathNot: INFRASTRUCTURE },
+      to: { path: '(^|/)node_modules/qr/|^qr(/|$)' },
     },
     {
       name: 'dep-4-pino-only-in-infrastructure-and-module-wiring',
