@@ -3,7 +3,6 @@ import type { z } from 'zod';
 import { QueryBus } from '@bf/command-bus';
 import type { SpotViewResponse } from '../../dtos/spot-details.response.dto.js';
 import { ViewSpot } from './view-spot.query.js';
-import type { SpotView } from './view-spot.query-handler.js';
 import type { ViewSpotRequest } from './view-spot.request.dto.js';
 
 /** The driving adapter of `ViewSpot` (ADP-1): a signed-in visitor; never an error, a hidden plate is unavailable. */
@@ -12,7 +11,7 @@ export class ViewSpotProcedure {
   constructor(private readonly queries: QueryBus) {}
 
   async run(input: ViewSpotRequest): Promise<z.input<typeof SpotViewResponse>> {
-    const view = (await this.queries.execute<SpotView>(new ViewSpot(input.spotId)))._unsafeUnwrap();
+    const view = (await this.queries.execute(new ViewSpot(input.spotId)))._unsafeUnwrap();
     if (!view.available) return { available: false };
     return {
       available: true,

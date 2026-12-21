@@ -36,7 +36,7 @@ import {
   QueryHandlerFor,
 } from './infrastructure/handler.decorators.js';
 
-class Place extends Command {
+class Place extends Command<void, 'REFUSED'> {
   constructor(
     metadata: CommandMetadata,
     readonly outcome: 'ok' | 'err' | 'throw',
@@ -45,13 +45,13 @@ class Place extends Command {
   }
 }
 
-class Unhandled extends Command {
+class Unhandled extends Command<void> {
   constructor(metadata: CommandMetadata) {
     super(metadata);
   }
 }
 
-class Count extends Query {}
+class Count extends Query<number> {}
 
 const placed = (name: string) => ({
   aggregateType: 'ORDER',
@@ -65,7 +65,7 @@ const placed = (name: string) => ({
 
 @Injectable()
 @CommandHandlerFor(Place)
-class PlaceHandler implements CommandHandler<Place, void, 'REFUSED'> {
+class PlaceHandler implements CommandHandler<Place> {
   constructor(
     @Inject(DOMAIN_EVENT_RECORDER) private readonly recorder: InMemoryDomainEventRecorder,
   ) {}
@@ -106,13 +106,13 @@ class OnNotified implements DomainEventHandler {
 
 @Injectable()
 @QueryHandlerFor(Count)
-class CountHandler implements QueryHandler<Count, number> {
+class CountHandler implements QueryHandler<Count> {
   execute(): Promise<Result<number, never>> {
     return Promise.resolve(ok(3));
   }
 }
 
-class Broken extends Command {
+class Broken extends Command<void> {
   constructor(metadata: CommandMetadata) {
     super(metadata);
   }
@@ -170,7 +170,7 @@ async function setup(correlationId: string | null = '00000000-0000-4000-8000-000
 describe('CommandBusModule', () => {
   it('runs a command in one transaction with its reactions, round after round, then commits', async () => {
     const t = await setup();
-    const result = await t.bus.execute<void, 'REFUSED'>(t.place('ok'));
+    const result = await t.bus.execute(t.place('ok'));
 
     expect(result.isOk()).toBe(true);
     expect(t.onPlaced.seen.map((e) => e.subject)).toEqual(['ORDER.UPDATED.PLACED']);
@@ -181,7 +181,7 @@ describe('CommandBusModule', () => {
 
   it('returns an err result, rolls back and runs no reaction', async () => {
     const t = await setup();
-    const result = await t.bus.execute<void, 'REFUSED'>(t.place('err'));
+    const result = await t.bus.execute(t.place('err'));
 
     expect(result.isErr() && result.error).toBe('REFUSED');
     expect(t.onPlaced.seen).toEqual([]);
@@ -202,7 +202,7 @@ describe('CommandBusModule', () => {
 
   it('sends a query to its handler outside any transaction (APP-10)', async () => {
     const t = await setup();
-    const result = await t.queries.execute<number>(new Count());
+    const result = await t.queries.execute(new Count());
 
     expect(result.isOk() && result.value).toBe(3);
     expect(t.transactions.commits + t.transactions.rollbacks).toBe(0);

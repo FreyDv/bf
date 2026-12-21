@@ -1,8 +1,22 @@
 import { Command, type CommandMetadata } from '@bf/kernel';
-import type { SpotCommandInput } from '../../application/spot-change.js';
+import type {
+  SpotAccessRefusal,
+  SpotCommandInput,
+  SpotVersion,
+} from '../../application/spot-change.js';
+import type {
+  SpotInvalidReasonError,
+  SpotInvalidTransitionError,
+} from '../../domain/spot.errors.js';
+
+export type RejectSpotActivationRefusal =
+  SpotAccessRefusal | SpotInvalidReasonError | SpotInvalidTransitionError;
 
 /** The administrator turns the request down with a reason, kept in the audit log only (PENDING_ACTIVATION -> INSTALLED). */
-export class RejectSpotActivation extends Command implements SpotCommandInput {
+export class RejectSpotActivation
+  extends Command<SpotVersion, RejectSpotActivationRefusal>
+  implements SpotCommandInput
+{
   constructor(
     metadata: CommandMetadata,
     readonly spotId: string,

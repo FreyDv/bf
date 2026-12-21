@@ -31,7 +31,7 @@ export class StartRegistrationController {
     const request = StartRegistrationRequest.safeParse(body);
     if (!request.success) throw new BadRequestException(hookValidation(request.error.issues));
 
-    const result = await this.bus.execute<void, { code: string; message: string }>(
+    const result = await this.bus.execute(
       new StartRegistration(this.metadata.create(), request.data.email),
     );
     if (result.isErr()) throw new UnprocessableEntityException(hookRefusal(result.error));

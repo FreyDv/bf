@@ -1,4 +1,4 @@
-import type { Command, CommandHandler, CommandMetadata, Result } from '@bf/kernel';
+import type { AnyCommand, CommandMetadata, Result } from '@bf/kernel';
 import {
   FixedClock,
   InMemoryDomainEventRecorder,
@@ -36,8 +36,8 @@ export function inMemoryCustomerPorts(now = new Date('2026-12-06T12:00:00.000Z')
   };
 
   /** Runs `handler` like the bus: in one transaction, committed on ok, rolled back on err. */
-  const run = <C extends Command, E>(
-    handler: CommandHandler<C, void, E>,
+  const run = <C extends AnyCommand, E>(
+    handler: { execute(command: C): Promise<Result<void, E>> },
     command: C,
   ): Promise<Result<void, E>> =>
     transactions.execute(() => handler.execute(command), command.metadata);

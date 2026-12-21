@@ -12,7 +12,7 @@ import { IdentifyCustomer } from './identify-customer.query.js';
  */
 @Injectable()
 @QueryHandlerFor(IdentifyCustomer)
-export class IdentifyCustomerQueryHandler implements QueryHandler<IdentifyCustomer, string | null> {
+export class IdentifyCustomerQueryHandler implements QueryHandler<IdentifyCustomer> {
   constructor(
     @Inject(ACCESS_TOKEN_VERIFIER) private readonly tokens: AccessTokenVerifier,
     @Inject(CUSTOMER_DIRECTORY) private readonly directory: CustomerDirectory,

@@ -12,7 +12,7 @@ import { SearchSpots } from './search-spots.query.js';
  */
 @Injectable()
 @QueryHandlerFor(SearchSpots)
-export class SearchSpotsQueryHandler implements QueryHandler<SearchSpots, SpotSearchPage> {
+export class SearchSpotsQueryHandler implements QueryHandler<SearchSpots> {
   constructor(
     @Inject(SPOT_READ) private readonly read: SpotReadPort,
     private readonly actors: SpotActors,

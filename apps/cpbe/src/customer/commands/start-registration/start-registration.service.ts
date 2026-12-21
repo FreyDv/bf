@@ -23,11 +23,7 @@ import { StartRegistration } from './start-registration.command.js';
  */
 @Injectable()
 @CommandHandlerFor(StartRegistration)
-export class StartRegistrationService implements CommandHandler<
-  StartRegistration,
-  void,
-  EmailRefusal
-> {
+export class StartRegistrationService implements CommandHandler<StartRegistration> {
   constructor(
     @Inject(CUSTOMER_REPOSITORY) private readonly customers: CustomerRepository,
     @Inject(EMAIL_BLOCKLIST) private readonly blocklist: EmailBlocklist,

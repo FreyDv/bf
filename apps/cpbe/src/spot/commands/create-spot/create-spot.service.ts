@@ -12,17 +12,9 @@ import type { SpotRepository } from '../../application/ports/spot.repository.por
 import { SpotChange } from '../../application/spot-change.js';
 import { authorizeCreate } from '../../domain/spot-access.domain-service.js';
 import { Spot } from '../../domain/spot.aggregate.js';
-import { SpotRequestConflictError, type SpotForbiddenError } from '../../domain/spot.errors.js';
+import { SpotRequestConflictError } from '../../domain/spot.errors.js';
 import { SPOT_REPOSITORY } from '../../spot.tokens.js';
-import { CreateSpot } from './create-spot.command.js';
-
-/** The plate a creation returns; a repeated request gets the same id and the first version. */
-export interface CreatedSpot {
-  readonly spotId: string;
-  readonly version: number;
-}
-
-type Refusal = SpotForbiddenError | SpotRequestConflictError;
+import { CreateSpot, type CreateSpotRefusal, type CreatedSpot } from './create-spot.command.js';
 
 /**
  * `spot.create` (Interface contracts; Algorithms 3): the right first, then the lock on (actor, request id), then the
@@ -31,7 +23,7 @@ type Refusal = SpotForbiddenError | SpotRequestConflictError;
  */
 @Injectable()
 @CommandHandlerFor(CreateSpot)
-export class CreateSpotService implements CommandHandler<CreateSpot, CreatedSpot, Refusal> {
+export class CreateSpotService implements CommandHandler<CreateSpot> {
   constructor(
     private readonly change: SpotChange,
     @Inject(SPOT_REPOSITORY) private readonly spots: SpotRepository,
@@ -39,7 +31,7 @@ export class CreateSpotService implements CommandHandler<CreateSpot, CreatedSpot
     @Inject(ID_GENERATOR) private readonly ids: IdGenerator,
   ) {}
 
-  async execute(command: CreateSpot): Promise<Result<CreatedSpot, Refusal>> {
+  async execute(command: CreateSpot): Promise<Result<CreatedSpot, CreateSpotRefusal>> {
     const actor = this.change.actorOf(command.metadata);
     const allowed = authorizeCreate(actor);
     if (allowed.isErr()) return err(allowed.error);

@@ -16,7 +16,7 @@ export class GenerateSpotQrProcedure {
   ): Promise<
     Result<{ mimeType: QrImage['mimeType']; base64: string }, { code: string; message: string }>
   > {
-    const result = await this.queries.execute<QrImage, { code: string; message: string }>(
+    const result = await this.queries.execute(
       new GenerateSpotQr(actorId, input.spotId, input.format),
     );
     return result.map((image) => ({

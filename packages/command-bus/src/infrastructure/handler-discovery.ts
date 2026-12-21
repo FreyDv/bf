@@ -1,6 +1,12 @@
 import 'reflect-metadata';
 import type { DiscoveryService } from '@nestjs/core';
-import type { CommandHandler, DomainEventHandler, QueryHandler } from '@bf/kernel';
+import type {
+  AnyCommand,
+  AnyQuery,
+  CommandHandler,
+  DomainEventHandler,
+  QueryHandler,
+} from '@bf/kernel';
 import {
   COMMAND_HANDLER,
   DOMAIN_EVENT_HANDLER,
@@ -18,11 +24,9 @@ export function discoverHandlers(discovery: DiscoveryService, registry: HandlerR
     const metatype: unknown = wrapper.metatype;
     if (instance === null || instance === undefined || typeof metatype !== 'function') continue;
     const command = Reflect.getMetadata(COMMAND_HANDLER, metatype) as Key | undefined;
-    if (command !== undefined)
-      registry.addCommand(command, instance as CommandHandler<never, unknown, unknown>);
+    if (command !== undefined) registry.addCommand(command, instance as CommandHandler<AnyCommand>);
     const query = Reflect.getMetadata(QUERY_HANDLER, metatype) as Key | undefined;
-    if (query !== undefined)
-      registry.addQuery(query, instance as QueryHandler<never, unknown, unknown>);
+    if (query !== undefined) registry.addQuery(query, instance as QueryHandler<AnyQuery>);
     const event = Reflect.getMetadata(DOMAIN_EVENT_HANDLER, metatype) as DomainEventKey | undefined;
     if (event !== undefined) {
       registry.addEvent(event.aggregateType, event.name, instance as DomainEventHandler);

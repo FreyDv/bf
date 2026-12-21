@@ -4,24 +4,7 @@ import { ok, type QueryHandler, type Result } from '@bf/kernel';
 import type { SpotPhotos } from '../../application/ports/spot-photos.port.js';
 import type { SpotRepository } from '../../application/ports/spot.repository.port.js';
 import { SPOT_PHOTOS, SPOT_REPOSITORY } from '../../spot.tokens.js';
-import { ViewSpot } from './view-spot.query.js';
-
-/** What a visitor sees: the card of an ACTIVE plate, or only that there is nothing to see. */
-export type SpotView =
-  | { readonly available: false }
-  | {
-      readonly available: true;
-      readonly name: string | null;
-      readonly description: string;
-      readonly findingInstructions: string;
-      readonly location: {
-        readonly latitude: number;
-        readonly longitude: number;
-        readonly address: string | null;
-      };
-      /** Links valid for 10 minutes, in the card's order; a lost file is left out (G12). */
-      readonly photos: readonly string[];
-    };
+import { ViewSpot, type SpotView } from './view-spot.query.js';
 
 const UNAVAILABLE: SpotView = Object.freeze({ available: false });
 
@@ -31,7 +14,7 @@ const UNAVAILABLE: SpotView = Object.freeze({ available: false });
  */
 @Injectable()
 @QueryHandlerFor(ViewSpot)
-export class ViewSpotQueryHandler implements QueryHandler<ViewSpot, SpotView> {
+export class ViewSpotQueryHandler implements QueryHandler<ViewSpot> {
   constructor(
     @Inject(SPOT_REPOSITORY) private readonly spots: SpotRepository,
     @Inject(SPOT_PHOTOS) private readonly photos: SpotPhotos,

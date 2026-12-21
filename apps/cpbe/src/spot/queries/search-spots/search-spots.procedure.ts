@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@bf/command-bus';
-import type { SpotSearchPage } from '../../application/ports/spot-read.port.js';
 import { SearchSpots } from './search-spots.query.js';
 import type { SearchSpotsRequest } from './search-spots.request.dto.js';
 
@@ -22,7 +21,7 @@ export class SearchSpotsProcedure {
 
   async run(actorId: string, input: SearchSpotsRequest): Promise<SpotSearchAnswer> {
     const page = (
-      await this.queries.execute<SpotSearchPage>(
+      await this.queries.execute(
         new SearchSpots(actorId, input.filter, input.sort ?? [], input.page),
       )
     )._unsafeUnwrap();

@@ -5,20 +5,13 @@ import type { SpotPhotos } from '../../application/ports/spot-photos.port.js';
 import type { SpotRepository } from '../../application/ports/spot.repository.port.js';
 import { SpotActors } from '../../application/spot-actors.js';
 import { authorize } from '../../domain/spot-access.domain-service.js';
-import {
-  SpotInvalidTransitionError,
-  SpotNotFoundError,
-  type SpotForbiddenError,
-} from '../../domain/spot.errors.js';
+import { SpotInvalidTransitionError, SpotNotFoundError } from '../../domain/spot.errors.js';
 import { SPOT_PHOTOS, SPOT_REPOSITORY } from '../../spot.tokens.js';
-import { RequestSpotPhotoUpload } from './request-photo-upload.query.js';
-
-export interface SpotPhotoUploadLink {
-  readonly photoId: string;
-  readonly uploadUrl: string;
-}
-
-type Refusal = SpotNotFoundError | SpotForbiddenError | SpotInvalidTransitionError;
+import {
+  RequestSpotPhotoUpload,
+  type RequestSpotPhotoUploadRefusal,
+  type SpotPhotoUploadLink,
+} from './request-photo-upload.query.js';
 
 /**
  * `spot.photoUpload`: the administrator or the plate's owner, only while the plate is on site; the key binds the file
@@ -26,11 +19,7 @@ type Refusal = SpotNotFoundError | SpotForbiddenError | SpotInvalidTransitionErr
  */
 @Injectable()
 @QueryHandlerFor(RequestSpotPhotoUpload)
-export class RequestSpotPhotoUploadQueryHandler implements QueryHandler<
-  RequestSpotPhotoUpload,
-  SpotPhotoUploadLink,
-  Refusal
-> {
+export class RequestSpotPhotoUploadQueryHandler implements QueryHandler<RequestSpotPhotoUpload> {
   constructor(
     @Inject(SPOT_REPOSITORY) private readonly spots: SpotRepository,
     @Inject(SPOT_PHOTOS) private readonly photos: SpotPhotos,
@@ -38,7 +27,9 @@ export class RequestSpotPhotoUploadQueryHandler implements QueryHandler<
     private readonly actors: SpotActors,
   ) {}
 
-  async execute(query: RequestSpotPhotoUpload): Promise<Result<SpotPhotoUploadLink, Refusal>> {
+  async execute(
+    query: RequestSpotPhotoUpload,
+  ): Promise<Result<SpotPhotoUploadLink, RequestSpotPhotoUploadRefusal>> {
     const spot = await this.spots.findById(query.spotId);
     if (spot === null) return err(new SpotNotFoundError());
     const access = authorize(this.actors.of(query.actorId), spot.ownerId, 'photoUpload');
