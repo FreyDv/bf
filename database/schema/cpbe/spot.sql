@@ -12,17 +12,6 @@ CREATE TABLE "app"."spot" (
 	CONSTRAINT "spot_version_check" CHECK ("app"."spot"."version" > 0)
 );
 
-CREATE TABLE "app"."spot_audit" (
-	"spot_id" uuid NOT NULL,
-	"version" bigint NOT NULL,
-	"actor_id" uuid NOT NULL,
-	"operation" text NOT NULL,
-	"occurred_at" timestamp with time zone NOT NULL,
-	"reason" text,
-	CONSTRAINT "spot_audit_pkey" PRIMARY KEY("spot_id","version"),
-	CONSTRAINT "spot_audit_reason_length_check" CHECK (char_length("app"."spot_audit"."reason") <= 1000)
-);
-
 CREATE TABLE "app"."spot_creation" (
 	"actor_id" uuid NOT NULL,
 	"request_id" uuid NOT NULL,
@@ -60,7 +49,6 @@ CREATE TABLE "app"."spot_media" (
 	CONSTRAINT "spot_media_sort_order_check" CHECK ("app"."spot_media"."sort_order" between 0 and 9)
 );
 
-ALTER TABLE "app"."spot_audit" ADD CONSTRAINT "spot_audit_spot_id_spot_id_fk" FOREIGN KEY ("spot_id") REFERENCES "app"."spot"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "app"."spot_creation" ADD CONSTRAINT "spot_creation_spot_id_spot_id_fk" FOREIGN KEY ("spot_id") REFERENCES "app"."spot"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "app"."spot_installation" ADD CONSTRAINT "spot_installation_spot_id_spot_id_fk" FOREIGN KEY ("spot_id") REFERENCES "app"."spot"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "app"."spot_media" ADD CONSTRAINT "spot_media_installation_id_spot_installation_id_fk" FOREIGN KEY ("installation_id") REFERENCES "app"."spot_installation"("id") ON DELETE no action ON UPDATE no action;

@@ -123,23 +123,3 @@ export const spotCreation = appSchema.table(
     primaryKey({ name: 'spot_creation_pkey', columns: [table.actorId, table.requestId] }),
   ],
 );
-
-// Nothing writes here any more; the table stays until the next migration drops it, so the version still running during
-// a rollout keeps working (ADR-019 item 2).
-export const spotAudit = appSchema.table(
-  'spot_audit',
-  {
-    spotId: uuid('spot_id')
-      .notNull()
-      .references(() => spot.id),
-    version: bigint('version', { mode: 'number' }).notNull(),
-    actorId: uuid('actor_id').notNull(),
-    operation: text('operation').notNull(),
-    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
-    reason: text('reason'),
-  },
-  (table) => [
-    primaryKey({ name: 'spot_audit_pkey', columns: [table.spotId, table.version] }),
-    check('spot_audit_reason_length_check', sql`char_length(${table.reason}) <= 1000`),
-  ],
-);
