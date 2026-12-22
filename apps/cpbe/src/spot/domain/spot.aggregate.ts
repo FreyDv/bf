@@ -1,6 +1,10 @@
 import { AggregateRoot, err, ok, type JsonObject, type Result } from '@bf/kernel';
 import { SpotInstallation } from './spot-installation.entity.js';
-import { SpotIncompleteContentError, SpotInvalidTransitionError } from './spot.errors.js';
+import {
+  SpotIncompleteContentError,
+  SpotInvalidReasonError,
+  SpotInvalidTransitionError,
+} from './spot.errors.js';
 import { ON_SITE, SpotStatus, type WriteOffReason } from './spot.types.js';
 import type { SpotContent } from './value-objects/spot-content.value-object.js';
 import type { SpotLocation } from './value-objects/spot-location.value-object.js';
@@ -146,10 +150,14 @@ export class Spot extends AggregateRoot<SpotProps> {
     return DONE;
   }
 
-  /** The handler checks the reason and writes it to the audit log; the event does not carry it. */
-  rejectActivation(): Transition {
+  /** The reason is kept only in ACTIVATION_REJECTED; a blank one is refused before the transition (C3). */
+  rejectActivation(
+    reason: string,
+  ): Result<void, SpotInvalidReasonError | SpotInvalidTransitionError> {
+    const text = reason.trim();
+    if (text === '') return err(new SpotInvalidReasonError());
     if (this.props.status !== SpotStatus.PendingActivation) return refuse();
-    this.moveTo(SpotStatus.Installed, 'ACTIVATION_REJECTED');
+    this.moveTo(SpotStatus.Installed, 'ACTIVATION_REJECTED', { reason: text });
     return DONE;
   }
 
@@ -308,9 +316,9 @@ export class Spot extends AggregateRoot<SpotProps> {
       : err(new SpotIncompleteContentError());
   }
 
-  private moveTo(status: SpotStatus, event: string): void {
+  private moveTo(status: SpotStatus, event: string, payload: JsonObject = {}): void {
     this.change('status', status);
     const installationId = this.openInstallation?.id;
-    this.record(event, installationId === undefined ? {} : { installationId });
+    this.record(event, installationId === undefined ? payload : { installationId, ...payload });
   }
 }

@@ -47,12 +47,7 @@ export class CreateSpotService implements CommandHandler<CreateSpot> {
 
     const now = this.clock.now();
     const spot = Spot.create(this.ids.next(), command.ownerId, now);
-    await this.spots.add(spot, key, {
-      actorId: actor.id,
-      operation: 'create',
-      occurredAt: now,
-      reason: null,
-    });
+    await this.spots.add(spot, key);
     return ok({ spotId: spot.id, version: spot.version });
   }
 }

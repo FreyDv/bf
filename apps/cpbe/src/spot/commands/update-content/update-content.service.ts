@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CommandHandlerFor } from '@bf/command-bus';
 import { err, type CommandHandler, type Result } from '@bf/kernel';
 import type { SpotPhotos } from '../../application/ports/spot-photos.port.js';
-import { SpotChange, withoutReason, type SpotVersion } from '../../application/spot-change.js';
+import { SpotChange, type SpotVersion } from '../../application/spot-change.js';
 import { SpotInvalidMediaError } from '../../domain/spot.errors.js';
 import { SpotContent } from '../../domain/value-objects/spot-content.value-object.js';
 import { SPOT_PHOTOS } from '../../spot.tokens.js';
@@ -31,7 +31,7 @@ export class UpdateSpotContentService implements CommandHandler<UpdateSpotConten
           return err(new SpotInvalidMediaError());
         }
       }
-      return withoutReason(spot.updateContent(content.value));
+      return spot.updateContent(content.value);
     });
   }
 }

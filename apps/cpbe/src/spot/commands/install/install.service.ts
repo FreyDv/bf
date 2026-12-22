@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CommandHandlerFor, ID_GENERATOR } from '@bf/command-bus';
 import { err, type CommandHandler, type IdGenerator, type Result } from '@bf/kernel';
-import { SpotChange, withoutReason, type SpotVersion } from '../../application/spot-change.js';
+import { SpotChange, type SpotVersion } from '../../application/spot-change.js';
 import { SpotLocation } from '../../domain/value-objects/spot-location.value-object.js';
 import { InstallSpot, type InstallSpotRefusal } from './install.command.js';
 
@@ -18,7 +18,7 @@ export class InstallSpotService implements CommandHandler<InstallSpot> {
     return this.change.apply<InstallSpotRefusal>(command, 'install', (spot, now) => {
       const location = SpotLocation.create(command.location);
       if (location.isErr()) return err(location.error);
-      return withoutReason(spot.install(this.ids.next(), location.value, now));
+      return spot.install(this.ids.next(), location.value, now);
     });
   }
 }

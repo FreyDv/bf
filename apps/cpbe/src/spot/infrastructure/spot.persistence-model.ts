@@ -1,6 +1,6 @@
 // pair: database/schema/cpbe/spot.sql
 // The tables of the spot module (specs/spot-lifecycle, Data contracts): the plates, their installations with the card,
-// the card's photos, the creation keys and the audit log. Shaped for the database (INF-5); the mapper builds the
+// the card's photos and the creation keys. Shaped for the database (INF-5); the mapper builds the
 // aggregate. The CHECKs repeat the `validate()` table and the Invariants, so a row written around the repository fails.
 import { sql } from 'drizzle-orm';
 import {
@@ -124,6 +124,8 @@ export const spotCreation = appSchema.table(
   ],
 );
 
+// Nothing writes here any more; the table stays until the next migration drops it, so the version still running during
+// a rollout keeps working (ADR-019 item 2).
 export const spotAudit = appSchema.table(
   'spot_audit',
   {

@@ -151,7 +151,6 @@ afterAll(async () => {
     const owners = [OWNER, ADMIN, STRANGER];
     const spots = `select id from spot where owner_id = any($1::uuid[])`;
     await db.pool.query(`delete from deo where aggregate_id in (${spots})`, [owners]);
-    await db.pool.query(`delete from spot_audit where spot_id in (${spots})`, [owners]);
     await db.pool.query(`delete from spot_creation where spot_id in (${spots})`, [owners]);
     await db.pool.query(
       `delete from spot_media where installation_id in
@@ -290,11 +289,12 @@ describe('the life of a plate', () => {
     must(await call('admin', 'writeOff', { spotId, expectedVersion: version, reason: 'lost' }));
     const plate = await get(spotId);
     expect(plate).toMatchObject({ status: 'archived', installation: null });
-    const { rows } = await db.pool.query<{ operation: string; reason: string }>(
-      'select operation, reason from spot_audit where spot_id = $1 and version = $2',
+    const { rows } = await db.pool.query<{ reason: string }>(
+      `select payload->>'reason' as reason from deo
+        where aggregate_id = $1 and version = $2 and subject = 'SPOT.UPDATED.WRITTEN_OFF'`,
       [spotId, plate.version],
     );
-    expect(rows).toEqual([{ operation: 'writeOff', reason: 'lost' }]);
+    expect(rows).toEqual([{ reason: 'lost' }]);
     expect(must(await query('stranger', 'view', { spotId }))).toEqual({ available: false });
   });
 
@@ -308,6 +308,77 @@ describe('the life of a plate', () => {
     expect(state.map((row) => row.payload.changed)).toEqual([['installation']]);
     expect(rows.map((row) => row.subject)).toContain('SPOT.UPDATED.CONTENT_UPDATED');
     for (const row of rows) expect(JSON.stringify(row.payload)).not.toContain('Скамейка');
+  });
+});
+
+describe('the outbox', () => {
+  it('every command writes its events to deo: one state message per version, every business event, the actor', async () => {
+    const plate = await installed();
+    const { spotId } = plate;
+    let version = plate.version;
+    const step = async (who: Who, procedure: string, input: Record<string, unknown> = {}) => {
+      ({ version } = must(
+        await call(who, procedure, { spotId, expectedVersion: version, ...input }),
+      ));
+    };
+    await step('owner', 'submitForActivation');
+    await step('owner', 'correctLocation', { location: PLACE_B });
+    await step('owner', 'submitForActivation');
+    await step('admin', 'rejectActivation', { reason: 'Нет фото входа' });
+    await step('owner', 'submitForActivation');
+    await step('admin', 'activate');
+    await step('owner', 'deactivate');
+    await step('admin', 'reactivate');
+    await step('owner', 'remove');
+    await step('owner', 'reinstall', { location: PLACE_A });
+    await step('admin', 'writeOff', { reason: 'destroyed' });
+    const { spotId: draft } = must(
+      await call<{ spotId: string }>('admin', 'create', {
+        ownerId: OWNER,
+        requestId: randomUUID(),
+      }),
+    );
+    must(await call('admin', 'archive', { spotId: draft, expectedVersion: 1 }));
+
+    const { rows } = await db.pool.query<{
+      aggregate_id: string;
+      subject: string;
+      version: number;
+      user_id: string | null;
+      reason: string | null;
+    }>(
+      `select aggregate_id, subject, version::int, user_id, payload->>'reason' as reason
+         from deo where aggregate_id = any($1::uuid[]) order by seq`,
+      [[spotId, draft]],
+    );
+    const states = rows.filter((row) => row.subject.endsWith('.STATE'));
+    expect(states.filter((row) => row.aggregate_id === spotId).map((row) => row.version)).toEqual(
+      Array.from({ length: version }, (_, index) => index + 1),
+    );
+    expect(new Set(rows.map((row) => row.subject.split('.').at(-1)))).toEqual(
+      new Set([
+        'STATE',
+        'PRINTED',
+        'INSTALLED',
+        'CONTENT_UPDATED',
+        'ACTIVATION_REQUESTED',
+        'LOCATION_CORRECTED',
+        'ACTIVATION_INVALIDATED',
+        'ACTIVATION_REJECTED',
+        'ACTIVATED',
+        'DEACTIVATED',
+        'REACTIVATED',
+        'REMOVED',
+        'REINSTALLED',
+        'WRITTEN_OFF',
+        'ARCHIVED',
+      ]),
+    );
+    expect(rows.find((row) => row.subject === 'SPOT.UPDATED.ACTIVATION_REJECTED')).toMatchObject({
+      user_id: ADMIN,
+      reason: 'Нет фото входа',
+    });
+    expect(rows.filter((row) => row.user_id === null)).toEqual([]);
   });
 });
 
@@ -327,7 +398,8 @@ describe('concurrency and rows', () => {
     expect(answers.filter((answer) => answer.ok)).toHaveLength(1);
     expect(answers.find((answer) => !answer.ok)).toEqual({ ok: false, code: 'CONFLICT' });
     const { rows } = await db.pool.query(
-      'select count(*)::int as n from spot_audit where spot_id = $1 and version = $2',
+      `select count(*)::int as n from deo
+        where aggregate_id = $1 and version = $2 and subject = 'SPOT.UPDATED.STATE'`,
       [plate.spotId, version + 1],
     );
     expect(rows[0]).toEqual({ n: 1 });

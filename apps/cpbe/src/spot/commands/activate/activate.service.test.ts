@@ -30,16 +30,16 @@ describe('ActivateSpotService', () => {
     const s = spotSteps();
     const spotId = await s.plate('pending');
     const v = s.version(spotId);
-    const audit = s.spots.audit.length;
+    const events = s.recorder.committed.length;
     const save = s.spots.save.bind(s.spots);
-    s.spots.save = (spot, entry) => {
+    s.spots.save = (spot) => {
       s.spots.bumpVersion(spot.id);
-      return save(spot, entry);
+      return save(spot);
     };
     expect((await s.activate(ADMIN, spotId, v))._unsafeUnwrapErr().code).toBe(
       'SPOT.VERSION_CONFLICT',
     );
-    expect(s.spots.audit).toHaveLength(audit);
+    expect(s.recorder.committed).toHaveLength(events);
     expect(s.transactions.rollbacks).toBeGreaterThan(0);
   });
 });

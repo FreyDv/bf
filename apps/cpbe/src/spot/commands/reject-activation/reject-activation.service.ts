@@ -1,14 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { CommandHandlerFor } from '@bf/command-bus';
-import { err, type CommandHandler, type Result } from '@bf/kernel';
+import type { CommandHandler, Result } from '@bf/kernel';
 import { SpotChange, type SpotVersion } from '../../application/spot-change.js';
-import { SpotInvalidReasonError } from '../../domain/spot.errors.js';
 import {
   RejectSpotActivation,
   type RejectSpotActivationRefusal,
 } from './reject-activation.command.js';
 
-/** `spot.rejectActivation`: a blank reason is INVALID_REASON (C3); the reason goes to the audit log, not the event. */
+/** `spot.rejectActivation`: the aggregate refuses a blank reason (C3) and keeps it in ACTIVATION_REJECTED. */
 @Injectable()
 @CommandHandlerFor(RejectSpotActivation)
 export class RejectSpotActivationService implements CommandHandler<RejectSpotActivation> {
@@ -17,10 +16,8 @@ export class RejectSpotActivationService implements CommandHandler<RejectSpotAct
   execute(
     command: RejectSpotActivation,
   ): Promise<Result<SpotVersion, RejectSpotActivationRefusal>> {
-    return this.change.apply<RejectSpotActivationRefusal>(command, 'rejectActivation', (spot) => {
-      const reason = command.reason.trim();
-      if (reason === '') return err(new SpotInvalidReasonError());
-      return spot.rejectActivation().map(() => reason);
-    });
+    return this.change.apply<RejectSpotActivationRefusal>(command, 'rejectActivation', (spot) =>
+      spot.rejectActivation(command.reason),
+    );
   }
 }
