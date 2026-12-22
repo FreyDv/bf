@@ -5,12 +5,11 @@ import { spotSteps } from '../../application/spot-steps.in-memory.js';
 import { WriteOffReason } from '../../domain/spot.types.js';
 
 describe('WriteOffSpotService', () => {
-  it('E7: writing off an ACTIVE plate closes it in one commit with the reason in the log and the event', async () => {
+  it('E7: writing off an ACTIVE plate closes it in one commit with the reason in the event', async () => {
     const s = spotSteps();
     const spotId = await s.plate('active');
     expect((await s.writeOff(ADMIN, spotId, WriteOffReason.Destroyed)).isOk()).toBe(true);
     expect(s.spots.rows.get(spotId)?.status).toBe('archived');
-    expect(s.spots.audit.at(-1)).toMatchObject({ operation: 'writeOff', reason: 'destroyed' });
     expect(s.recorder.committed.at(-1)).toMatchObject({
       subject: 'SPOT.UPDATED.WRITTEN_OFF',
       payload: { reason: 'destroyed' },

@@ -108,7 +108,7 @@ describe('Spot: the full matrix (Acceptance: 104 cells)', () => {
       (s) => s.submitForActivation(),
       [x, x, S.PendingActivation, x, x, x, x, x],
     ],
-    ['rejectActivation', (s) => s.rejectActivation(), [x, x, x, S.Installed, x, x, x, x]],
+    ['rejectActivation', (s) => s.rejectActivation('Нет фото'), [x, x, x, S.Installed, x, x, x, x]],
     ['activate', (s) => s.activate(), [x, x, x, S.Active, x, x, x, x]],
     ['deactivate', (s) => s.deactivate(), [x, x, x, x, S.Inactive, x, x, x]],
     ['reactivate', (s) => s.reactivate(), [x, x, x, x, x, S.Active, x, x]],
@@ -262,12 +262,23 @@ describe('Spot: approval', () => {
     expect(names(spot)).toEqual(['UPDATED.STATE', 'UPDATED.ACTIVATED']);
   });
 
-  it('C2: a rejection returns to INSTALLED with the card intact and allows a new request', () => {
+  it('C2: a rejection returns to INSTALLED with the card intact, keeps the reason in the event, allows a new request', () => {
     const spot = inState(SpotStatus.PendingActivation);
-    ok(spot.rejectActivation());
+    ok(spot.rejectActivation('  Фото размыто '));
     expect(spot.status).toBe(SpotStatus.Installed);
+    expect(spot.pullEvents().at(-1)).toMatchObject({
+      name: 'ACTIVATION_REJECTED',
+      payload: { installationId: INST_A, reason: 'Фото размыто' },
+    });
     expect(spot.openInstallation?.content.isComplete).toBe(true);
     ok(spot.submitForActivation());
+  });
+
+  it('C3: a blank reason is refused before the transition and changes nothing', () => {
+    const spot = inState(SpotStatus.PendingActivation);
+    expect(spot.rejectActivation('   ')._unsafeUnwrapErr().code).toBe('SPOT.INVALID_REASON');
+    expect(spot.status).toBe(SpotStatus.PendingActivation);
+    expect(spot.pullEvents()).toEqual([]);
   });
 
   it.each([

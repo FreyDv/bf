@@ -4,20 +4,13 @@ import { CLOCK, DOMAIN_EVENT_RECORDER } from '@bf/command-bus';
 import { DATABASE, type Database } from '@bf/database';
 import type { Clock, DomainEventRecorder } from '@bf/kernel';
 import type {
-  SpotAuditEntry,
   SpotCreation,
   SpotCreationKey,
   SpotRepository,
 } from '../application/ports/spot.repository.port.js';
 import type { Spot } from '../domain/spot.aggregate.js';
 import { SpotMapper } from './spot.mapper.js';
-import {
-  spot,
-  spotAudit,
-  spotCreation,
-  spotInstallation,
-  spotMedia,
-} from './spot.persistence-model.js';
+import { spot, spotCreation, spotInstallation, spotMedia } from './spot.persistence-model.js';
 
 /**
  * The plates in Postgres (INF-4; specs/spot-lifecycle, Algorithms 2, 3). A change is an UPDATE guarded by the version
@@ -73,16 +66,15 @@ export class DrizzleSpotRepository implements SpotRepository {
     return row ?? null;
   }
 
-  async add(aggregate: Spot, key: SpotCreationKey, audit: SpotAuditEntry): Promise<void> {
+  async add(aggregate: Spot, key: SpotCreationKey): Promise<void> {
     const events = aggregate.pullEvents();
     const executor = this.database.executor;
     await executor.insert(spot).values(SpotMapper.toPersistence(aggregate, this.clock.now()));
     await executor.insert(spotCreation).values({ ...key, spotId: aggregate.id });
-    await this.writeAudit(aggregate, audit);
     this.recorder.record(events);
   }
 
-  async save(aggregate: Spot, audit: SpotAuditEntry): Promise<boolean> {
+  async save(aggregate: Spot): Promise<boolean> {
     const stored = aggregate.version;
     const events = aggregate.pullEvents();
     const executor = this.database.executor;
@@ -118,19 +110,7 @@ export class DrizzleSpotRepository implements SpotRepository {
       }));
       if (photos.length > 0) await executor.insert(spotMedia).values(photos);
     }
-    await this.writeAudit(aggregate, audit);
     this.recorder.record(events);
     return true;
-  }
-
-  private async writeAudit(aggregate: Spot, audit: SpotAuditEntry): Promise<void> {
-    await this.database.executor.insert(spotAudit).values({
-      spotId: aggregate.id,
-      version: aggregate.version,
-      actorId: audit.actorId,
-      operation: audit.operation,
-      occurredAt: audit.occurredAt,
-      reason: audit.reason,
-    });
   }
 }

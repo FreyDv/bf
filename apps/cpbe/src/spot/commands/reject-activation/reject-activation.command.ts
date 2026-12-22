@@ -12,7 +12,7 @@ import type {
 export type RejectSpotActivationRefusal =
   SpotAccessRefusal | SpotInvalidReasonError | SpotInvalidTransitionError;
 
-/** The administrator turns the request down with a reason, kept in the audit log only (PENDING_ACTIVATION -> INSTALLED). */
+/** The administrator turns the request down with a reason, kept in ACTIVATION_REJECTED (PENDING_ACTIVATION -> INSTALLED). */
 export class RejectSpotActivation
   extends Command<SpotVersion, RejectSpotActivationRefusal>
   implements SpotCommandInput

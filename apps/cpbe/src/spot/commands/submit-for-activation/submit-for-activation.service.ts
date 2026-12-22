@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { CommandHandlerFor } from '@bf/command-bus';
 import type { CommandHandler, Result } from '@bf/kernel';
-import { SpotChange, withoutReason, type SpotVersion } from '../../application/spot-change.js';
+import { SpotChange, type SpotVersion } from '../../application/spot-change.js';
 import {
   SubmitSpotForActivation,
   type SubmitSpotForActivationRefusal,
@@ -19,7 +19,7 @@ export class SubmitSpotForActivationService implements CommandHandler<SubmitSpot
     return this.change.apply<SubmitSpotForActivationRefusal>(
       command,
       'submitForActivation',
-      (spot) => withoutReason(spot.submitForActivation()),
+      (spot) => spot.submitForActivation(),
     );
   }
 }

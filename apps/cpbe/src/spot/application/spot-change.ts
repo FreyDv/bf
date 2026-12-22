@@ -31,13 +31,10 @@ export interface SpotVersion {
 /** The refusals every command on an existing plate can return before its own checks. */
 export type SpotAccessRefusal = SpotNotFoundError | SpotForbiddenError | SpotVersionConflictError;
 
-/** The reason a change writes to the audit log; null for every operation but a rejection and a write-off. */
-export type AuditReason = string | null;
-
 /**
  * The steps the commands on an existing plate share (STR-4, DEP-8), in the order of Algorithms 1: visibility
  * (NOT_FOUND), right (FORBIDDEN), version (VERSION_CONFLICT), then the slice's own `change` - field values, photos,
- * transition, completeness - and the save with its audit row. A refusal anywhere writes nothing: the bus rolls the
+ * transition, completeness - and the save. A refusal anywhere writes nothing: the bus rolls the
  * transaction back on `err` (ADR-020).
  */
 @Injectable()
@@ -56,7 +53,7 @@ export class SpotChange {
   async apply<E>(
     command: SpotCommandInput,
     operation: SpotOperation,
-    change: (spot: Spot, now: Date) => Result<AuditReason, E> | Promise<Result<AuditReason, E>>,
+    change: (spot: Spot, now: Date) => Result<void, E> | Promise<Result<void, E>>,
   ): Promise<Result<SpotVersion, SpotAccessRefusal | E>> {
     const actor = this.actorOf(command.metadata);
     const spot = await this.spots.findById(command.spotId);
@@ -69,17 +66,8 @@ export class SpotChange {
     const changed = await change(spot, now);
     if (changed.isErr()) return err(changed.error);
 
-    const saved = await this.spots.save(spot, {
-      actorId: actor.id,
-      operation,
-      occurredAt: now,
-      reason: changed.value,
-    });
+    const saved = await this.spots.save(spot);
     if (!saved) return err(new SpotVersionConflictError());
     return ok({ version: spot.version });
   }
 }
-
-/** A domain result with no reason for the audit log. */
-export const withoutReason = <E>(result: Result<void, E>): Result<AuditReason, E> =>
-  result.map(() => null);

@@ -5,7 +5,7 @@ import { spotSteps } from '../../application/spot-steps.in-memory.js';
 const REQUEST = '00000000-0000-4000-b000-000000000001';
 
 describe('CreateSpotService', () => {
-  it('A1: the administrator issues a DRAFT, version 1, with one CREATED state message and an audit row', async () => {
+  it('A1: the administrator issues a DRAFT, version 1, with one CREATED state message', async () => {
     const s = spotSteps();
     const created = (await s.create(ADMIN, OWNER, REQUEST))._unsafeUnwrap();
 
@@ -16,9 +16,6 @@ describe('CreateSpotService', () => {
       installation: null,
     });
     expect(s.recorder.committed.map((e) => e.subject)).toEqual(['SPOT.CREATED.STATE']);
-    expect(s.spots.audit).toMatchObject([
-      { operation: 'create', actorId: ADMIN, version: 1, reason: null },
-    ]);
   });
 
   it('A2: a repeated request id returns the same plate and creates nothing', async () => {
