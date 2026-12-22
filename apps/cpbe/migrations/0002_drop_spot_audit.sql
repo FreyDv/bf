@@ -1,0 +1,1 @@
+DROP TABLE "app"."spot_audit" CASCADE;
